@@ -4,6 +4,18 @@ import { logger } from '../lib/logger';
 interface WakeLockSentinelLike { release(): Promise<void> }
 interface WakeLockLike { request(type: 'screen'): Promise<WakeLockSentinelLike> }
 
+// WHY: release() may be absent, throw synchronously or return a non-promise on odd WebKit builds;
+// the hook must never throw, so every release goes through here.
+function releaseSafely(s: WakeLockSentinelLike): void {
+  try {
+    void Promise.resolve(s.release()).catch((err) =>
+      logger.debug('useWakeLock', 'release failed', { err: String(err) }),
+    );
+  } catch (err) {
+    logger.debug('useWakeLock', 'release threw', { err: String(err) });
+  }
+}
+
 function getWakeLock(): WakeLockLike | null {
   const wl = (navigator as unknown as { wakeLock?: WakeLockLike }).wakeLock;
   return wl ?? null;
@@ -27,7 +39,7 @@ export function useWakeLock(active: boolean): { supported: boolean } {
       try {
         const s = await wl.request('screen');
         if (cancelled) {
-          await s.release().catch(() => {});
+          releaseSafely(s);
           return;
         }
         sentinel = s;
@@ -48,7 +60,7 @@ export function useWakeLock(active: boolean): { supported: boolean } {
       document.removeEventListener('visibilitychange', onVisible);
       const s = sentinel;
       sentinel = null;
-      s?.release().catch((err) => logger.debug('useWakeLock', 'release failed', { err: String(err) }));
+      if (s) releaseSafely(s);
     };
   }, [active]);
 
