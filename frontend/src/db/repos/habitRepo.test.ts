@@ -12,6 +12,34 @@ let repo: ReturnType<typeof createHabitRepo>;
 beforeEach(() => { db = makeTestDb(); repo = createHabitRepo(db); });
 
 describe('habitRepo', () => {
+  it('ensureActivityHabit is idempotent and returns an archived one instead of creating a duplicate', async () => {
+    const a = await repo.ensureActivityHabit();
+    expect(a).toMatchObject({ name: 'Activity', kind: 'activity', archived: false });
+    expect((await repo.ensureActivityHabit()).id).toBe(a.id);
+    await repo.archive(a.id);
+    expect((await repo.ensureActivityHabit()).id).toBe(a.id);
+    expect((await db.habits.toArray()).filter((h) => h.kind === 'activity')).toHaveLength(1);
+  });
+  it('setDone revives a tombstoned log with empty activity fields, then applies the patch', async () => {
+    const h = await repo.ensureActivityHabit();
+    const row = await repo.setDone(h.id, '2026-11-11', true, { note: 'Swim', distance_m: 1500, distance_unit: 'm' });
+    await db.habit_logs.put({ ...softDelete(row), _dirty: 0 });
+    const revived = await repo.setDone(h.id, '2026-11-11', true, { duration_minutes: 30 });
+    expect(revived).toMatchObject({ id: row.id, note: '', distance_m: null, distance_unit: null, duration_minutes: 30, deleted_at: null });
+  });
+  it('setDone on a live log keeps its activity fields unless patched', async () => {
+    const h = await repo.ensureActivityHabit();
+    await repo.setDone(h.id, '2026-11-11', true, { note: 'Run' });
+    expect(await repo.setDone(h.id, '2026-11-11', true, { duration_minutes: 32 })).toMatchObject({ note: 'Run', duration_minutes: 32 });
+  });
+  it('getLog returns the live log or null', async () => {
+    const h = await repo.create('Read');
+    expect(await repo.getLog(h.id, '2026-11-11')).toBeNull();
+    const row = await repo.setDone(h.id, '2026-11-11', true);
+    expect((await repo.getLog(h.id, '2026-11-11'))?.id).toBe(row.id);
+    await db.habit_logs.put({ ...softDelete(row), _dirty: 0 });
+    expect(await repo.getLog(h.id, '2026-11-11')).toBeNull();
+  });
   it('a new log row carries the empty activity fields', async () => {
     const h = await repo.create('Read');
     expect(await repo.setDone(h.id, '2026-11-11', true)).toMatchObject(EMPTY_ACTIVITY);

@@ -14,6 +14,7 @@ async function boot(): Promise<void> {
     const persisted = await navigator.storage?.persist?.();
     logger.debug('boot', 'storage persist requested', { persisted });
     await services.habits.ensureWorkoutHabit();
+    await services.habits.ensureActivityHabit();
     await services.session.getState().resume();
   } catch (err) {
     // WHY: a boot failure must not leave a blank screen; the app still renders and logs the cause.

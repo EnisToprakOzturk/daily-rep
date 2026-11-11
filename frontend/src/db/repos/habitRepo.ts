@@ -1,10 +1,11 @@
 import type { DailyRepDB } from '../database';
-import type { Habit, HabitLog, Local, LocalDate } from '../types';
+import type { ActivityFields, Habit, HabitLog, Local, LocalDate } from '../types';
 import { EMPTY_ACTIVITY, newRow, touch } from '../rows';
 import { habitLogId } from '../ids';
 import { isLive, requireLive } from './live';
 
 export const WORKOUT_HABIT_NAME = 'Workout';
+export const ACTIVITY_HABIT_NAME = 'Activity';
 
 export function createHabitRepo(db: DailyRepDB) {
   async function get(id: string): Promise<Local<Habit>> {
@@ -13,6 +14,15 @@ export function createHabitRepo(db: DailyRepDB) {
 
   async function liveHabits(): Promise<Local<Habit>[]> {
     return (await db.habits.toArray()).filter(isLive);
+  }
+
+  // Workout and Activity are singletons. An archived one still counts, so it is never silently recreated.
+  // The transaction stops two concurrent callers (e.g. startup + first tick) from creating duplicates.
+  function ensureSingleton(kind: 'workout' | 'activity', name: string): Promise<Local<Habit>> {
+    return db.transaction('rw', db.habits, async () => {
+      const existing = (await liveHabits()).find((h) => h.kind === kind);
+      return existing ?? insert(name, kind);
+    });
   }
 
   async function insert(name: string, kind: Habit['kind']): Promise<Local<Habit>> {
@@ -44,15 +54,17 @@ export function createHabitRepo(db: DailyRepDB) {
       return next;
     },
 
-    async ensureWorkoutHabit(): Promise<Local<Habit>> {
-      // Transaction prevents two concurrent callers (e.g. startup + first session) creating duplicates.
-      return db.transaction('rw', db.habits, async () => {
-        const existing = (await liveHabits()).find((h) => h.kind === 'workout');
-        return existing ?? insert(WORKOUT_HABIT_NAME, 'workout');
-      });
+    ensureWorkoutHabit: () => ensureSingleton('workout', WORKOUT_HABIT_NAME),
+
+    ensureActivityHabit: () => ensureSingleton('activity', ACTIVITY_HABIT_NAME),
+
+    async getLog(habitId: string, date: LocalDate): Promise<Local<HabitLog> | null> {
+      const row = (await db.habit_logs.get(habitLogId(habitId, date)))
+        ?? (await db.habit_logs.where('[habit_id+date]').equals([habitId, date]).filter(isLive).first());
+      return row && isLive(row) ? row : null;
     },
 
-    async setDone(habitId: string, date: LocalDate, done: boolean): Promise<Local<HabitLog>> {
+    async setDone(habitId: string, date: LocalDate, done: boolean, patch: Partial<ActivityFields> = {}): Promise<Local<HabitLog>> {
       return db.transaction('rw', db.habits, db.habit_logs, async () => {
         await get(habitId);
         const id = habitLogId(habitId, date);
@@ -61,9 +73,11 @@ export function createHabitRepo(db: DailyRepDB) {
         // row for the same key would violate UNIQUE(habit_id, date) and block sync.
         const existing = (await db.habit_logs.get(id))
           ?? (await db.habit_logs.where('[habit_id+date]').equals([habitId, date]).first());
+        // A revived tombstone starts empty: activity details the user deleted must not come back.
+        const base = existing && existing.deleted_at !== null ? EMPTY_ACTIVITY : {};
         const row = existing
-          ? touch(existing, { done, deleted_at: null })
-          : newRow<HabitLog>({ habit_id: habitId, date, done, ...EMPTY_ACTIVITY }, new Date(), id);
+          ? touch(existing, { ...base, ...patch, done, deleted_at: null })
+          : newRow<HabitLog>({ habit_id: habitId, date, done, ...EMPTY_ACTIVITY, ...patch }, new Date(), id);
         await db.habit_logs.put(row);
         return row;
       });

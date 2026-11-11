@@ -7,6 +7,7 @@ import { createDailyLogRepo } from '../db/repos/dailyLogRepo';
 import { createSessionRepo } from '../db/repos/sessionRepo';
 import { createMetaRepo } from '../db/repos/metaRepo';
 import { createSessionStore } from './sessionStore';
+import { createActivityService, type ActivityService } from './activity';
 import { systemClock, type Clock } from './timer';
 import type { SyncService } from './sync/types';
 import { createApiClient, type FetchFn } from './sync/apiClient';
@@ -18,6 +19,7 @@ export interface AppServices {
   exercises: ReturnType<typeof createExerciseRepo>;
   routines: ReturnType<typeof createRoutineRepo>;
   habits: ReturnType<typeof createHabitRepo>;
+  activity: ActivityService;
   dailyLogs: ReturnType<typeof createDailyLogRepo>;
   sessions: ReturnType<typeof createSessionRepo>;
   meta: ReturnType<typeof createMetaRepo>;
@@ -46,6 +48,7 @@ export function createAppServices(
   const exercises = createExerciseRepo(db);
   const routines = createRoutineRepo(db);
   const habits = createHabitRepo(db);
+  const activity = createActivityService({ db, habits });
   const dailyLogs = createDailyLogRepo(db);
   const sessions = createSessionRepo(db);
   const meta = createMetaRepo(db);
@@ -61,7 +64,7 @@ export function createAppServices(
   });
   const api = createApiClient(options.apiBaseUrl, options.fetchFn);
   sync = createSyncService({ db, api, meta, clock });
-  return { db, exercises, routines, habits, dailyLogs, sessions, meta, session, sync, clock };
+  return { db, exercises, routines, habits, activity, dailyLogs, sessions, meta, session, sync, clock };
 }
 
 const ServicesContext = createContext<AppServices | null>(null);
