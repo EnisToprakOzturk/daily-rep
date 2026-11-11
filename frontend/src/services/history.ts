@@ -37,7 +37,7 @@ export function weekGrid(
   habits: Habit[],
   logs: HabitLog[],
   daily: DailyLog[],
-): { habitRows: { habit: Habit; days: boolean[] }[]; sleepHours: (number | null)[] } {
+): { habitRows: { habit: Habit; days: boolean[] }[]; sleepMinutes: (number | null)[] } {
   const dates = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const done = doneDatesByHabit(logs);
   const sleep = sleepByDate(daily);
@@ -47,11 +47,8 @@ export function weekGrid(
     // WHY: archived habits vanish from the grid unless they still explain activity in this week.
     .filter((r) => !r.habit.archived || r.days.some(Boolean));
 
-  const sleepHours = dates.map((d) => {
-    const minutes = sleep.get(d);
-    return minutes === undefined ? null : Math.round((minutes / 60) * 10) / 10;
-  });
-  return { habitRows, sleepHours };
+  const sleepMinutes = dates.map((d) => sleep.get(d) ?? null);
+  return { habitRows, sleepMinutes };
 }
 
 // WHY: keyed by start date so a late-night session that ends after midnight stays on the day it began.

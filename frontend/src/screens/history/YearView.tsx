@@ -1,7 +1,8 @@
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { yearStrips } from '../../services/history';
 import { useHistoryData } from './useHistoryData';
 import LoadState from './LoadState';
+import { formatSleep } from './format';
 
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -38,7 +39,9 @@ export default function YearView({ year }: { year: number }) {
                   <LineChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
                     <CartesianGrid stroke="#2c2c2c" vertical={false} />
                     <XAxis dataKey="month" stroke="#999999" tickLine={false} fontSize={11} />
-                    <YAxis stroke="#999999" tickLine={false} fontSize={11} domain={['auto', 'auto']} />
+                    {/* WHY: whole-hour ticks ("6h") read at a glance; decimals like 5.6 looked like 5h60m. */}
+                    <YAxis stroke="#999999" tickLine={false} fontSize={11} domain={['auto', 'auto']} allowDecimals={false} tickFormatter={(h: number) => `${h}h`} />
+                    <Tooltip formatter={(h) => [formatSleep(Math.round(Number(h) * 60)), 'Avg sleep']} contentStyle={{ background: '#1c1c1c', border: '1px solid #2c2c2c' }} />
                     <Line type="monotone" dataKey="hours" stroke="#60a5fa" strokeWidth={2} dot={{ r: 2 }} connectNulls={false} isAnimationActive={false} />
                   </LineChart>
                 </ResponsiveContainer>

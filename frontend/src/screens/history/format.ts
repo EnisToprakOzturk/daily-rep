@@ -8,6 +8,12 @@ export function formatSleep(minutes: number | null): string {
   return `${Math.floor(minutes / 60)}h ${pad(minutes % 60)}m`;
 }
 
+// WHY: the week grid has seven narrow columns on a phone, so "7h 05m" would wrap.
+export function formatSleepShort(minutes: number | null): string {
+  if (minutes === null) return '–';
+  return `${Math.floor(minutes / 60)}h${pad(minutes % 60)}`;
+}
+
 export function weekdayShort(date: LocalDate): string {
   return parseLocalDate(date).toLocaleDateString('en-GB', { weekday: 'short' });
 }

@@ -3,7 +3,7 @@ import { sessionsByDate, weekGrid } from '../../services/history';
 import type { LocalDate, WorkoutSession } from '../../db/types';
 import { useHistoryData } from './useHistoryData';
 import LoadState from './LoadState';
-import { durationMinutes, weekdayShort } from './format';
+import { durationMinutes, formatSleepShort, weekdayShort } from './format';
 
 interface Props {
   weekStart: LocalDate;
@@ -43,9 +43,9 @@ export default function WeekView({ weekStart, onOpenSession }: Props) {
                   </div>
                 ))}
                 <div role="row" className="week-row">
-                  <span role="rowheader" className="week-name muted">Sleep h</span>
-                  {grid.sleepHours.map((h, i) => (
-                    <span key={dates[i]} role="gridcell" className="week-sleep">{h === null ? '–' : h}</span>
+                  <span role="rowheader" className="week-name muted">Sleep</span>
+                  {grid.sleepMinutes.map((m, i) => (
+                    <span key={dates[i]} role="gridcell" className="week-sleep">{formatSleepShort(m)}</span>
                   ))}
                 </div>
               </div>

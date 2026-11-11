@@ -21,11 +21,11 @@ describe('weekGrid', () => {
   it('places a log on the right weekday column; missing days are false and null', () => {
     const g = weekGrid('2026-11-09', [habit('a')], [hlog('a', '2026-11-11')], [dlog('2026-11-10', 450)]);
     expect(g.habitRows[0].days).toEqual([false, false, true, false, false, false, false]);
-    expect(g.sleepHours).toEqual([null, 7.5, null, null, null, null, null]);
+    expect(g.sleepMinutes).toEqual([null, 450, null, null, null, null, null]);
   });
-  it('rounds sleep hours to 1 decimal and treats null sleep as null', () => {
+  it('keeps sleep as whole minutes and treats null sleep as null', () => {
     const g = weekGrid('2026-11-09', [], [], [dlog('2026-11-09', 425), dlog('2026-11-10', null)]);
-    expect(g.sleepHours.slice(0, 2)).toEqual([7.1, null]);
+    expect(g.sleepMinutes.slice(0, 2)).toEqual([425, null]);
   });
   it('ignores soft-deleted rows and done=false logs', () => {
     const g = weekGrid('2026-11-09', [habit('a')], [
@@ -33,7 +33,7 @@ describe('weekGrid', () => {
       hlog('a', '2026-11-10', { done: false }),
     ], [dlog('2026-11-09', 480, { deleted_at: T })]);
     expect(g.habitRows[0].days.every((d) => !d)).toBe(true);
-    expect(g.sleepHours[0]).toBeNull();
+    expect(g.sleepMinutes[0]).toBeNull();
   });
   it('keeps given order; archived habits only with a done log in the week', () => {
     const habits = [habit('b'), habit('arch1', { archived: true }), habit('arch2', { archived: true }), habit('a')];

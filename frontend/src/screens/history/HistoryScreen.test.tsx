@@ -101,7 +101,7 @@ describe('HistoryScreen', () => {
     expect(await screen.findByLabelText('Workout 2026-11-09 done')).toBeInTheDocument();
     expect(screen.getByLabelText('Stretch 2026-11-09 not done')).toBeInTheDocument();
     expect(screen.getByLabelText('Stretch 2026-11-10 done')).toBeInTheDocument();
-    expect(screen.getByText('7.5')).toBeInTheDocument();
+    expect(screen.getByText('7h30')).toBeInTheDocument();
 
     await user.click(await screen.findByRole('button', { name: /Push day/ }));
     expect(await screen.findByRole('heading', { name: 'Push day' })).toBeInTheDocument();
