@@ -1,0 +1,16 @@
+.today-header { display: flex; justify-content: space-between; align-items: center; }
+.today-header h1 { font-size: 1.2rem; margin: 0 0 12px; }
+.today .muted { color: var(--muted); font-size: 0.85rem; font-weight: normal; }
+.gear { color: var(--muted); font-size: 1.4rem; text-decoration: none; padding: 8px; }
+.today-card { background: var(--surface); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+.today-card h2 { font-size: 0.85rem; color: var(--muted); margin: 0 0 8px; text-transform: uppercase; }
+.today-sleep { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.today input[type='number'] { width: 56px; }
+.today input, .today textarea { background: var(--bg); color: var(--text); border: 1px solid #333; border-radius: 8px; padding: 8px; font: inherit; }
+.today textarea { width: 100%; resize: vertical; }
+.habit-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.habit-row input { width: 22px; height: 22px; accent-color: var(--accent); }
+.today-actions { display: flex; flex-direction: column; gap: 8px; }
+.today-actions button, .today-actions a { background: var(--surface); color: var(--text); border: 0; border-radius: 12px; padding: 14px; font: inherit; text-align: center; text-decoration: none; min-height: 48px; }
+.today-actions .primary { background: var(--accent); color: #000; font-weight: 600; }
+.today-actions button:disabled { opacity: 0.5; }

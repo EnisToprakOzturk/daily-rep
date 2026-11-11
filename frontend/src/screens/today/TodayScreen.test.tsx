@@ -1,0 +1,132 @@
+import '@testing-library/jest-dom/vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { ServicesProvider, createAppServices } from '../../services/container';
+import { makeTestDb } from '../../../test/fixtures';
+import { todayLocal } from '../../lib/dates';
+import TodayScreen from './TodayScreen';
+
+function setup() {
+  const services = createAppServices(makeTestDb());
+  const startRoutine = vi.fn().mockResolvedValue(undefined);
+  const startQuick = vi.fn().mockResolvedValue(undefined);
+  services.session.setState({ startRoutine, startQuick });
+  render(
+    <ServicesProvider services={services}>
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<TodayScreen />} />
+          <Route path="/session" element={<div>session page</div>} />
+          <Route path="/routines" element={<div>routines page</div>} />
+        </Routes>
+      </MemoryRouter>
+    </ServicesProvider>,
+  );
+  return { services, startRoutine, startQuick };
+}
+
+describe('TodayScreen', () => {
+  it('saves 7h 30m as 450 minutes on blur', async () => {
+    const { services } = setup();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Sleep hours'), '7');
+    await user.type(screen.getByLabelText('Sleep minutes'), '30');
+    await user.tab();
+    await vi.waitFor(async () => {
+      expect((await services.dailyLogs.get(todayLocal()))?.sleep_minutes).toBe(450);
+    });
+  });
+
+  it('saves the note on blur', async () => {
+    const { services } = setup();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Note'), 'Felt strong');
+    await user.tab();
+    await vi.waitFor(async () => {
+      expect((await services.dailyLogs.get(todayLocal()))?.note).toBe('Felt strong');
+    });
+  });
+
+  it('toggles a habit', async () => {
+    const services = createAppServices(makeTestDb());
+    const h = await services.habits.create('Stretch');
+    services.session.setState({ startRoutine: vi.fn(), startQuick: vi.fn() });
+    render(
+      <ServicesProvider services={services}>
+        <MemoryRouter><TodayScreen /></MemoryRouter>
+      </ServicesProvider>,
+    );
+    const user = userEvent.setup();
+    const box = await screen.findByLabelText('Stretch');
+    await user.click(box);
+    await vi.waitFor(async () => {
+      const logs = await services.habits.logsBetween(todayLocal(), todayLocal());
+      expect(logs.find((l) => l.habit_id === h.id)?.done).toBe(true);
+    });
+    expect(box).toBeChecked();
+  });
+
+  it('shows the workout habit as (auto) and disabled', async () => {
+    const services = createAppServices(makeTestDb());
+    await services.habits.ensureWorkoutHabit();
+    render(
+      <ServicesProvider services={services}>
+        <MemoryRouter><TodayScreen /></MemoryRouter>
+      </ServicesProvider>,
+    );
+    expect(await screen.findByText('(auto)')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Workout/ })).toBeDisabled();
+  });
+
+  it('starts the next routine in rotation and navigates to /session', async () => {
+    const services = createAppServices(makeTestDb());
+    const a = await services.routines.create('Push');
+    services.session.setState({ startRoutine: vi.fn().mockResolvedValue(undefined), startQuick: vi.fn() });
+    const startRoutine = services.session.getState().startRoutine as ReturnType<typeof vi.fn>;
+    render(
+      <ServicesProvider services={services}>
+        <MemoryRouter>
+          <Routes>
+            <Route path="/" element={<TodayScreen />} />
+            <Route path="/session" element={<div>session page</div>} />
+          </Routes>
+        </MemoryRouter>
+      </ServicesProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Start: Push' }));
+    expect(startRoutine).toHaveBeenCalledWith(a.id);
+    expect(await screen.findByText('session page')).toBeInTheDocument();
+  });
+
+  it('lists routines under "Choose another routine" and starts quick workouts', async () => {
+    const services = createAppServices(makeTestDb());
+    const a = await services.routines.create('Push');
+    const b = await services.routines.create('Pull');
+    const startRoutine = vi.fn().mockResolvedValue(undefined);
+    const startQuick = vi.fn().mockResolvedValue(undefined);
+    services.session.setState({ startRoutine, startQuick });
+    render(
+      <ServicesProvider services={services}>
+        <MemoryRouter><TodayScreen /></MemoryRouter>
+      </ServicesProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Choose another routine' }));
+    expect(screen.getByRole('button', { name: 'Pull' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Pull' }));
+    expect(startRoutine).toHaveBeenCalledWith(b.id);
+    expect(a.id).not.toBe(b.id);
+    await user.click(screen.getByRole('button', { name: 'Quick workout' }));
+    expect(startQuick).toHaveBeenCalled();
+  });
+
+  it('offers "Create your first routine" when there are no routines', async () => {
+    setup();
+    const link = await screen.findByRole('link', { name: 'Create your first routine' });
+    expect(link).toHaveAttribute('href', '/routines');
+    expect(screen.queryByRole('button', { name: /^Start:/ })).toBeNull();
+  });
+});

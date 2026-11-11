@@ -3,10 +3,19 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import App from './App';
+import { ServicesProvider, createAppServices } from './services/container';
+import { makeTestDb } from '../test/fixtures';
+
+const renderApp = (entries?: string[]) =>
+  render(
+    <ServicesProvider services={createAppServices(makeTestDb())}>
+      <MemoryRouter initialEntries={entries}><App /></MemoryRouter>
+    </ServicesProvider>,
+  );
 
 describe('App', () => {
   it('renders 4 tabs and navigates to History', async () => {
-    render(<MemoryRouter><App /></MemoryRouter>);
+    renderApp();
     for (const name of ['Today', 'Routines', 'History', 'Exercises']) {
       expect(screen.getByRole('link', { name })).toBeTruthy();
     }
@@ -15,7 +24,7 @@ describe('App', () => {
   });
 
   it('hides the tab bar on /session', () => {
-    render(<MemoryRouter initialEntries={['/session']}><App /></MemoryRouter>);
+    renderApp(['/session']);
     expect(screen.queryByRole('link', { name: 'Today' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Session' })).toBeTruthy();
   });
