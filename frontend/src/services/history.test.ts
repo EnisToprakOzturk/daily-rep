@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DailyLog, Habit, HabitLog, WorkoutSession } from '../db/types';
+import { EMPTY_ACTIVITY } from '../db/rows';
 import { monthStats, sessionsByDate, weekGrid, yearStrips } from './history';
 
 const T = '2026-01-01T00:00:00.000Z';
@@ -7,7 +8,7 @@ const habit = (id: string, over: Partial<Habit> = {}): Habit => ({
   id, name: id, kind: 'check', archived: false, position: 0, updated_at: T, deleted_at: null, ...over,
 });
 const hlog = (habit_id: string, date: string, over: Partial<HabitLog> = {}): HabitLog => ({
-  id: `${habit_id}-${date}`, habit_id, date, done: true, updated_at: T, deleted_at: null, ...over,
+  id: `${habit_id}-${date}`, habit_id, date, done: true, ...EMPTY_ACTIVITY, updated_at: T, deleted_at: null, ...over,
 });
 const dlog = (date: string, sleep_minutes: number | null, over: Partial<DailyLog> = {}): DailyLog => ({
   id: `d-${date}`, date, sleep_minutes, note: '', updated_at: T, deleted_at: null, ...over,

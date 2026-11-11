@@ -1,4 +1,9 @@
-import type { Local, SyncMeta } from './types';
+import type { ActivityFields, Local, SyncMeta } from './types';
+
+// Same values as the server's column defaults, so a row carrying them never needs a sync of its own.
+export const EMPTY_ACTIVITY: Readonly<ActivityFields> = Object.freeze({
+  note: '', duration_minutes: null, distance_m: null, distance_unit: null,
+});
 
 // Client-generated UUIDs let rows be created offline without server round-trips. Callers pass `id` only for
 // rows whose id must be derived from their unique key (see ids.ts); everything else stays random.

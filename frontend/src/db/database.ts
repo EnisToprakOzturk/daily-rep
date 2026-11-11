@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { EMPTY_ACTIVITY } from './rows';
 import type {
   DailyLog, Exercise, Habit, HabitLog, Local, Routine, RoutineExercise, SetLog, WorkoutSession,
 } from './types';
@@ -33,6 +34,13 @@ export class DailyRepDB extends Dexie {
       photos: 'exercise_id, uploaded',
       meta: 'key',
     });
+    // Indexes are unchanged; v2 only backfills the activity columns. Rows keep their updated_at and _dirty
+    // because the backfilled values equal the server defaults, so nothing new needs to sync.
+    this.version(2).stores({}).upgrade((tx) =>
+      tx.table('habit_logs').toCollection().modify((row: Record<string, unknown>) => {
+        for (const [key, value] of Object.entries(EMPTY_ACTIVITY)) if (!(key in row)) row[key] = value;
+      }),
+    );
   }
 }
 

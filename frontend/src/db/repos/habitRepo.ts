@@ -1,6 +1,6 @@
 import type { DailyRepDB } from '../database';
 import type { Habit, HabitLog, Local, LocalDate } from '../types';
-import { newRow, touch } from '../rows';
+import { EMPTY_ACTIVITY, newRow, touch } from '../rows';
 import { habitLogId } from '../ids';
 import { isLive, requireLive } from './live';
 
@@ -63,7 +63,7 @@ export function createHabitRepo(db: DailyRepDB) {
           ?? (await db.habit_logs.where('[habit_id+date]').equals([habitId, date]).first());
         const row = existing
           ? touch(existing, { done, deleted_at: null })
-          : newRow<HabitLog>({ habit_id: habitId, date, done }, new Date(), id);
+          : newRow<HabitLog>({ habit_id: habitId, date, done, ...EMPTY_ACTIVITY }, new Date(), id);
         await db.habit_logs.put(row);
         return row;
       });

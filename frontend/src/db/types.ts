@@ -7,8 +7,13 @@ export interface Routine extends SyncMeta { name: string; position: number }
 export interface RoutineExercise extends SyncMeta { routine_id: string; exercise_id: string; position: number; target_sets: number; target_reps: number | null; target_seconds: number | null; rest_seconds: number; superset_group: string | null }
 export interface WorkoutSession extends SyncMeta { routine_id: string | null; started_at: ISO; ended_at: ISO | null }
 export interface SetLog extends SyncMeta { session_id: string; exercise_id: string; routine_exercise_id: string | null; set_number: number; target_reps: number | null; target_seconds: number | null; reps: number | null; duration_seconds: number | null; rest_taken_seconds: number | null; completed_at: ISO }
-export interface Habit extends SyncMeta { name: string; kind: 'check' | 'workout'; archived: boolean; position: number }
-export interface HabitLog extends SyncMeta { habit_id: string; date: LocalDate; done: boolean }
+export interface Habit extends SyncMeta { name: string; kind: 'check' | 'workout' | 'activity'; archived: boolean; position: number }
+// note/duration/distance are only meaningful on logs of the 'activity' habit; every other log keeps the defaults.
+export interface HabitLog extends SyncMeta {
+  habit_id: string; date: LocalDate; done: boolean;
+  note: string; duration_minutes: number | null; distance_m: number | null; distance_unit: 'km' | 'm' | null;
+}
+export type ActivityFields = Pick<HabitLog, 'note' | 'duration_minutes' | 'distance_m' | 'distance_unit'>;
 export interface DailyLog extends SyncMeta { date: LocalDate; sleep_minutes: number | null; note: string }
 export type TableName = 'exercises' | 'routines' | 'routine_exercises' | 'workout_sessions' | 'set_logs' | 'habits' | 'habit_logs' | 'daily_logs';
 // _dirty is a number (not boolean) because IndexedDB cannot index booleans.

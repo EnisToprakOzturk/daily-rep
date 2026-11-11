@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import Dexie from 'dexie';
+import { createDb } from './database';
+
+const T = '2026-11-11T10:00:00.000Z';
+
+// The exact v1 schema shipped before activity logging; an installed iPhone still has this on disk.
+const V1_STORES = {
+  exercises: 'id, _dirty',
+  routines: 'id, _dirty',
+  routine_exercises: 'id, _dirty, routine_id',
+  workout_sessions: 'id, _dirty, started_at',
+  set_logs: 'id, _dirty, session_id',
+  habits: 'id, _dirty',
+  habit_logs: 'id, _dirty, habit_id, date, [habit_id+date]',
+  daily_logs: 'id, _dirty, date',
+  photos: 'exercise_id, uploaded',
+  meta: 'key',
+};
+
+describe('database', () => {
+  it('v2 upgrade backfills activity defaults on existing habit_logs without dirtying them', async () => {
+    const name = `test-upgrade-${crypto.randomUUID()}`;
+    const v1 = new Dexie(name);
+    v1.version(1).stores(V1_STORES);
+    const old = { id: 'l1', habit_id: 'h', date: '2026-11-11', done: true, updated_at: T, deleted_at: null, _dirty: 0 };
+    await v1.table('habit_logs').put(old);
+    v1.close();
+
+    const db = createDb(name);
+    const row = await db.habit_logs.get('l1');
+    expect(row).toEqual({ ...old, note: '', duration_minutes: null, distance_m: null, distance_unit: null });
+    db.close();
+  });
+});

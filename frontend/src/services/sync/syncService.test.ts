@@ -38,7 +38,7 @@ function rowFor(table: TableName, id: string, updated_at: string, dirty: 0 | 1):
     case 'workout_sessions': return { ...b, routine_id: null, started_at: T1, ended_at: null };
     case 'set_logs': return { ...b, session_id: 's', exercise_id: 'e', routine_exercise_id: null, set_number: 1, target_reps: 10, target_seconds: null, reps: 8, duration_seconds: null, rest_taken_seconds: null, completed_at: T1 };
     case 'habits': return { ...b, name: 'H', kind: 'check', archived: false, position: 0 };
-    case 'habit_logs': return { ...b, habit_id: 'h', date: '2026-11-11', done: true };
+    case 'habit_logs': return { ...b, habit_id: 'h', date: '2026-11-11', done: true, note: '', duration_minutes: null, distance_m: null, distance_unit: null };
     case 'daily_logs': return { ...b, date: '2026-11-11', sleep_minutes: 420, note: '' };
   }
 }
@@ -99,6 +99,15 @@ describe('syncService: push/pull', () => {
       expect((await get(db, t, `${t}-dirty`))?._dirty).toBe(0);
     }
     expect(await meta.get('last_synced_at', null)).toBe(SERVER_TIME);
+  });
+
+  it('a pulled habit_log missing activity fields is stored with the defaults', async () => {
+    // A row from an older server (or written before the columns existed) must still push back cleanly later.
+    const legacy = withoutDirty(rowFor('habit_logs', 'l1', T1, 0));
+    for (const k of ['note', 'duration_minutes', 'distance_m', 'distance_unit']) delete legacy[k];
+    server.use(syncOk({ habit_logs: [legacy] as never }));
+    await make().syncNow();
+    expect(await get(db, 'habit_logs', 'l1')).toMatchObject({ note: '', duration_minutes: null, distance_m: null, distance_unit: null });
   });
 
   it('first sync sends last_synced_at null and inserts pulled rows clean', async () => {

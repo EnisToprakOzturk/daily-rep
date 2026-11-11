@@ -2,7 +2,7 @@ import type { Table } from 'dexie';
 import type { DailyRepDB } from '../../db/database';
 import type { createMetaRepo } from '../../db/repos/metaRepo';
 import type { Exercise, Habit, HabitLog, ISO, Local, SyncMeta, TableName } from '../../db/types';
-import { newRow, softDelete, touch } from '../../db/rows';
+import { EMPTY_ACTIVITY, newRow, softDelete, touch } from '../../db/rows';
 import { habitLogId } from '../../db/ids';
 import { SyncError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
@@ -46,11 +46,15 @@ function toWire(row: AnyRow): SyncMeta {
   return copy as unknown as SyncMeta;
 }
 
-function fromWire(raw: SyncMeta & Record<string, unknown>): SyncMeta & Record<string, unknown> {
+function fromWire(table: TableName, raw: SyncMeta & Record<string, unknown>): SyncMeta & Record<string, unknown> {
   const copy = { ...raw };
   delete copy._dirty;
   // server_updated_at is server bookkeeping; storing it would make our next push fail with 422.
   delete copy.server_updated_at;
+  // The server rejects missing columns too, so a row from an older server must gain them before we store it.
+  if (table === 'habit_logs') {
+    for (const [key, value] of Object.entries(EMPTY_ACTIVITY)) if (!(key in copy)) copy[key] = value;
+  }
   return copy;
 }
 
@@ -125,7 +129,7 @@ export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncServi
         const target = (await db.habit_logs.get(id))
           ?? (await db.habit_logs.where('[habit_id+date]').equals([canonical.id, fromLog.date]).first());
         if (!target) {
-          await putLog(newRow<HabitLog>({ habit_id: canonical.id, date: fromLog.date, done: fromLog.done }, new Date(clock()), id));
+          await putLog(newRow<HabitLog>({ habit_id: canonical.id, date: fromLog.date, done: fromLog.done, ...EMPTY_ACTIVITY }, new Date(clock()), id));
         } else {
           const done = target.deleted_at === null ? target.done || fromLog.done : fromLog.done;
           if (target.deleted_at !== null || target.done !== done) {
@@ -170,7 +174,7 @@ export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncServi
             logger.debug('syncService.apply', 'skipping malformed row', { table: name });
             continue;
           }
-          const incoming = fromWire(raw);
+          const incoming = fromWire(name, raw);
           const local = await table.get(incoming.id);
           if (!local || local._dirty === 0 || newer(incoming.updated_at, local.updated_at)) {
             await table.put({ ...incoming, _dirty: 0 } as AnyRow);

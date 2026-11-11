@@ -28,7 +28,17 @@ FastAPI · SQLAlchemy 2.x · Alembic · PostgreSQL · psycopg 3 · pytest + http
   - `updated_at TIMESTAMPTZ NOT NULL`, which the client sets and you use for last-writer-wins.
   - `deleted_at TIMESTAMPTZ NULL`
   - `server_updated_at TIMESTAMPTZ NOT NULL DEFAULT now()` plus an index. **Server-only. Never send it to the client.**
-- [ ] Constraints: `UNIQUE(habit_id, date)` on `habit_logs`. `UNIQUE(date)` on `daily_logs`. `CHECK kind IN (...)`.
+- [ ] Constraints: `UNIQUE(habit_id, date)` on `habit_logs`. `UNIQUE(date)` on `daily_logs`. `CHECK kind IN (...)`; for `habits.kind` that is `('check','workout','activity')`.
+- [ ] **Activity columns on `habit_logs`** (added 2026-11-12, see `docs/superpowers/specs/2026-11-12-activity-logging-design.md`). They only carry data on logs of the `activity` habit; every other log has the defaults. The client always sends all four keys.
+
+  | Column | Type | Default |
+  |---|---|---|
+  | `note` | `TEXT NOT NULL` | `''` (activity name, ≤ 60 chars) |
+  | `duration_minutes` | `INTEGER NULL` | `NULL` (1–1439) |
+  | `distance_m` | `INTEGER NULL` | `NULL` (whole meters, 1–1,000,000) |
+  | `distance_unit` | `TEXT NULL` | `NULL` (`'km'` or `'m'`, display only) |
+
+  Add `CHECK (distance_unit IN ('km','m'))` and `CHECK ((distance_m IS NULL) = (distance_unit IS NULL))`.
   - **Deterministic ids (no server change needed):** `habit_logs.id` is a UUIDv5 derived from `(habit_id, date)` and `daily_logs.id` is a UUIDv5 derived from `date` (`frontend/src/db/ids.ts`). Two offline devices that log the same habit and day, or the same day's sleep/note, therefore send the *same* id, and the normal upsert by `id` with last-write-wins resolves them. They are ordinary UUIDs, so the column type and upsert are unchanged. Keep both unique constraints as a safety net: a violation still means a real bug (e.g. a legacy random-id row), and the client reuses such rows rather than creating a second one.
 - [ ] My advice: **no FK constraints**, or at least `DEFERRABLE INITIALLY DEFERRED`. A sync batch can arrive in any order (a `set_log` before its `workout_session`), and the parent can be soft-deleted.
 - [ ] Pydantic models mirror `types.ts` one-to-one.

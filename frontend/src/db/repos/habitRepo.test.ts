@@ -5,12 +5,17 @@ import { NotFoundError } from '../../lib/errors';
 import { habitLogId } from '../ids';
 import { newRow, softDelete } from '../rows';
 import type { HabitLog } from '../types';
+import { EMPTY_ACTIVITY } from '../rows';
 
 let db: ReturnType<typeof makeTestDb>;
 let repo: ReturnType<typeof createHabitRepo>;
 beforeEach(() => { db = makeTestDb(); repo = createHabitRepo(db); });
 
 describe('habitRepo', () => {
+  it('a new log row carries the empty activity fields', async () => {
+    const h = await repo.create('Read');
+    expect(await repo.setDone(h.id, '2026-11-11', true)).toMatchObject(EMPTY_ACTIVITY);
+  });
   it('setDone false then true leaves exactly one row with done true', async () => {
     const h = await repo.create('Read');
     await repo.setDone(h.id, '2026-11-11', false);
@@ -43,7 +48,7 @@ describe('habitRepo', () => {
   it('setDone reuses a legacy random-id row for the same habit and date', async () => {
     // Rows made before deterministic ids may already be on the server; a second row would break UNIQUE(habit_id, date).
     const h = await repo.create('Read');
-    const legacy = { ...newRow<HabitLog>({ habit_id: h.id, date: '2026-11-11', done: false }), _dirty: 0 as const };
+    const legacy = { ...newRow<HabitLog>({ habit_id: h.id, date: '2026-11-11', done: false, ...EMPTY_ACTIVITY }), _dirty: 0 as const };
     await db.habit_logs.put(legacy);
     const row = await repo.setDone(h.id, '2026-11-11', true);
     expect(row.id).toBe(legacy.id);
