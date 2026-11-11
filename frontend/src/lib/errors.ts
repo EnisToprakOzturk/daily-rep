@@ -36,3 +36,9 @@ export class SwapTargetRequiredError extends AppError {
     super('SWAP_TARGET_REQUIRED', message);
   }
 }
+
+// The two ways a routine's own setup blocks starting it; the UI points the user at the Routines editor
+// for these rather than showing a generic failure.
+export class EmptyRoutineError extends ValidationError {}
+
+export class MissingExerciseError extends NotFoundError {}

@@ -27,6 +27,19 @@ export function createRoutineRepo(db: DailyRepDB) {
       return (await db.routines.toArray()).filter(isLive).sort((a, b) => a.position - b.position);
     },
 
+    // Live routines with a live item on this exercise, in rotation order. Full scans are fine: a personal
+    // library is tiny and an exercise_id index would need a schema migration.
+    async usingExercise(exerciseId: string): Promise<Local<Routine>[]> {
+      const routineIds = new Set(
+        (await db.routine_exercises.toArray())
+          .filter((i) => isLive(i) && i.exercise_id === exerciseId)
+          .map((i) => i.routine_id),
+      );
+      return (await db.routines.toArray())
+        .filter((r) => isLive(r) && routineIds.has(r.id))
+        .sort((a, b) => a.position - b.position);
+    },
+
     async get(id: string): Promise<{ routine: Local<Routine>; items: Local<RoutineExercise>[] }> {
       return { routine: await getRoutine(id), items: await liveItems(id) };
     },

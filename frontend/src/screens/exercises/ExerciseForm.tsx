@@ -13,7 +13,7 @@ interface Props {
 }
 
 export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
-  const { exercises } = useServices();
+  const { exercises, routines } = useServices();
   const [name, setName] = useState(exercise?.name ?? '');
   const [kind, setKind] = useState<Exercise['kind']>(exercise?.kind ?? 'reps');
   const [notes, setNotes] = useState(exercise?.notes ?? '');
@@ -96,8 +96,12 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
   }
 
   async function onDelete() {
-    if (!exercise || !window.confirm(`Delete ${exercise.name}?`)) return;
+    if (!exercise) return;
     try {
+      // Routines keep pointing at a deleted exercise and then refuse to start, so warn up front.
+      const usedIn = (await routines.usingExercise(exercise.id)).map((r) => r.name);
+      const warning = usedIn.length > 0 ? ` Used in ${usedIn.join(', ')} — those routines will need editing.` : '';
+      if (!window.confirm(`Delete ${exercise.name}?${warning}`)) return;
       await exercises.remove(exercise.id);
       onDone();
     } catch (err) {

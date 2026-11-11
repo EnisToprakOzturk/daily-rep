@@ -8,7 +8,7 @@ import type { Exercise } from '../db/types';
 import { buildSteps, type SessionStep } from './sequencer';
 import { extendRest as extendRestBy, holdPhase, type Clock, type Hold, type Rest } from './timer';
 import { toLocalDate } from '../lib/dates';
-import { SwapTargetRequiredError, ValidationError } from '../lib/errors';
+import { EmptyRoutineError, MissingExerciseError, NotFoundError, SwapTargetRequiredError, ValidationError } from '../lib/errors';
 import { logger } from '../lib/logger';
 
 export type SessionRepo = ReturnType<typeof createSessionRepo>;
@@ -227,9 +227,17 @@ export function createSessionStore(deps: SessionDeps) {
         const { items } = await routines.get(routineId);
         const exerciseIds = [...new Set(items.map((i) => i.exercise_id))];
         const exMap = new Map<string, Exercise>();
-        for (const id of exerciseIds) exMap.set(id, await exercises.get(id));
+        for (const id of exerciseIds) {
+          try {
+            exMap.set(id, await exercises.get(id));
+          } catch (err) {
+            // Deleting an exercise from the library leaves routine items pointing at it; say so specifically.
+            if (err instanceof NotFoundError) throw new MissingExerciseError(`Routine ${routineId} uses deleted exercise ${id}`);
+            throw err;
+          }
+        }
         const steps = buildSteps(items, exMap);
-        if (steps.length === 0) throw new ValidationError(`Routine ${routineId} has no exercises to perform`);
+        if (steps.length === 0) throw new EmptyRoutineError(`Routine ${routineId} has no exercises to perform`);
         await begin(routineId, steps, false);
       }),
 

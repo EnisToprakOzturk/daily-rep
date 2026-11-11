@@ -128,4 +128,47 @@ describe('ExercisesScreen', () => {
       expect(await services.exercises.getPhoto(list[0].id)).not.toBeNull();
     });
   });
+
+  describe('delete', () => {
+    const item = (exercise_id: string) => ({
+      exercise_id, target_sets: 3, target_reps: 10, target_seconds: null, rest_seconds: 90, superset_group: null,
+    });
+
+    it('warns which live routines use the exercise before deleting it', async () => {
+      const services = createAppServices(makeTestDb());
+      const dips = await services.exercises.create({ name: 'Dips', kind: 'reps', notes: '', has_photo: false });
+      const push = await services.routines.create('Push');
+      const legs = await services.routines.create('Legs');
+      const old = await services.routines.create('Old');
+      const pull = await services.routines.create('Pull');
+      await services.routines.addItem(push.id, item(dips.id));
+      await services.routines.addItem(push.id, item(dips.id));
+      await services.routines.addItem(legs.id, item(dips.id));
+      await services.routines.addItem(old.id, item(dips.id));
+      await services.routines.remove(old.id);
+      const removed = await services.routines.addItem(pull.id, item(dips.id));
+      await services.routines.removeItem(removed.id);
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      renderScreen(services);
+      const user = userEvent.setup();
+      await user.click(await screen.findByText('Dips'));
+      await user.click(await screen.findByRole('button', { name: 'Delete' }));
+      await vi.waitFor(() => expect(confirm).toHaveBeenCalledWith('Delete Dips? Used in Push, Legs — those routines will need editing.'));
+      await vi.waitFor(async () => expect(await services.exercises.list()).toHaveLength(0));
+      confirm.mockRestore();
+    });
+
+    it('asks a plain confirmation when no routine uses the exercise', async () => {
+      const services = createAppServices(makeTestDb());
+      await services.exercises.create({ name: 'Squat', kind: 'reps', notes: '', has_photo: false });
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      renderScreen(services);
+      const user = userEvent.setup();
+      await user.click(await screen.findByText('Squat'));
+      await user.click(await screen.findByRole('button', { name: 'Delete' }));
+      await vi.waitFor(() => expect(confirm).toHaveBeenCalledWith('Delete Squat?'));
+      expect(await services.exercises.list()).toHaveLength(1);
+      confirm.mockRestore();
+    });
+  });
 });

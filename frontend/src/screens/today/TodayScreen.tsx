@@ -5,10 +5,18 @@ import { useServices } from '../../services/container';
 import { nextRoutine } from '../../services/rotation';
 import { useToday } from '../../hooks/useToday';
 import { logger } from '../../lib/logger';
+import { EmptyRoutineError, MissingExerciseError } from '../../lib/errors';
 import type { Routine } from '../../db/types';
 import SleepNoteCard from './SleepNoteCard';
 import HabitChecklist from './HabitChecklist';
 import './TodayScreen.css';
+
+// Failures the user can fix get a pointer to the fix; anything else is unexpected and gets a generic retry hint.
+function startErrorText(err: unknown): string {
+  if (err instanceof EmptyRoutineError) return 'This routine has no exercises — edit it in Routines';
+  if (err instanceof MissingExerciseError) return 'This routine uses a deleted exercise — edit it in Routines';
+  return 'Could not start the workout. Try again.';
+}
 
 export default function TodayScreen() {
   const services = useServices();
@@ -17,6 +25,7 @@ export default function TodayScreen() {
   const [routines, setRoutines] = useState<Routine[] | null>(null);
   const [next, setNext] = useState<Routine | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
   // WHY: subscribing keeps the buttons honest if a workout is already active (start would throw).
   const mode = useStore(services.session, (s) => s.mode);
 
@@ -37,14 +46,15 @@ export default function TodayScreen() {
   }, [services]);
 
   async function start(routineId: string | null) {
+    setStartError(null);
     try {
       const st = services.session.getState();
       if (routineId) await st.startRoutine(routineId);
       else await st.startQuick();
       navigate('/session');
     } catch (err) {
-      // WHY: ValidationError means a session is already running; log it rather than crash the screen.
       logger.error('TodayScreen.start', err, { routineId });
+      setStartError(startErrorText(err));
     }
   }
 
@@ -70,6 +80,7 @@ export default function TodayScreen() {
 
       {routines !== null && (
         <div className="today-actions">
+          {startError && <p role="alert" className="today-error">{startError}</p>}
           {next ? (
             <button className="primary" disabled={busy} onClick={() => void start(next.id)}>
               Start: {next.name}

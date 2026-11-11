@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -123,6 +123,58 @@ describe('TodayScreen', () => {
       </ServicesProvider>,
     );
     expect(await screen.findByRole('button', { name: 'Start: Pull' })).toBeInTheDocument();
+  });
+
+  describe('when a routine cannot be started', () => {
+    beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
+    afterEach(() => vi.restoreAllMocks());
+
+    function renderToday(services: ReturnType<typeof createAppServices>) {
+      render(
+        <ServicesProvider services={services}>
+          <MemoryRouter>
+            <Routes>
+              <Route path="/" element={<TodayScreen />} />
+              <Route path="/session" element={<div>session page</div>} />
+            </Routes>
+          </MemoryRouter>
+        </ServicesProvider>,
+      );
+    }
+
+    it('explains that an empty routine needs editing', async () => {
+      const services = createAppServices(makeTestDb());
+      await services.routines.create('Push');
+      renderToday(services);
+      await userEvent.setup().click(await screen.findByRole('button', { name: 'Start: Push' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('This routine has no exercises — edit it in Routines');
+      expect(screen.queryByText('session page')).toBeNull();
+      expect(services.session.getState().mode).toBe('idle');
+    });
+
+    it('explains that a routine using a deleted exercise needs editing', async () => {
+      const services = createAppServices(makeTestDb());
+      const dips = await services.exercises.create({ name: 'Dips', kind: 'reps', notes: '', has_photo: false });
+      const push = await services.routines.create('Push');
+      await services.routines.addItem(push.id, {
+        exercise_id: dips.id, target_sets: 2, target_reps: 10, target_seconds: null, rest_seconds: 90, superset_group: null,
+      });
+      await services.exercises.remove(dips.id);
+      renderToday(services);
+      await userEvent.setup().click(await screen.findByRole('button', { name: 'Start: Push' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('This routine uses a deleted exercise — edit it in Routines');
+      expect(screen.queryByText('session page')).toBeNull();
+    });
+
+    it('shows a generic message for unexpected failures', async () => {
+      const services = createAppServices(makeTestDb());
+      await services.routines.create('Push');
+      services.session.setState({ startRoutine: vi.fn().mockRejectedValue(new Error('disk full')), startQuick: vi.fn() });
+      renderToday(services);
+      await userEvent.setup().click(await screen.findByRole('button', { name: 'Start: Push' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Could not start the workout. Try again.');
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining('disk full'), expect.anything());
+    });
   });
 
   it('lists routines under "Choose another routine" and starts quick workouts', async () => {

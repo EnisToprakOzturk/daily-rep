@@ -14,3 +14,4 @@
 .today-actions button, .today-actions a { background: var(--surface); color: var(--text); border: 0; border-radius: 12px; padding: 14px; font: inherit; text-align: center; text-decoration: none; min-height: 48px; }
 .today-actions .primary { background: var(--accent); color: #000; font-weight: 600; }
 .today-actions button:disabled { opacity: 0.5; }
+.today-error { color: var(--warn); margin: 0; }
