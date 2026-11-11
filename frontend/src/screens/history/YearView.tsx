@@ -1,0 +1,52 @@
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, XAxis, YAxis } from 'recharts';
+import { yearStrips } from '../../services/history';
+import { useHistoryData } from './useHistoryData';
+import LoadState from './LoadState';
+
+const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+
+export default function YearView({ year }: { year: number }) {
+  const state = useHistoryData(`${year}-01-01`, `${year}-12-31`, false);
+
+  return (
+    <LoadState state={state}>
+      {({ habits, logs, daily }) => {
+        const { habitRows, avgSleepByMonth } = yearStrips(year, habits, logs, daily);
+        const chartData = avgSleepByMonth.map((minutes, i) => ({
+          month: MONTHS[i],
+          hours: minutes === null ? null : Math.round((minutes / 60) * 10) / 10,
+        }));
+        return (
+          <>
+            <div className="history-card">
+              {habitRows.map(({ habit, weeks }) => (
+                <div key={habit.id} role="group" aria-label={`${habit.name} ${year}`}>
+                  <div className="muted strip-name">{habit.name}</div>
+                  {/* WHY: bucket count varies by year (53 or 54), so the strip is sized from the data. */}
+                  <div className="strip">
+                    {weeks.map((count, i) => (
+                      <i key={i} className="strip-cell" style={{ backgroundImage: `linear-gradient(rgba(74, 222, 128, ${count / 7}), rgba(74, 222, 128, ${count / 7}))` }} />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="history-card">
+              <h2 className="history-card-title">Avg sleep per month</h2>
+              <div role="img" aria-label="Average sleep per month">
+                <ResponsiveContainer width="100%" height={140} initialDimension={{ width: 300, height: 140 }}>
+                  <LineChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
+                    <CartesianGrid stroke="#2c2c2c" vertical={false} />
+                    <XAxis dataKey="month" stroke="#999999" tickLine={false} fontSize={11} />
+                    <YAxis stroke="#999999" tickLine={false} fontSize={11} domain={['auto', 'auto']} />
+                    <Line type="monotone" dataKey="hours" stroke="#60a5fa" strokeWidth={2} dot={{ r: 2 }} connectNulls={false} isAnimationActive={false} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </>
+        );
+      }}
+    </LoadState>
+  );
+}
