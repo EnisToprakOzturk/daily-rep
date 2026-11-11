@@ -4,7 +4,7 @@ import type { createRoutineRepo } from '../db/repos/routineRepo';
 import type { createExerciseRepo } from '../db/repos/exerciseRepo';
 import type { createHabitRepo } from '../db/repos/habitRepo';
 import type { createMetaRepo, Settings } from '../db/repos/metaRepo';
-import type { Exercise } from '../db/types';
+import type { Exercise, ISO } from '../db/types';
 import { buildSteps, type SessionStep } from './sequencer';
 import { extendRest as extendRestBy, holdPhase, type Clock, type Hold, type Rest } from './timer';
 import { toLocalDate } from '../lib/dates';
@@ -45,6 +45,9 @@ export interface SessionData {
   quick: boolean;
   prevMode: Mode | null;
   loggedSetCount: number;
+  // When the workout actually ended (final set, End confirmed, or Finish). Save stamps this as ended_at
+  // so time spent on the summary screen never counts as workout time.
+  endedAt: ISO | null;
 }
 
 export interface SessionActions {
@@ -78,13 +81,15 @@ export interface ActiveSession {
   rest: Rest | null;
   mode: Mode;
   lastSetId: string | null;
+  // Optional: snapshots written before this field existed lack it.
+  endedAt?: ISO | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = { holdCountdown: 3, quickRestSeconds: 90 };
 
 const IDLE: SessionData = {
   mode: 'idle', sessionId: null, steps: [], index: 0, rest: null, hold: null,
-  lastSetId: null, quick: false, prevMode: null, loggedSetCount: 0,
+  lastSetId: null, quick: false, prevMode: null, loggedSetCount: 0, endedAt: null,
 };
 
 const ACTIVE_MODES: readonly Mode[] = ['set', 'hold', 'rest', 'pick-exercise'];
@@ -138,7 +143,7 @@ export function createSessionStore(deps: SessionDeps) {
       if (!s.sessionId) return writeChain;
       const snapshot: ActiveSession = {
         sessionId: s.sessionId, steps: s.steps, index: s.index, quick: s.quick,
-        rest: s.rest, mode: s.mode, lastSetId: s.lastSetId,
+        rest: s.rest, mode: s.mode, lastSetId: s.lastSetId, endedAt: s.endedAt,
       };
       writeChain = writeChain
         .then(() => meta.set('active_session', snapshot))
@@ -206,7 +211,10 @@ export function createSessionStore(deps: SessionDeps) {
         mode = 'rest';
         rest = { startedAt: completedAt, durationMs: step.restAfterSeconds * 1000 };
       }
-      landMode(mode, { rest, hold: null, lastSetId: row.id, index: index + 1, loggedSetCount: get().loggedSetCount + 1 });
+      landMode(mode, {
+        rest, hold: null, lastSetId: row.id, index: index + 1, loggedSetCount: get().loggedSetCount + 1,
+        endedAt: isFinal ? fields.completed_at : null,
+      });
       logger.debug('sessionStore.logSet', 'set logged', { setId: row.id, index, mode, ...performed });
       await persist();
     }
@@ -373,7 +381,7 @@ export function createSessionStore(deps: SessionDeps) {
           }
         }
         // A rest cut short by ending was never "taken", so the last set keeps rest_taken null.
-        set({ mode: 'summary', prevMode: null, rest: null, hold: null });
+        set({ mode: 'summary', prevMode: null, rest: null, hold: null, endedAt: nowIso() });
         logger.debug('sessionStore.confirmEnd', 'session ended early', { sessionId: get().sessionId, index: get().index });
         await persist();
       }),
@@ -390,7 +398,7 @@ export function createSessionStore(deps: SessionDeps) {
       finishQuick: () => exclusive('finishQuick', async () => {
         requireMode('finishQuick', ['set', 'rest', 'pick-exercise']);
         requireQuick('finishQuick');
-        set((s) => ({ mode: 'summary', rest: null, hold: null, steps: s.steps.slice(0, s.index) }));
+        set((s) => ({ mode: 'summary', rest: null, hold: null, steps: s.steps.slice(0, s.index), endedAt: nowIso() }));
         logger.debug('sessionStore.finishQuick', 'quick workout finished', { sessionId: get().sessionId });
         await persist();
       }),
@@ -401,7 +409,7 @@ export function createSessionStore(deps: SessionDeps) {
         const liveSets = await sessions.setsFor(sessionId);
         const kept = liveSets.length > 0;
         if (kept) {
-          const session = await sessions.end(sessionId, nowIso());
+          const session = await sessions.end(sessionId, get().endedAt ?? nowIso());
           const habit = await habits.ensureWorkoutHabit();
           // The habit day is the day the workout started, even if it ran past midnight.
           await habits.setDone(habit.id, toLocalDate(session.started_at), true);
@@ -428,16 +436,19 @@ export function createSessionStore(deps: SessionDeps) {
           return false;
         }
         await loadSettings();
-        const loggedSetCount = (await sessions.setsFor(saved.sessionId)).length;
+        const sets = await sessions.setsFor(saved.sessionId);
+        const loggedSetCount = sets.length;
         // Holds are never resumed: their timing is meaningless after the app was killed mid-hold.
         let mode: Mode;
         if (saved.rest) mode = 'rest';
         else if (saved.mode === 'summary') mode = 'summary';
         else if (saved.quick && saved.index >= saved.steps.length) mode = 'pick-exercise';
         else mode = 'set';
+        // An older snapshot has no endedAt; the last set is the best record of when the workout stopped.
+        const endedAt = mode === 'summary' ? (saved.endedAt ?? sets[sets.length - 1]?.completed_at ?? nowIso()) : null;
         set({
           ...IDLE, mode, sessionId: saved.sessionId, steps: saved.steps, index: saved.index, quick: saved.quick,
-          rest: saved.rest, lastSetId: saved.lastSetId ?? null, loggedSetCount,
+          rest: saved.rest, lastSetId: saved.lastSetId ?? null, loggedSetCount, endedAt,
         });
         logger.debug('sessionStore.resume', 'session resumed', { sessionId: saved.sessionId, mode, index: saved.index });
         return true;

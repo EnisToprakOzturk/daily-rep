@@ -270,12 +270,15 @@ describe('sessionStore — ending', () => {
     const sessionId = store.getState().sessionId!;
     await store.getState().completeReps(10);
     store.getState().requestEnd();
+    now += 5_000;
     await store.getState().confirmEnd();
+    const confirmedAt = now;
     now += 600_000;
     await store.getState().save();
 
     const [session] = await deps.sessions.list();
-    expect(session.ended_at).toBe(new Date(now).toISOString());
+    // Time spent looking at the summary before tapping Save is not workout time.
+    expect(session.ended_at).toBe(new Date(confirmedAt).toISOString());
     const habit = await deps.habits.ensureWorkoutHabit();
     const date = toLocalDate(session.started_at);
     const logs = await deps.habits.logsBetween(date, date);
@@ -285,6 +288,47 @@ describe('sessionStore — ending', () => {
     expect(onSaved).toHaveBeenCalledOnce();
     expect(store.getState()).toMatchObject({ mode: 'idle', sessionId: null, steps: [], loggedSetCount: 0 });
     expect(sessionId).toBe(session.id);
+  });
+
+  it('ended_at is the final set time, even when the summary is resumed after a relaunch', async () => {
+    const r = await deps.routines.create('One set');
+    await deps.routines.addItem(r.id, { exercise_id: ids.pushups, target_sets: 1, target_reps: 10, target_seconds: null, rest_seconds: 90, superset_group: null });
+    const first = createSessionStore(deps);
+    await first.getState().startRoutine(r.id);
+    now += 45_000;
+    await first.getState().completeReps(10);
+    expect(first.getState().mode).toBe('summary');
+    const finishedAt = now;
+
+    now += 3_600_000;
+    const second = createSessionStore(makeDeps());
+    expect(await second.getState().resume()).toBe(true);
+    expect(second.getState().mode).toBe('summary');
+    expect(second.getState().endedAt).toBe(new Date(finishedAt).toISOString());
+    now += 60_000;
+    await second.getState().save();
+    expect((await deps.sessions.list())[0].ended_at).toBe(new Date(finishedAt).toISOString());
+  });
+
+  it('a summary snapshot saved without endedAt falls back to the last set time', async () => {
+    const first = createSessionStore(deps);
+    await first.getState().startQuick();
+    await first.getState().pickQuickExercise(ids.dips);
+    now += 30_000;
+    await first.getState().completeReps(12);
+    const lastSetAt = now;
+    now += 20_000;
+    await first.getState().finishQuick();
+    // Simulates a snapshot written by the previous app version, which had no endedAt.
+    const snap = await deps.meta.get<Record<string, unknown> | null>('active_session', null);
+    delete snap!.endedAt;
+    await deps.meta.set('active_session', snap);
+
+    now += 3_600_000;
+    const second = createSessionStore(makeDeps());
+    expect(await second.getState().resume()).toBe(true);
+    await second.getState().save();
+    expect((await deps.sessions.list())[0].ended_at).toBe(new Date(lastSetAt).toISOString());
   });
 
   it('save() with 0 sets soft-deletes the session and does not tick the habit', async () => {

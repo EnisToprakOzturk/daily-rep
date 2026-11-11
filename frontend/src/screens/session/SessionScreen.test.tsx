@@ -336,13 +336,14 @@ describe('SessionScreen — SummaryView', () => {
     await state(s).nextSet();
     now += 60_000;
     await state(s).completeReps(10);
+    // The final set ended the workout at 3:30; the summary then sat open for a while.
     now = T0 + 25 * 60_000;
     const sessionId = state(s).sessionId!;
     const save = vi.fn(state(s).save);
     s.session.setState({ save });
     renderSession(s);
 
-    expect(await screen.findByText('25:00')).toBeInTheDocument();
+    expect(await screen.findByText('3:30')).toBeInTheDocument();
     expect(screen.getByTestId('summary-sets')).toHaveTextContent('2');
     expect(screen.getByTestId('summary-reps')).toHaveTextContent('18 / 20');
     expect(screen.getAllByText('Dips')).toHaveLength(2);
@@ -352,7 +353,7 @@ describe('SessionScreen — SummaryView', () => {
     expect(await screen.findByText('home page')).toBeInTheDocument();
     const [session] = await s.sessions.list();
     expect(session.id).toBe(sessionId);
-    expect(session.ended_at).not.toBeNull();
+    expect(session.ended_at).toBe(new Date(T0 + 210_000).toISOString());
   });
 
   it('marks a set whose exercise was swapped from the routine slot', async () => {
