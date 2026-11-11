@@ -1,0 +1,165 @@
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { useServices } from '../../services/container';
+import { resizeImage } from '../../lib/image';
+import { logger } from '../../lib/logger';
+import { ValidationError } from '../../lib/errors';
+import type { Exercise, Local } from '../../db/types';
+
+interface Props {
+  exercise: Local<Exercise> | null;
+  onDone: () => void;
+  onCancel: () => void;
+}
+
+export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
+  const { exercises } = useServices();
+  const [name, setName] = useState(exercise?.name ?? '');
+  const [kind, setKind] = useState<Exercise['kind']>(exercise?.kind ?? 'reps');
+  const [notes, setNotes] = useState(exercise?.notes ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // Photo changes are staged and only written on Save, so Cancel leaves storage untouched.
+  const [stored, setStored] = useState<Blob | null>(null);
+  const [newPhoto, setNewPhoto] = useState<Blob | null>(null);
+  const [removed, setRemoved] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  const exerciseId = exercise?.id;
+  const hadPhoto = exercise?.has_photo ?? false;
+
+  useEffect(() => {
+    if (!exerciseId || !hadPhoto) return;
+    let cancelled = false;
+    exercises
+      .getPhoto(exerciseId)
+      .then((blob) => {
+        if (!cancelled) setStored(blob);
+      })
+      .catch((err) => logger.error('ExerciseForm.loadPhoto', err, { id: exerciseId }));
+    return () => {
+      cancelled = true;
+    };
+  }, [exercises, exerciseId, hadPhoto]);
+
+  const shown = removed ? null : (newPhoto ?? stored);
+  useEffect(() => {
+    if (!shown) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(shown);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [shown]);
+
+  async function onFile(file: File | undefined) {
+    if (!file) return;
+    try {
+      setNewPhoto(await resizeImage(file));
+      setRemoved(false);
+      setError(null);
+    } catch (err) {
+      logger.error('ExerciseForm.onFile', err, { type: file.type });
+      setError(err instanceof ValidationError ? err.message : 'Could not read image');
+    }
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) {
+      setError('Name is required');
+      return;
+    }
+    setSaving(true);
+    try {
+      const fields = { name: name.trim(), kind, notes };
+      let id = exerciseId;
+      if (id) await exercises.update(id, fields);
+      else id = (await exercises.create({ ...fields, has_photo: false })).id;
+
+      // Create first, then attach the photo: setPhoto needs an existing row.
+      if (newPhoto) await exercises.setPhoto(id, newPhoto);
+      else if (removed && hadPhoto) await exercises.removePhoto(id);
+      onDone();
+    } catch (err) {
+      logger.error('ExerciseForm.onSubmit', err, { id: exerciseId });
+      setError(err instanceof Error ? err.message : 'Could not save exercise');
+      setSaving(false);
+    }
+  }
+
+  async function onDelete() {
+    if (!exercise || !window.confirm(`Delete ${exercise.name}?`)) return;
+    try {
+      await exercises.remove(exercise.id);
+      onDone();
+    } catch (err) {
+      logger.error('ExerciseForm.onDelete', err, { id: exercise.id });
+      setError(err instanceof Error ? err.message : 'Could not delete exercise');
+    }
+  }
+
+  return (
+    <form className="exercise-form" onSubmit={onSubmit} noValidate>
+      <h1>{exercise ? 'Edit exercise' : 'New exercise'}</h1>
+      <label>
+        Name
+        <input value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <fieldset>
+        <legend>Kind</legend>
+        <label>
+          <input type="radio" name="kind" checked={kind === 'reps'} onChange={() => setKind('reps')} />
+          Reps
+        </label>
+        <label>
+          <input type="radio" name="kind" checked={kind === 'time'} onChange={() => setKind('time')} />
+          Time
+        </label>
+      </fieldset>
+      <label>
+        Notes
+        <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+      </label>
+      <label>
+        Photo
+        {/* No capture attribute: iOS then offers both camera and photo library. */}
+        <input type="file" accept="image/*" onChange={(e) => void onFile(e.target.files?.[0])} />
+      </label>
+      {previewUrl && (
+        <div className="exercise-preview">
+          <img src={previewUrl} alt="Exercise preview" />
+          <button
+            type="button"
+            onClick={() => {
+              setRemoved(true);
+              setNewPhoto(null);
+            }}
+          >
+            Remove photo
+          </button>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="form-error">
+          {error}
+        </p>
+      )}
+      <div className="exercise-form-actions">
+        <button type="submit" className="primary" disabled={saving}>
+          Save
+        </button>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+        {exercise && (
+          <button type="button" className="danger" onClick={() => void onDelete()}>
+            Delete
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}

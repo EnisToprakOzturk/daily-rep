@@ -1,3 +1,98 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useServices } from '../../services/container';
+import { logger } from '../../lib/logger';
+import type { Exercise, Local } from '../../db/types';
+import ExerciseForm from './ExerciseForm';
+import './ExercisesScreen.css';
+
+function Thumb({ exercise }: { exercise: Local<Exercise> }) {
+  const { exercises } = useServices();
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!exercise.has_photo) return;
+    let cancelled = false;
+    let created: string | null = null;
+    exercises
+      .getPhoto(exercise.id)
+      .then((blob) => {
+        if (cancelled || !blob) return;
+        created = URL.createObjectURL(blob);
+        setUrl(created);
+      })
+      .catch((err) => logger.error('Thumb.load', err, { id: exercise.id }));
+    return () => {
+      cancelled = true;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [exercises, exercise.id, exercise.has_photo, exercise.updated_at]);
+
+  if (!exercise.has_photo || !url) return <div className="thumb thumb-empty" aria-hidden="true" />;
+  return <img className="thumb" src={url} alt={exercise.name} />;
+}
+
+type Editing = { exercise: Local<Exercise> | null } | null;
+
 export default function ExercisesScreen() {
-  return <h1>Exercises</h1>;
+  const { exercises } = useServices();
+  const [search, setSearch] = useState('');
+  const [items, setItems] = useState<Local<Exercise>[]>([]);
+  const [editing, setEditing] = useState<Editing>(null);
+
+  const reload = useCallback(async (isStale: () => boolean = () => false) => {
+    try {
+      const rows = await exercises.list(search);
+      if (!isStale()) setItems(rows);
+    } catch (err) {
+      logger.error('ExercisesScreen.reload', err, { search });
+    }
+  }, [exercises, search]);
+
+  useEffect(() => {
+    // Ignore results that resolve after unmount or after a newer search started.
+    let stale = false;
+    void reload(() => stale);
+    return () => {
+      stale = true;
+    };
+  }, [reload]);
+
+  if (editing) {
+    return (
+      <ExerciseForm
+        exercise={editing.exercise}
+        onCancel={() => setEditing(null)}
+        onDone={() => {
+          setEditing(null);
+          void reload();
+        }}
+      />
+    );
+  }
+
+  return (
+    <section className="exercises">
+      <header className="exercises-header">
+        <h1>Exercises</h1>
+        <button type="button" className="primary" onClick={() => setEditing({ exercise: null })}>
+          Add exercise
+        </button>
+      </header>
+      <label className="exercises-search">
+        <span className="sr-only">Search exercises</span>
+        <input type="search" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </label>
+      <ul className="exercise-list">
+        {items.map((ex) => (
+          <li key={ex.id}>
+            <button type="button" className="exercise-row" onClick={() => setEditing({ exercise: ex })}>
+              <Thumb exercise={ex} />
+              <span className="exercise-name">{ex.name}</span>
+              <span className="kind-badge">{ex.kind}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
