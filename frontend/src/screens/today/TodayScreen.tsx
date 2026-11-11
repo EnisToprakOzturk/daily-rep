@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useStore } from 'zustand';
 import { useServices } from '../../services/container';
 import { nextRoutine } from '../../services/rotation';
-import { todayLocal } from '../../lib/dates';
+import { useToday } from '../../hooks/useToday';
 import { logger } from '../../lib/logger';
 import type { Routine } from '../../db/types';
 import SleepNoteCard from './SleepNoteCard';
@@ -13,7 +13,7 @@ import './TodayScreen.css';
 export default function TodayScreen() {
   const services = useServices();
   const navigate = useNavigate();
-  const date = todayLocal();
+  const date = useToday(services.clock);
   const [routines, setRoutines] = useState<Routine[] | null>(null);
   const [next, setNext] = useState<Routine | null>(null);
   const [choosing, setChoosing] = useState(false);
@@ -48,7 +48,7 @@ export default function TodayScreen() {
     }
   }
 
-  const label = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const label = new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   const busy = mode !== 'idle';
 
   return (
@@ -60,6 +60,13 @@ export default function TodayScreen() {
 
       <SleepNoteCard date={date} />
       <HabitChecklist date={date} />
+
+      {busy && (
+        // WHY: after iOS kills the app, the session is restored at boot; the user must be able to get back to it.
+        <div className="today-actions">
+          <Link to="/session" className="primary">Resume workout</Link>
+        </div>
+      )}
 
       {routines !== null && (
         <div className="today-actions">

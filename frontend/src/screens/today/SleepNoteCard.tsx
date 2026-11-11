@@ -34,6 +34,10 @@ export default function SleepNoteCard({ date }: Props) {
       const h = Math.min(23, Math.max(0, Math.floor(Number(hours) || 0)));
       const m = Math.min(59, Math.max(0, Math.floor(Number(minutes) || 0)));
       await dailyLogs.upsert(date, { sleep_minutes: h * 60 + m });
+      // WHY: show what was stored, not the out-of-range value the user typed.
+      // Only touch fields the user filled in; filling an empty one would fight their typing.
+      if (hours.trim() !== '' && String(h) !== hours) setHours(String(h));
+      if (minutes.trim() !== '' && String(m) !== minutes) setMinutes(String(m));
     } catch (err) {
       logger.error('SleepNoteCard.saveSleep', err, { date, hours, minutes });
     }

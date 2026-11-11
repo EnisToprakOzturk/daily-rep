@@ -103,7 +103,7 @@ describe('TodayScreen', () => {
 
   it('lists routines under "Choose another routine" and starts quick workouts', async () => {
     const services = createAppServices(makeTestDb());
-    const a = await services.routines.create('Push');
+    await services.routines.create('Push');
     const b = await services.routines.create('Pull');
     const startRoutine = vi.fn().mockResolvedValue(undefined);
     const startQuick = vi.fn().mockResolvedValue(undefined);
@@ -118,7 +118,6 @@ describe('TodayScreen', () => {
     expect(screen.getByRole('button', { name: 'Pull' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Pull' }));
     expect(startRoutine).toHaveBeenCalledWith(b.id);
-    expect(a.id).not.toBe(b.id);
     await user.click(screen.getByRole('button', { name: 'Quick workout' }));
     expect(startQuick).toHaveBeenCalled();
   });
@@ -128,5 +127,53 @@ describe('TodayScreen', () => {
     const link = await screen.findByRole('link', { name: 'Create your first routine' });
     expect(link).toHaveAttribute('href', '/routines');
     expect(screen.queryByRole('button', { name: /^Start:/ })).toBeNull();
+  });
+
+  it('clamps out-of-range sleep, saves 1439 and re-syncs the inputs', async () => {
+    const { services } = setup();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Sleep hours'), '25');
+    await user.type(screen.getByLabelText('Sleep minutes'), '75');
+    await user.tab();
+    await vi.waitFor(async () => {
+      expect((await services.dailyLogs.get(todayLocal()))?.sleep_minutes).toBe(1439);
+    });
+    expect(screen.getByLabelText('Sleep hours')).toHaveValue(23);
+    expect(screen.getByLabelText('Sleep minutes')).toHaveValue(59);
+  });
+
+  it('saves null when both sleep fields are emptied', async () => {
+    const { services } = setup();
+    const user = userEvent.setup();
+    const h = await screen.findByLabelText('Sleep hours');
+    await user.type(h, '7');
+    await user.tab();
+    await vi.waitFor(async () => {
+      expect((await services.dailyLogs.get(todayLocal()))?.sleep_minutes).toBe(420);
+    });
+    await user.clear(h);
+    await user.clear(screen.getByLabelText('Sleep minutes'));
+    await user.tab();
+    await vi.waitFor(async () => {
+      expect((await services.dailyLogs.get(todayLocal()))?.sleep_minutes).toBeNull();
+    });
+  });
+
+  it('shows Resume workout when a session is active and navigates to /session', async () => {
+    const services = createAppServices(makeTestDb());
+    await services.session.getState().startQuick();
+    expect(services.session.getState().mode).not.toBe('idle');
+    render(
+      <ServicesProvider services={services}>
+        <MemoryRouter>
+          <Routes>
+            <Route path="/" element={<TodayScreen />} />
+            <Route path="/session" element={<div>session page</div>} />
+          </Routes>
+        </MemoryRouter>
+      </ServicesProvider>,
+    );
+    await userEvent.setup().click(await screen.findByRole('link', { name: 'Resume workout' }));
+    expect(await screen.findByText('session page')).toBeInTheDocument();
   });
 });
