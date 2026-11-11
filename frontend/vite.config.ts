@@ -23,7 +23,14 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest}'],
         navigateFallback: 'index.html',
+        // WHY: without this the service worker answers /api navigations with index.html,
+        // and sync data must never be served from a cache. No runtimeCaching entry covers /api.
+        navigateFallbackDenylist: [/^\/api\//],
       },
     }),
   ],
+  server: {
+    // Lets `npm run dev` reach the owner's local FastAPI with the same relative '/api' as production.
+    proxy: { '/api': 'http://127.0.0.1:8000' },
+  },
 });

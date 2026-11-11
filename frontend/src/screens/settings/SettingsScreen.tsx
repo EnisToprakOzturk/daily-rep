@@ -115,6 +115,22 @@ export default function SettingsScreen() {
     };
   }, [meta, habits]);
 
+  useEffect(() => {
+    if (!sync) return;
+    let stale = false;
+    // Background syncs (boot, after a workout) also advance last_synced_at; keep the label honest.
+    const off = sync.onStatus((s) => {
+      if (s.state !== 'ok') return;
+      meta.get<string | null>('last_synced_at', null)
+        .then((v) => { if (!stale) setLastSynced(v); })
+        .catch((err: unknown) => logger.error('SettingsScreen.onSyncStatus', err));
+    });
+    return () => {
+      stale = true;
+      off();
+    };
+  }, [sync, meta]);
+
   async function persist(next: Settings) {
     try {
       // Re-read so a concurrent change to another key is not overwritten with stale state.

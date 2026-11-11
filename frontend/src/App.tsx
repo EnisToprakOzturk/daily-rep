@@ -5,6 +5,8 @@ import HistoryScreen from './screens/history/HistoryScreen';
 import ExercisesScreen from './screens/exercises/ExercisesScreen';
 import SettingsScreen from './screens/settings/SettingsScreen';
 import SessionScreen from './screens/session/SessionScreen';
+import SyncToast from './components/SyncToast';
+import { useServices } from './services/container';
 
 const TABS = [
   { to: '/', label: 'Today', end: true },
@@ -15,6 +17,7 @@ const TABS = [
 
 export default function App() {
   const { pathname } = useLocation();
+  const { sync } = useServices();
   // WHY: the session screen is full-screen and glanceable mid-workout; tabs would invite mis-taps.
   const showTabs = !pathname.startsWith('/session');
 
@@ -39,6 +42,7 @@ export default function App() {
           ))}
         </nav>
       )}
+      <SyncToast sync={sync} />
     </div>
   );
 }

@@ -1,10 +1,10 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ServicesProvider, createAppServices, type AppServices } from '../../services/container';
-import type { SyncService } from '../../services/sync/types';
+import type { SyncService, SyncStatusListener } from '../../services/sync/types';
 import { DEFAULT_SETTINGS } from '../../services/sessionStore';
 import { makeTestDb } from '../../../test/fixtures';
 import * as backup from '../../services/backup';
@@ -27,6 +27,15 @@ function renderScreen(s: AppServices) {
     </ServicesProvider>,
   );
 }
+const RESULT = { pushed: 2, pulled: 3, photosUploaded: 0, photosDownloaded: 0 };
+const fakeSync = (syncNow: SyncService['syncNow'], listeners = new Set<SyncStatusListener>()): SyncService => ({
+  syncNow,
+  isSyncing: () => false,
+  onStatus: (l) => {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  },
+});
 const make = (sync: SyncService | null = null): AppServices => ({ ...createAppServices(makeTestDb(), () => NOW), sync });
 
 describe('SettingsScreen', () => {
@@ -132,7 +141,7 @@ describe('SettingsScreen', () => {
   });
 
   it('sync now reports pushed/pulled and shows stored last sync', async () => {
-    const s = make({ syncNow: vi.fn().mockResolvedValue({ pushed: 2, pulled: 3 }), isSyncing: () => false });
+    const s = make(fakeSync(vi.fn().mockResolvedValue(RESULT)));
     await s.meta.set('last_synced_at', '2026-11-10T10:00:00.000Z');
     renderScreen(s);
     expect(await screen.findByText(/Last synced: (?!never)/)).toBeInTheDocument();
@@ -141,10 +150,22 @@ describe('SettingsScreen', () => {
   });
 
   it('sync now shows the error message on failure', async () => {
-    const s = make({ syncNow: vi.fn().mockRejectedValue(new Error('unreachable')), isSyncing: () => false });
+    const s = make(fakeSync(vi.fn().mockRejectedValue(new Error('unreachable'))));
     renderScreen(s);
     await userEvent.click(await screen.findByRole('button', { name: 'Sync now' }));
     expect(await screen.findByText(/unreachable/)).toBeInTheDocument();
+  });
+
+  it('last synced updates when a background sync succeeds', async () => {
+    const listeners = new Set<SyncStatusListener>();
+    const s = make(fakeSync(vi.fn().mockResolvedValue(RESULT), listeners));
+    renderScreen(s);
+    // Wait for the initial load so it cannot be what picks up the new value.
+    await waitFor(() => expect(screen.getByLabelText('Hold countdown')).toBeEnabled());
+    expect(screen.getByText('Last synced: never')).toBeInTheDocument();
+    await s.meta.set('last_synced_at', '2026-11-11T09:00:00.000Z');
+    act(() => listeners.forEach((l) => l({ state: 'ok', at: '2026-11-11T09:00:00.000Z', pushed: 1, pulled: 0 })));
+    expect(await screen.findByText(/Last synced: (?!never)/)).toBeInTheDocument();
   });
 
   it('has a back link to Today', async () => {

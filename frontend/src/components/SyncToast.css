@@ -1,0 +1,17 @@
+.sync-toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  /* Above the tab bar and the iPhone home indicator. */
+  bottom: calc(var(--tab-height) + env(safe-area-inset-bottom) + 12px);
+  max-width: calc(100vw - 32px);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid #2c2c2c;
+  font-size: 0.9rem;
+  z-index: 50;
+  /* Informational only; must not block taps on the screen underneath. */
+  pointer-events: none;
+}

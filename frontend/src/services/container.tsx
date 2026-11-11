@@ -9,6 +9,9 @@ import { createMetaRepo } from '../db/repos/metaRepo';
 import { createSessionStore } from './sessionStore';
 import { systemClock, type Clock } from './timer';
 import type { SyncService } from './sync/types';
+import { createApiClient, type FetchFn } from './sync/apiClient';
+import { createSyncService } from './sync/syncService';
+import { logger } from '../lib/logger';
 
 export interface AppServices {
   db: DailyRepDB;
@@ -30,16 +33,35 @@ export class MissingServicesError extends Error {
   }
 }
 
-export function createAppServices(db: DailyRepDB = createDb(), clock: Clock = systemClock): AppServices {
+export interface AppServicesOptions {
+  apiBaseUrl?: string;
+  fetchFn?: FetchFn;
+}
+
+export function createAppServices(
+  db: DailyRepDB = createDb(),
+  clock: Clock = systemClock,
+  options: AppServicesOptions = {},
+): AppServices {
   const exercises = createExerciseRepo(db);
   const routines = createRoutineRepo(db);
   const habits = createHabitRepo(db);
   const dailyLogs = createDailyLogRepo(db);
   const sessions = createSessionRepo(db);
   const meta = createMetaRepo(db);
-  const session = createSessionStore({ sessions, routines, exercises, habits, meta, clock });
-  // WHY: sync is wired in a later task; null keeps consumers honest about offline-only mode.
-  return { db, exercises, routines, habits, dailyLogs, sessions, meta, session, sync: null, clock };
+  // Late-bound: the store is built before the sync service, but its onSaved fires only after a save.
+  let sync: SyncService | null = null;
+  const session = createSessionStore({
+    sessions, routines, exercises, habits, meta, clock,
+    // WHY: pushing right after a save gets the workout off the phone as soon as Wi-Fi allows.
+    // Failures are already reported via onStatus; the data stays dirty and retries next time.
+    onSaved: () => {
+      sync?.syncNow().catch((err: unknown) => logger.error('session.onSaved.sync', err));
+    },
+  });
+  const api = createApiClient(options.apiBaseUrl, options.fetchFn);
+  sync = createSyncService({ db, api, meta, clock });
+  return { db, exercises, routines, habits, dailyLogs, sessions, meta, session, sync, clock };
 }
 
 const ServicesContext = createContext<AppServices | null>(null);

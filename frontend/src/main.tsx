@@ -29,6 +29,9 @@ async function boot(): Promise<void> {
       </ServicesProvider>
     </StrictMode>,
   );
+
+  // Non-blocking: the app must be usable instantly offline; the toast reports the outcome.
+  services.sync?.syncNow().catch((err: unknown) => logger.error('boot.sync', err));
 }
 
 void boot();
