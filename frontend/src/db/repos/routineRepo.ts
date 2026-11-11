@@ -1,0 +1,117 @@
+import type { DailyRepDB } from '../database';
+import type { Local, Routine, RoutineExercise } from '../types';
+import { newRow, softDelete, touch } from '../rows';
+import { ValidationError } from '../../lib/errors';
+import { isLive, requireLive } from './live';
+
+export type RoutineItemFields = Omit<RoutineExercise, 'id' | 'updated_at' | 'deleted_at' | 'routine_id' | 'position'>;
+
+const NOT_ADJACENT = 'Superset exercises must be adjacent';
+
+export function createRoutineRepo(db: DailyRepDB) {
+  async function getRoutine(id: string): Promise<Local<Routine>> {
+    return requireLive(await db.routines.get(id), 'Routine', id);
+  }
+
+  async function liveItems(routineId: string): Promise<Local<RoutineExercise>[]> {
+    const rows = await db.routine_exercises.where('routine_id').equals(routineId).toArray();
+    return rows.filter(isLive).sort((a, b) => a.position - b.position);
+  }
+
+  async function getItem(id: string): Promise<Local<RoutineExercise>> {
+    return requireLive(await db.routine_exercises.get(id), 'Routine exercise', id);
+  }
+
+  return {
+    async list(): Promise<Local<Routine>[]> {
+      return (await db.routines.toArray()).filter(isLive).sort((a, b) => a.position - b.position);
+    },
+
+    async get(id: string): Promise<{ routine: Local<Routine>; items: Local<RoutineExercise>[] }> {
+      return { routine: await getRoutine(id), items: await liveItems(id) };
+    },
+
+    async create(name: string): Promise<Local<Routine>> {
+      const existing = (await db.routines.toArray()).filter(isLive);
+      const position = existing.reduce((m, r) => Math.max(m, r.position + 1), 0);
+      const row = newRow<Routine>({ name, position });
+      await db.routines.add(row);
+      return row;
+    },
+
+    async rename(id: string, name: string): Promise<Local<Routine>> {
+      const next = touch(await getRoutine(id), { name });
+      await db.routines.put(next);
+      return next;
+    },
+
+    async remove(id: string): Promise<void> {
+      await db.transaction('rw', db.routines, db.routine_exercises, async () => {
+        const routine = await getRoutine(id);
+        // Items are tombstoned too so the server drops them along with the routine.
+        const items = await liveItems(id);
+        await db.routine_exercises.bulkPut(items.map((i) => softDelete(i)));
+        await db.routines.put(softDelete(routine));
+      });
+    },
+
+    async addItem(routineId: string, fields: RoutineItemFields): Promise<Local<RoutineExercise>> {
+      return db.transaction('rw', db.routines, db.routine_exercises, async () => {
+        await getRoutine(routineId);
+        const items = await liveItems(routineId);
+        const position = items.reduce((m, i) => Math.max(m, i.position + 1), 0);
+        const row = newRow<RoutineExercise>({ ...fields, routine_id: routineId, position });
+        await db.routine_exercises.add(row);
+        return row;
+      });
+    },
+
+    async updateItem(id: string, patch: Partial<RoutineItemFields>): Promise<Local<RoutineExercise>> {
+      const next = touch(await getItem(id), patch);
+      await db.routine_exercises.put(next);
+      return next;
+    },
+
+    async removeItem(id: string): Promise<void> {
+      await db.routine_exercises.put(softDelete(await getItem(id)));
+    },
+
+    async reorder(routineId: string, itemIds: string[]): Promise<void> {
+      await db.transaction('rw', db.routine_exercises, async () => {
+        const byId = new Map((await liveItems(routineId)).map((i) => [i.id, i]));
+        const updated = itemIds.map((id, position) => {
+          const item = byId.get(id);
+          if (!item) throw new ValidationError(`Item ${id} does not belong to routine ${routineId}`);
+          return touch(item, { position });
+        });
+        await db.routine_exercises.bulkPut(updated);
+      });
+    },
+
+    async groupSuperset(itemIds: string[], targetSets: number): Promise<Local<RoutineExercise>[]> {
+      if (new Set(itemIds).size < 2) throw new ValidationError(NOT_ADJACENT);
+      return db.transaction('rw', db.routine_exercises, async () => {
+        const chosen = await Promise.all([...new Set(itemIds)].map(getItem));
+        const routineId = chosen[0].routine_id;
+        if (chosen.some((c) => c.routine_id !== routineId)) throw new ValidationError(NOT_ADJACENT);
+        // Adjacency is judged among live items only, so a deleted item between two does not block grouping.
+        const ordered = await liveItems(routineId);
+        const idx = chosen.map((c) => ordered.findIndex((o) => o.id === c.id)).sort((a, b) => a - b);
+        const adjacent = idx.every((v, i) => i === 0 || v === idx[i - 1] + 1);
+        if (!adjacent) throw new ValidationError(NOT_ADJACENT);
+
+        const group = crypto.randomUUID();
+        const updated = idx.map((i) => touch(ordered[i], { superset_group: group, target_sets: targetSets }));
+        await db.routine_exercises.bulkPut(updated);
+        return updated;
+      });
+    },
+
+    async ungroup(groupId: string): Promise<void> {
+      await db.transaction('rw', db.routine_exercises, async () => {
+        const rows = (await db.routine_exercises.toArray()).filter((r) => isLive(r) && r.superset_group === groupId);
+        await db.routine_exercises.bulkPut(rows.map((r) => touch(r, { superset_group: null })));
+      });
+    },
+  };
+}

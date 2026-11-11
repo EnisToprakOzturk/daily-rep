@@ -1,0 +1,50 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { makeTestDb } from '../../../test/fixtures';
+import { createSessionRepo } from './sessionRepo';
+import { NotFoundError } from '../../lib/errors';
+
+let db: ReturnType<typeof makeTestDb>;
+let repo: ReturnType<typeof createSessionRepo>;
+beforeEach(() => { db = makeTestDb(); repo = createSessionRepo(db); });
+
+const set = (session_id: string, n: number) => ({
+  session_id, exercise_id: 'e', routine_exercise_id: null, set_number: n, target_reps: 10,
+  target_seconds: null, reps: 10, duration_seconds: null, rest_taken_seconds: null, completed_at: '2026-11-11T10:00:00.000Z',
+});
+
+describe('sessionRepo', () => {
+  it('create/end', async () => {
+    const s = await repo.create(null, '2026-11-11T10:00:00.000Z');
+    expect(s.ended_at).toBeNull();
+    expect(s._dirty).toBe(1);
+    const e = await repo.end(s.id, '2026-11-11T11:00:00.000Z');
+    expect(e.ended_at).toBe('2026-11-11T11:00:00.000Z');
+    await expect(repo.end('nope', 'x')).rejects.toBeInstanceOf(NotFoundError);
+  });
+  it('addSet/updateSet/setsFor ordered by set_number', async () => {
+    const s = await repo.create('r1', '2026-11-11T10:00:00.000Z');
+    await repo.addSet(set(s.id, 2));
+    const a = await repo.addSet(set(s.id, 1));
+    const u = await repo.updateSet(a.id, { reps: 8 });
+    expect(u.reps).toBe(8);
+    expect(u._dirty).toBe(1);
+    expect((await repo.setsFor(s.id)).map((x) => x.set_number)).toEqual([1, 2]);
+  });
+  it('discard soft-deletes session and its sets', async () => {
+    const s = await repo.create(null, '2026-11-11T10:00:00.000Z');
+    const a = await repo.addSet(set(s.id, 1));
+    await repo.discard(s.id);
+    expect(await repo.list()).toEqual([]);
+    expect(await repo.setsFor(s.id)).toEqual([]);
+    expect((await db.set_logs.get(a.id))?.deleted_at).not.toBeNull();
+    expect(await repo.last()).toBeNull();
+  });
+  it('list filters by started_at range, newest first; last returns newest', async () => {
+    const a = await repo.create(null, '2026-11-09T10:00:00.000Z');
+    const b = await repo.create(null, '2026-11-10T10:00:00.000Z');
+    const c = await repo.create(null, '2026-11-11T10:00:00.000Z');
+    expect((await repo.list()).map((x) => x.id)).toEqual([c.id, b.id, a.id]);
+    expect((await repo.list('2026-11-10T00:00:00.000Z', '2026-11-10T23:59:59.999Z')).map((x) => x.id)).toEqual([b.id]);
+    expect((await repo.last())?.id).toBe(c.id);
+  });
+});

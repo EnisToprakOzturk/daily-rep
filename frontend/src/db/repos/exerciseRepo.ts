@@ -1,0 +1,63 @@
+import type { DailyRepDB } from '../database';
+import type { Exercise, Local } from '../types';
+import { newRow, softDelete, touch } from '../rows';
+import { isLive, requireLive } from './live';
+
+export type ExerciseFields = Omit<Exercise, 'id' | 'updated_at' | 'deleted_at'>;
+
+export function createExerciseRepo(db: DailyRepDB) {
+  async function get(id: string): Promise<Local<Exercise>> {
+    return requireLive(await db.exercises.get(id), 'Exercise', id);
+  }
+
+  return {
+    async list(search?: string): Promise<Local<Exercise>[]> {
+      const needle = search?.trim().toLowerCase();
+      // Table is small (personal library), so in-memory filtering beats maintaining a search index.
+      const rows = (await db.exercises.toArray()).filter(isLive);
+      return rows
+        .filter((e) => !needle || e.name.toLowerCase().includes(needle))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+
+    get,
+
+    async create(fields: ExerciseFields): Promise<Local<Exercise>> {
+      const row = newRow<Exercise>(fields);
+      await db.exercises.add(row);
+      return row;
+    },
+
+    async update(id: string, patch: Partial<ExerciseFields>): Promise<Local<Exercise>> {
+      const next = touch(await get(id), patch);
+      await db.exercises.put(next);
+      return next;
+    },
+
+    async remove(id: string): Promise<void> {
+      await db.exercises.put(softDelete(await get(id)));
+    },
+
+    async setPhoto(id: string, blob: Blob): Promise<void> {
+      // Checked before the transaction: Dexie re-wraps errors thrown inside one, which would hide NotFoundError from callers.
+      const ex = await get(id);
+      await db.transaction('rw', db.exercises, db.photos, async () => {
+        // uploaded=0 queues the blob for the sync uploader.
+        await db.photos.put({ exercise_id: id, blob, uploaded: 0 });
+        await db.exercises.put(touch(ex, { has_photo: true }));
+      });
+    },
+
+    async removePhoto(id: string): Promise<void> {
+      const ex = await get(id);
+      await db.transaction('rw', db.exercises, db.photos, async () => {
+        await db.photos.delete(id);
+        await db.exercises.put(touch(ex, { has_photo: false }));
+      });
+    },
+
+    async getPhoto(id: string): Promise<Blob | null> {
+      return (await db.photos.get(id))?.blob ?? null;
+    },
+  };
+}
