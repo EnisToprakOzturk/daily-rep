@@ -4,7 +4,8 @@ import { logger } from './logger';
 export async function resizeImage(file: Blob, maxPx = 800, quality = 0.8): Promise<Blob> {
   let bitmap: ImageBitmap;
   try {
-    bitmap = await createImageBitmap(file);
+    // Explicit so EXIF-rotated iPhone photos are not stored sideways.
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch (err) {
     logger.error('resizeImage', err, { size: file.size, type: file.type });
     throw new ValidationError('Unsupported image');

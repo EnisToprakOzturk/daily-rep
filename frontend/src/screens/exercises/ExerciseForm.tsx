@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useServices } from '../../services/container';
 import { resizeImage } from '../../lib/image';
@@ -27,6 +27,8 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const exerciseId = exercise?.id;
+  // WHY: if setPhoto fails after create, a retry must update this row instead of creating a duplicate.
+  const createdId = useRef<string | null>(null);
   const hadPhoto = exercise?.has_photo ?? false;
 
   useEffect(() => {
@@ -75,9 +77,12 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
     setSaving(true);
     try {
       const fields = { name: name.trim(), kind, notes };
-      let id = exerciseId;
+      let id = exerciseId ?? createdId.current;
       if (id) await exercises.update(id, fields);
-      else id = (await exercises.create({ ...fields, has_photo: false })).id;
+      else {
+        id = (await exercises.create({ ...fields, has_photo: false })).id;
+        createdId.current = id;
+      }
 
       // Create first, then attach the photo: setPhoto needs an existing row.
       if (newPhoto) await exercises.setPhoto(id, newPhoto);

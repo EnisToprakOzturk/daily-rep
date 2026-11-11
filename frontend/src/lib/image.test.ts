@@ -20,9 +20,12 @@ function stubCanvas(blob: Blob | null = new Blob(['x'], { type: 'image/jpeg' }))
 
 describe('resizeImage', () => {
   it('scales 1600x1200 down to 800x600', async () => {
-    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 1600, height: 1200, close: vi.fn() }));
+    const decode = vi.fn().mockResolvedValue({ width: 1600, height: 1200, close: vi.fn() });
+    vi.stubGlobal('createImageBitmap', decode);
     const canvas = stubCanvas();
-    const out = await resizeImage(new Blob(['a']));
+    const input = new Blob(['a']);
+    const out = await resizeImage(input);
+    expect(decode).toHaveBeenCalledWith(input, { imageOrientation: 'from-image' });
     expect(canvas.width).toBe(800);
     expect(canvas.height).toBe(600);
     expect(out.type).toBe('image/jpeg');

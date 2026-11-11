@@ -107,4 +107,25 @@ describe('ExercisesScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(removePhoto).toHaveBeenCalledWith(ex.id));
   });
+
+  it('does not create a duplicate when setPhoto fails and Save is retried', async () => {
+    const services = renderScreen();
+    vi.mocked(resizeImage).mockResolvedValue(new Blob(['r'], { type: 'image/jpeg' }));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const realSetPhoto = services.exercises.setPhoto.bind(services.exercises);
+    const setPhoto = vi.spyOn(services.exercises, 'setPhoto').mockRejectedValueOnce(new Error('disk full'));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+    await user.type(screen.getByLabelText('Name'), 'Row');
+    await user.upload(screen.getByLabelText('Photo'), png());
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('disk full')).toBeInTheDocument();
+    setPhoto.mockImplementation(realSetPhoto);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(async () => {
+      const list = await services.exercises.list();
+      expect(list).toHaveLength(1);
+      expect(await services.exercises.getPhoto(list[0].id)).not.toBeNull();
+    });
+  });
 });
