@@ -9,6 +9,10 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 // WHY: resolved at call time, not import time, so a fetch patched later (msw in tests) is picked up.
 const globalFetch: FetchFn = (input, init) => fetch(input, init);
 
+function isAbort(err: unknown): boolean {
+  return err instanceof Error && err.name === 'AbortError';
+}
+
 async function errorFromResponse(res: Response): Promise<SyncError> {
   let detail = res.statusText || `HTTP ${res.status}`;
   try {
@@ -18,7 +22,9 @@ async function errorFromResponse(res: Response): Promise<SyncError> {
       // FastAPI validation errors put a list in detail; stringify so the user still sees the reason.
       detail = typeof d === 'string' ? d : JSON.stringify(d);
     }
-  } catch {
+  } catch (err) {
+    // A stalled body aborted by the request timeout is not a "non-JSON body"; let request() report it.
+    if (isAbort(err)) throw err;
     // Non-JSON error body (proxy page, empty 502): status text is the best we have.
   }
   return new SyncError(detail, res.status);
@@ -48,7 +54,14 @@ export function createApiClient(
   fetchFn: FetchFn = globalFetch,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): ApiClient {
-  async function request(fn: string, path: string, init: RequestInit): Promise<Response> {
+  // WHY: the timer is cleared only after `read` has consumed the body. Clearing at response headers left
+  // a stalled body hanging forever, which kept syncService's inFlight promise unsettled and blocked every later sync.
+  async function request<T>(
+    fn: string,
+    path: string,
+    init: RequestInit,
+    read: (res: Response) => Promise<T>,
+  ): Promise<T> {
     const controller = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -56,8 +69,18 @@ export function createApiClient(
       controller.abort();
     }, timeoutMs);
     try {
-      return await fetchFn(`${baseUrl}${path}`, { ...init, signal: controller.signal });
+      const res = await fetchFn(`${baseUrl}${path}`, { ...init, signal: controller.signal });
+      // WHY: race the abort explicitly; not every Response (e.g. a mocked or polyfilled one) ties its
+      // body stream to the request signal, so relying on res.json() to reject would still hang.
+      const aborted = new Promise<never>((_, reject) => {
+        const fail = () => reject(new DOMException('Request timed out', 'AbortError'));
+        if (controller.signal.aborted) fail();
+        else controller.signal.addEventListener('abort', fail, { once: true });
+      });
+      aborted.catch(() => {}); // avoid an unhandled rejection when read() wins the race
+      return await Promise.race([read(res), aborted]);
     } catch (err) {
+      if (err instanceof SyncError) throw err;
       // Both cases mean "no answer from the server", so status is null and the UI shows offline.
       logger.error(fn, err, { path, timedOut });
       throw new SyncError(timedOut ? 'Server timed out' : 'Server unreachable', null);
@@ -67,42 +90,46 @@ export function createApiClient(
   }
 
   return {
-    async sync(body: SyncRequest): Promise<SyncResponse> {
-      const res = await request('apiClient.sync', '/sync', {
+    sync(body: SyncRequest): Promise<SyncResponse> {
+      return request('apiClient.sync', '/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+      }, async (res) => {
+        if (!res.ok) throw await errorFromResponse(res);
+        let json: unknown;
+        try {
+          json = await res.json();
+        } catch (err) {
+          if (isAbort(err)) throw err;
+          logger.error('apiClient.sync', err, { status: res.status });
+          throw new SyncError('Server sent invalid JSON', res.status);
+        }
+        if (!isSyncResponse(json)) throw new SyncError('Server sent a malformed sync response', res.status);
+        return json;
       });
-      if (!res.ok) throw await errorFromResponse(res);
-      let json: unknown;
-      try {
-        json = await res.json();
-      } catch (err) {
-        logger.error('apiClient.sync', err, { status: res.status });
-        throw new SyncError('Server sent invalid JSON', res.status);
-      }
-      if (!isSyncResponse(json)) throw new SyncError('Server sent a malformed sync response', res.status);
-      return json;
     },
 
     async putPhoto(id: string, blob: Blob): Promise<void> {
-      const res = await request('apiClient.putPhoto', `/exercises/${encodeURIComponent(id)}/photo`, {
+      const bytes = await readBytes(blob);
+      await request('apiClient.putPhoto', `/exercises/${encodeURIComponent(id)}/photo`, {
         method: 'PUT',
         headers: { 'Content-Type': 'image/jpeg' },
-        body: await readBytes(blob),
-      });
-      if (res.status !== 204) {
+        body: bytes,
+      }, async (res) => {
+        if (res.status === 204) return;
         if (res.ok) throw new SyncError(`Unexpected status ${res.status} for photo upload`, res.status);
         throw await errorFromResponse(res);
-      }
+      });
     },
 
-    async getPhoto(id: string): Promise<Blob | null> {
-      const res = await request('apiClient.getPhoto', `/exercises/${encodeURIComponent(id)}/photo`, { method: 'GET' });
-      // 404 is a normal answer: has_photo is set but the upload from the other device hasn't arrived yet.
-      if (res.status === 404) return null;
-      if (!res.ok) throw await errorFromResponse(res);
-      return res.blob();
+    getPhoto(id: string): Promise<Blob | null> {
+      return request('apiClient.getPhoto', `/exercises/${encodeURIComponent(id)}/photo`, { method: 'GET' }, async (res) => {
+        // 404 is a normal answer: has_photo is set but the upload from the other device hasn't arrived yet.
+        if (res.status === 404) return null;
+        if (!res.ok) throw await errorFromResponse(res);
+        return res.blob();
+      });
     },
   };
 }

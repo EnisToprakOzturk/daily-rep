@@ -71,6 +71,36 @@ describe('apiClient', () => {
     expect(err.status).toBeNull();
   });
 
+  function stalledBody(status = 200): Response {
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode('{"server_'));
+      },
+    });
+    return new HttpResponse(stream, { status, headers: { 'Content-Type': 'application/json' } });
+  }
+
+  it('times out when the sync body stalls after headers arrive', async () => {
+    server.use(http.post(`${API}/sync`, () => stalledBody()));
+    const err = await caught(createApiClient(API, undefined, 50).sync({ last_synced_at: null, changes: {} }));
+    expect(err.message).toBe('Server timed out');
+    expect(err.status).toBeNull();
+  });
+
+  it('times out when the photo body stalls after headers arrive', async () => {
+    server.use(http.get(`${API}/exercises/e1/photo`, () => stalledBody()));
+    const err = await caught(createApiClient(API, undefined, 50).getPhoto('e1'));
+    expect(err.message).toBe('Server timed out');
+    expect(err.status).toBeNull();
+  });
+
+  it('times out when an error body stalls', async () => {
+    server.use(http.post(`${API}/sync`, () => stalledBody(500)));
+    const err = await caught(createApiClient(API, undefined, 50).sync({ last_synced_at: null, changes: {} }));
+    expect(err.message).toBe('Server timed out');
+    expect(err.status).toBeNull();
+  });
+
   it('PUTs a photo as raw image/jpeg and expects 204', async () => {
     let type: string | null = null;
     let size = -1;
