@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
 import type { Habit, LocalDate } from '../../db/types';
@@ -8,13 +8,19 @@ interface Props { date: LocalDate }
 export default function HabitChecklist({ date }: Props) {
   const { habits } = useServices();
   const [list, setList] = useState<Habit[]>([]);
-  const [done, setDone] = useState<Record<string, boolean>>({});
+  // WHY: ticks are keyed by date so yesterday's state is never shown (or reused) for a new day.
+  const [doneState, setDoneState] = useState<{ date: LocalDate; map: Record<string, boolean> }>({ date, map: {} });
+  const done = doneState.date === date ? doneState.map : {};
+  const latest = useRef(0);
 
   const load = useCallback(async () => {
+    const token = ++latest.current;
     try {
       const [hs, logs] = await Promise.all([habits.list({ includeArchived: false }), habits.logsBetween(date, date)]);
+      // Ignore responses from a superseded load (e.g. the previous date's).
+      if (token !== latest.current) return;
       setList(hs);
-      setDone(Object.fromEntries(logs.map((l) => [l.habit_id, l.done])));
+      setDoneState({ date, map: Object.fromEntries(logs.map((l) => [l.habit_id, l.done])) });
     } catch (err) {
       logger.error('HabitChecklist.load', err, { date });
     }
@@ -24,7 +30,7 @@ export default function HabitChecklist({ date }: Props) {
 
   async function toggle(habitId: string, next: boolean) {
     // WHY: optimistic update keeps the tap instant; reload on failure restores the true state.
-    setDone((d) => ({ ...d, [habitId]: next }));
+    setDoneState((s) => ({ date, map: { ...(s.date === date ? s.map : {}), [habitId]: next } }));
     try {
       await habits.setDone(habitId, date, next);
     } catch (err) {

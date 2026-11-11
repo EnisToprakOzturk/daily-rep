@@ -7,6 +7,8 @@ import { ServicesProvider, createAppServices } from '../../services/container';
 import { makeTestDb } from '../../../test/fixtures';
 import { todayLocal } from '../../lib/dates';
 import TodayScreen from './TodayScreen';
+import SleepNoteCard from './SleepNoteCard';
+import HabitChecklist from './HabitChecklist';
 
 function setup() {
   const services = createAppServices(makeTestDb());
@@ -175,5 +177,40 @@ describe('TodayScreen', () => {
     );
     await userEvent.setup().click(await screen.findByRole('link', { name: 'Resume workout' }));
     expect(await screen.findByText('session page')).toBeInTheDocument();
+  });
+
+  it('SleepNoteCard clears yesterday values on date change and writes nothing to the new date', async () => {
+    const services = createAppServices(makeTestDb());
+    await services.dailyLogs.upsert('2026-11-11', { sleep_minutes: 450, note: 'old' });
+    const ui = (d: string) => (
+      <ServicesProvider services={services}><SleepNoteCard date={d} /></ServicesProvider>
+    );
+    const { rerender } = render(ui('2026-11-11'));
+    await vi.waitFor(() => expect(screen.getByLabelText('Sleep hours')).toHaveValue(7));
+    expect(screen.getByLabelText('Note')).toHaveValue('old');
+    rerender(ui('2026-11-12'));
+    await vi.waitFor(() => expect(screen.getByLabelText('Note')).toHaveValue(''));
+    expect(screen.getByLabelText('Sleep hours')).toHaveValue(null);
+    expect(screen.getByLabelText('Sleep minutes')).toHaveValue(null);
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText('Note'));
+    await user.tab();
+    // An empty blur may create an empty row, but yesterday's values must never reach the new date.
+    const next = await services.dailyLogs.get('2026-11-12');
+    expect(next?.note ?? '').toBe('');
+    expect(next?.sleep_minutes ?? null).toBeNull();
+  });
+
+  it('HabitChecklist shows the new date ticks, not yesterday', async () => {
+    const services = createAppServices(makeTestDb());
+    const h = await services.habits.create('Stretch');
+    await services.habits.setDone(h.id, '2026-11-11', true);
+    const ui = (d: string) => (
+      <ServicesProvider services={services}><HabitChecklist date={d} /></ServicesProvider>
+    );
+    const { rerender } = render(ui('2026-11-11'));
+    await vi.waitFor(() => expect(screen.getByLabelText('Stretch')).toBeChecked());
+    rerender(ui('2026-11-12'));
+    await vi.waitFor(() => expect(screen.getByLabelText('Stretch')).not.toBeChecked());
   });
 });

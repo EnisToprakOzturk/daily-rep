@@ -11,20 +11,32 @@ export default function SleepNoteCard({ date }: Props) {
   const [minutes, setMinutes] = useState('');
   const [note, setNote] = useState('');
 
+  // WHY: saves are blocked until the current date's log has loaded, so stale text from the
+  // previous day can never be written onto a new date after midnight.
+  const [loadedDate, setLoadedDate] = useState<LocalDate | null>(null);
+  const ready = loadedDate === date;
+
   useEffect(() => {
     let cancelled = false;
+    setHours('');
+    setMinutes('');
+    setNote('');
     dailyLogs.get(date).then((log) => {
-      if (cancelled || !log) return;
-      if (log.sleep_minutes !== null) {
-        setHours(String(Math.floor(log.sleep_minutes / 60)));
-        setMinutes(String(log.sleep_minutes % 60));
+      if (cancelled) return;
+      if (log) {
+        if (log.sleep_minutes !== null) {
+          setHours(String(Math.floor(log.sleep_minutes / 60)));
+          setMinutes(String(log.sleep_minutes % 60));
+        }
+        setNote(log.note);
       }
-      setNote(log.note);
+      setLoadedDate(date);
     }).catch((err) => logger.error('SleepNoteCard.load', err, { date }));
     return () => { cancelled = true; };
   }, [dailyLogs, date]);
 
   async function saveSleep() {
+    if (!ready) return;
     try {
       // WHY: both fields empty means "not recorded", which must stay distinct from 0 minutes.
       if (hours.trim() === '' && minutes.trim() === '') {
@@ -44,6 +56,7 @@ export default function SleepNoteCard({ date }: Props) {
   }
 
   async function saveNote() {
+    if (!ready) return;
     try {
       await dailyLogs.upsert(date, { note });
     } catch (err) {
