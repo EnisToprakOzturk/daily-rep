@@ -5,6 +5,7 @@ import { API, server, setupMswServer } from '../../../test/msw';
 import { makeTestDb } from '../../../test/fixtures';
 import type { DailyRepDB } from '../../db/database';
 import { createMetaRepo } from '../../db/repos/metaRepo';
+import { createHabitRepo } from '../../db/repos/habitRepo';
 import type { Exercise, Local, SetLog, TableName } from '../../db/types';
 import { SyncError } from '../../lib/errors';
 import { createApiClient } from './apiClient';
@@ -196,6 +197,59 @@ describe('syncService: push/pull', () => {
     server.use(syncOk({ bogus: [{ id: 'x', updated_at: T1, deleted_at: null }] } as never));
     const res = await make().syncNow();
     expect(res.pulled).toBe(0);
+  });
+});
+
+describe('syncService: duplicate Workout habit after a reinstall', () => {
+  const log = (id: string, habit_id: string, date: string, done: boolean) =>
+    ({ id, habit_id, date, done, updated_at: T1, deleted_at: null });
+
+  it('folds a fresh local Workout habit into the pulled one, keeping every tick, and pushes the merge', async () => {
+    const habits = createHabitRepo(db);
+    // Boot on a fresh install creates a local Workout habit and today's tick before the first sync.
+    const local = await habits.ensureWorkoutHabit();
+    const localSameDay = await habits.setDone(local.id, '2026-11-10', true);
+    const localOnly = await habits.setDone(local.id, '2026-11-11', true);
+    const serverHabit = { id: 'server-workout', name: 'Workout', kind: 'workout', archived: false, position: 0, updated_at: T1, deleted_at: null };
+    const seen: SyncRequest[] = [];
+    server.use(syncOk({
+      habits: [serverHabit],
+      habit_logs: [log('srv-09', serverHabit.id, '2026-11-09', true), log('srv-10', serverHabit.id, '2026-11-10', false)],
+    }, seen));
+
+    await make().syncNow();
+
+    const live = await habits.list({ includeArchived: true });
+    expect(live.filter((h) => h.kind === 'workout').map((h) => h.id)).toEqual([serverHabit.id]);
+    const tomb = await get(db, 'habits', local.id);
+    expect(tomb?.deleted_at).not.toBeNull();
+    expect(tomb?._dirty).toBe(1);
+
+    const ticks = await habits.logsBetween('2026-11-01', '2026-11-30');
+    expect(ticks.map((l) => [l.habit_id, l.date, l.done]).sort()).toEqual([
+      [serverHabit.id, '2026-11-09', true],
+      [serverHabit.id, '2026-11-10', true],
+      [serverHabit.id, '2026-11-11', true],
+    ]);
+    // The canonical habit already had a log for the 10th, so the local one is tombstoned instead of re-pointed.
+    expect((await get(db, 'habit_logs', 'srv-10'))?._dirty).toBe(1);
+    expect((await get(db, 'habit_logs', localSameDay.id))).toMatchObject({ _dirty: 1, deleted_at: expect.any(String) });
+    expect((await get(db, 'habit_logs', localOnly.id))).toMatchObject({ _dirty: 1, habit_id: serverHabit.id, deleted_at: null });
+
+    // The merge reaches the server on the next sync.
+    server.use(syncOk({}, seen));
+    await make().syncNow();
+    const pushed = seen[1].changes;
+    expect(pushed.habits?.map((h) => [h.id, h.deleted_at !== null])).toEqual([[local.id, true]]);
+    expect(pushed.habit_logs?.map((l) => l.id).sort()).toEqual([localOnly.id, localSameDay.id, 'srv-10'].sort());
+  });
+
+  it('leaves a single Workout habit alone', async () => {
+    const habits = createHabitRepo(db);
+    const local = await habits.ensureWorkoutHabit();
+    server.use(syncOk({}));
+    await make().syncNow();
+    expect(await get(db, 'habits', local.id)).toMatchObject({ deleted_at: null, _dirty: 0 });
   });
 });
 

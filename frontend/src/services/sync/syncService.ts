@@ -1,7 +1,8 @@
 import type { Table } from 'dexie';
 import type { DailyRepDB } from '../../db/database';
 import type { createMetaRepo } from '../../db/repos/metaRepo';
-import type { Exercise, ISO, Local, SyncMeta, TableName } from '../../db/types';
+import type { Exercise, Habit, HabitLog, ISO, Local, SyncMeta, TableName } from '../../db/types';
+import { softDelete, touch } from '../../db/rows';
 import { SyncError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import type { Clock } from '../timer';
@@ -86,6 +87,50 @@ export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncServi
     return { changes, index, count };
   }
 
+  // A merge write must sort after the version the server already holds, or last-write-wins would drop it.
+  const after = (row: SyncMeta): Date => new Date(Math.max(clock(), Date.parse(row.updated_at) + 1));
+
+  // A reinstall boots with an empty DB, so ensureWorkoutHabit() creates a new Workout habit before the
+  // first pull brings back the original. Fold the duplicates into one so ticks and streaks are not split.
+  // Must run inside apply's transaction; returns the ids it wrote so the caller leaves them dirty.
+  async function reconcileWorkoutHabits(): Promise<Map<TableName, Set<string>>> {
+    const written = new Map<TableName, Set<string>>([['habits', new Set()], ['habit_logs', new Set()]]);
+    const workouts = (await db.habits.toArray()).filter((h) => h.deleted_at === null && h.kind === 'workout');
+    if (workouts.length < 2) return written;
+
+    // Prefer a row that came from the server (clean): every device then converges on the same habit.
+    // Habit has no created_at in the contract, so the lowest id is the deterministic tiebreak.
+    workouts.sort((a, b) => a._dirty - b._dirty || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const [canonical, ...duplicates] = workouts;
+    const putLog = async (row: Local<HabitLog>) => {
+      await db.habit_logs.put(row);
+      written.get('habit_logs')!.add(row.id);
+    };
+
+    for (const dup of duplicates) {
+      const logs = (await db.habit_logs.where('habit_id').equals(dup.id).toArray()).filter((l) => l.deleted_at === null);
+      for (const dupLog of logs) {
+        // Any row (even a tombstone) already holding (canonical, date) is reused: one log per habit and date.
+        const target = await db.habit_logs.where('[habit_id+date]').equals([canonical.id, dupLog.date]).first();
+        if (!target) {
+          await putLog(touch<HabitLog>(dupLog, { habit_id: canonical.id }, after(dupLog)));
+          continue;
+        }
+        const done = target.deleted_at === null ? target.done || dupLog.done : dupLog.done;
+        if (target.deleted_at !== null || target.done !== done) {
+          await putLog(touch<HabitLog>(target, { done, deleted_at: null }, after(target)));
+        }
+        await putLog(softDelete<HabitLog>(dupLog, after(dupLog)));
+      }
+      await db.habits.put(softDelete<Habit>(dup, after(dup)));
+      written.get('habits')!.add(dup.id);
+    }
+    logger.debug('syncService.reconcileWorkoutHabits', 'merged duplicate Workout habits', {
+      canonical: canonical.id, duplicates: duplicates.map((d) => d.id), logsWritten: written.get('habit_logs')!.size,
+    });
+    return written;
+  }
+
   async function apply(pulledChanges: SyncChanges, index: PushedIndex): Promise<{ pulled: number; kept: number; cleaned: number }> {
     let pulled = 0;
     let kept = 0;
@@ -119,9 +164,13 @@ export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncServi
         }
       }
 
+      const merged = await reconcileWorkoutHabits();
+
       for (const [t, rows] of index) {
         const table = tableOf(db, t);
         for (const [id, pushedAt] of rows) {
+          // The merge rewrote this row after it was pushed; the server has not seen that version yet.
+          if (merged.get(t)?.has(id)) continue;
           const stored = await table.get(id);
           // A changed updated_at means the user edited the row during the request: it must stay dirty.
           if (stored && stored._dirty === 1 && stored.updated_at === pushedAt) {
