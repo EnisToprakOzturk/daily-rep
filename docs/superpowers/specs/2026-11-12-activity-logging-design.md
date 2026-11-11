@@ -8,12 +8,15 @@ The owner sometimes swims, runs or plays tennis. They don't use the app's routin
 
 An activity counts as a workout day. Some days have both a routine session in the morning and a run in the evening.
 
+The owner is sometimes busy and forgets to log. They want to go back and fix **the last seven days** (today plus the six days before) from the Today screen.
+
 ## Goals
 
 - On Today, one **Activity** habit row. Ticking it reveals inputs: **name** (free text), optional **duration** (h + m), and optional **distance** (number + km/m switch).
 - Ticking Activity also ticks the **Workout** habit for that day.
 - History shows activities: in the week list, in a month list with totals, and as a year strip.
 - Works offline and syncs like every other row.
+- The Today screen can step back up to 6 days with ‹ › arrows. Habits, Activity, sleep and note are all editable for the day shown.
 
 ## Non-goals
 
@@ -21,6 +24,8 @@ An activity counts as a workout day. Some days have both a routine session in th
 - A list of saved activity names, autocomplete, or remembering a unit per name. The owner picks the unit by hand each time.
 - Pace, calories, heart rate, GPS, or charts of distance over time.
 - Activities as routine sessions or `set_logs`.
+- Editing further back than 6 days, or logging future days.
+- Starting or back-dating a routine session for a past day.
 
 ## Anti-goals (a failure even if it technically works)
 
@@ -28,6 +33,7 @@ An activity counts as a workout day. Some days have both a routine session in th
 - An activity name typed offline on two devices splits into two Activity habits, the way Workout once did.
 - A swim entered as `1500 m` shows up later as `1.5 km`.
 - Old habit logs (from before this change) fail to sync because they're missing the new columns.
+- The owner logs on a past day while thinking it's today, or the screen silently jumps days under them.
 
 ## Constraints
 
@@ -45,6 +51,7 @@ An activity counts as a workout day. Some days have both a routine session in th
 | Workout link | Ticking Activity ticks Workout for that day. A morning session and an evening activity on the same day are normal. |
 | Distance unit | km or m, picked by hand on each entry. Nothing is remembered per name. |
 | Scope of History | Week list, month list with totals, year strip (as proposed and approved). |
+| Edit past days | On the Today screen with ‹ › arrows, up to 6 days back (owner: "today screen with arrows is a great solution"). |
 | Month "Workouts" number | Counts **workout days**: distinct dates in the month where the Workout habit is done. A morning session plus an evening run is 1. (Today it counts finished sessions.) |
 
 ## Data model (contract change)
@@ -94,7 +101,16 @@ Server (handoff doc, B1): add the columns with these defaults. Extend the `habit
 - **Tick:** sets the activity log `done = true` and sets the Workout habit's log for the same date `done = true`. Both happen in one Dexie transaction.
 - **Untick:** sets `done = false`, clears `note`, `duration_minutes`, `distance_m` and `distance_unit`, and hides the editor. It also sets Workout `done = false` **only if** no finished, live `workout_session` started on that local date. Unticking doesn't ask for confirmation, matching other habits.
 - A ticked Activity with an empty name is allowed and shows as "Activity" in History.
-- Activity data belongs to the date shown on Today. There's no back-dating UI, same as other habits today.
+- Activity data belongs to the date shown on Today, which can be a past day (see **Day navigation**). All Workout tick rules apply to that date.
+
+### Day navigation (Today screen)
+- The header shows `‹  <title> · <date>  ›`, where the title is **Today**, **Yesterday**, or the weekday name for 2–6 days back. The date is formatted like the current label (`Wed 11 Nov`).
+- **‹** (`Previous day`) is disabled at 6 days back. **›** (`Next day`) is disabled on today. Both are ≥ 44px.
+- On a past day, a **Back to today** button sits under the header, and the header title uses the accent color, so a past day never looks like today.
+- `SleepNoteCard` and `HabitChecklist` (with the Activity editor) receive the viewed date. They already take `date` as a prop and key their state by it.
+- On a past day, the routine actions (Start / Choose another routine / Quick workout) are hidden. **Resume workout** still shows whenever a session is active. The Workout row stays automatic (disabled) on every day.
+- **Midnight:** the screen state is "follow today" or "a picked date". While following today, it moves to the new day at midnight, as it does now. A picked past date stays put, unless it falls out of the 7-day window, in which case it clamps to the oldest allowed day. *(Builder's call.)*
+- The picked day isn't remembered across app launches. The app always opens on today.
 
 ### History
 - **Month "Workouts" stat:** `monthStats().workouts` becomes the count of distinct dates in the month with a live, done log of the `workout` habit. Sessions, activities and manual ticks all reach it through that habit. If there's no Workout habit, the count is 0. Update the existing test that counts sessions.

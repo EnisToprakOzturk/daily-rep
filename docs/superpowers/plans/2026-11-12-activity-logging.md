@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Let the owner tick a daily **Activity** habit, name it, and optionally add duration and distance. Ticking it also ticks Workout. History shows activities, and the Month "Workouts" stat counts workout days.
+**Goal:** Let the owner tick a daily **Activity** habit, name it, and optionally add duration and distance. Ticking it also ticks Workout. History shows activities, and the Month "Workouts" stat counts workout days. Today can step back 6 days to fix missed logs.
 
 **Architecture:** Activity data lives on the existing deterministic-id `habit_logs` row of a new singleton habit (`kind: 'activity'`), using four new columns. Repos own row writes. A new injected `activity` service owns the cross-table rules (Workout tick and conditional untick). Sync generalizes the Workout singleton reconcile to both kinds and re-asserts session-earned Workout ticks after a pull. History adds pure functions plus view changes.
 
@@ -29,6 +29,7 @@
 3. **Typing a distance, then switching the unit:** typing `1500` (default km), then tapping **m**, must save `1500 m`. It must not leave a "too large" error from the intermediate 1500 km, and a later blur must not resave it as km. *(Test: Task 5.)*
 4. **Untick with an unfinished session that day:** an in-progress or abandoned session (`ended_at` null) didn't earn the tick, so unticking Activity unticks Workout. A finished session keeps it. *(Test: Task 3.)*
 5. **Ticking when no Workout habit exists** (for example, boot failed before `ensureWorkoutHabit`): the tick must create it, not throw. *(Test: Task 3.)*
+6. **Viewing a past day across midnight:** the picked day stays the same (no silent jump), and drops to the oldest allowed day only when it leaves the 7-day window. Following today still moves to the new day. *(Test: Task 8.)*
 
 ---
 
@@ -322,11 +323,46 @@
     - Each entry line reads `{dayMonth(date)} · {note || habit.name}{detail}`.
     - The total line is built from `formatKmTotal` and `formatDuration`, omitting a part whose total is 0, and the whole line is omitted when both are 0.
 
-- [ ] **Step 4: Run the full gate.** Run: `npx vitest run`, `npx tsc -b`, `npm run build`. Expected: all PASS, and the build writes `dist/sw.js`.
+- [ ] **Step 4: Run tests and typecheck.** Run: `npx vitest run`, `npx tsc -b`. Expected: all PASS.
 - [ ] **Step 5: Commit** `feat(history): activities in week and month, workouts count workout days`
 
 ---
 
+### Task 8: Today: step back up to 6 days
+
+**Files:**
+- Create: `frontend/src/screens/today/DayNav.tsx`
+- Modify: `frontend/src/screens/today/TodayScreen.tsx`, `frontend/src/screens/today/TodayScreen.css`
+- Test: `frontend/src/screens/today/TodayScreen.test.tsx`
+
+**Interfaces:**
+- Consumes: `useToday(clock)`, `addDays`, `parseLocalDate` (existing); `HabitChecklist`, `SleepNoteCard` (they take `date`)
+- Produces:
+  - `MAX_DAYS_BACK = 6` (exported from `DayNav.tsx`)
+  - `dayTitle(date: LocalDate, today: LocalDate): string` returns `'Today'`, `'Yesterday'`, or the weekday long name (`'Monday'`)
+  - `<DayNav date today onChange={(d: LocalDate | null) => void} />`, where `null` means "follow today"
+
+**Labels (tests query by these):** buttons `Previous day`, `Next day`, `Back to today`. The heading text is `dayTitle(...)`.
+
+- [ ] **Step 1: Write the failing tests**
+  - `'Previous day shows yesterday and saves a habit tick to that date'`: tick `Stretch`, then assert `habits.logsBetween(yesterday, yesterday)` has it done and today has nothing.
+  - `'sleep entered on a past day is saved to that day'`
+  - `'Previous day is disabled 6 days back; Next day is disabled on today'`
+  - `'a past day hides Start/Quick workout but still shows Resume workout when a session is active'`
+  - `'Back to today returns to today'`
+  - `'a picked past day survives midnight; following today moves to the new day'`, using a controllable clock as in the existing date-change tests *(Review Focus 6)*
+  - `'a picked day that leaves the window clamps to the oldest allowed day'`
+  - `'dayTitle'`: `Today`, `Yesterday`, then the weekday name for 2 days back
+- [ ] **Step 2: Run them and confirm they fail.** Run: `npx vitest run src/screens/today`. Expected: FAIL.
+- [ ] **Step 3: Implement**
+  - `TodayScreen` keeps `picked: LocalDate | null`. The viewed date is `picked === null ? today : clamp(picked, addDays(today, -MAX_DAYS_BACK), today)`.
+  - Pass the viewed date to both cards. Render the routine actions only when the viewed date is today.
+  - Add a `today-header.past` style that colors the title with `var(--accent)`.
+- [ ] **Step 4: Run the full gate.** Run: `npx vitest run`, `npx tsc -b`, `npm run build`. Expected: all PASS.
+- [ ] **Step 5: Commit** `feat(today): edit the last 7 days with day arrows`
+
+---
+
 ## After the last task
-- The owner checks it on the iPhone: run `npm run build` and `caddy run`, then reopen the app. They tick Activity, log a swim in m and a run in km, and check the Week and Month views.
+- The owner checks it on the iPhone: run `npm run build` and `caddy run`, then reopen the app. They tick Activity, log a swim in m and a run in km, go back a day and tick a missed habit, then check the Week and Month views.
 - Use superpowers:finishing-a-development-branch to merge `feat/activity-logging` into `main` locally. Never push.
