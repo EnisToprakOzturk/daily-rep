@@ -110,6 +110,21 @@ describe('TodayScreen', () => {
     expect(await screen.findByText('session page')).toBeInTheDocument();
   });
 
+  it('ignores quick workouts when picking the next routine in rotation', async () => {
+    const services = createAppServices(makeTestDb());
+    const push = await services.routines.create('Push');
+    await services.routines.create('Pull');
+    await services.sessions.create(push.id, '2026-11-10T10:00:00.000Z');
+    await services.sessions.create(null, '2026-11-11T10:00:00.000Z');
+    services.session.setState({ startRoutine: vi.fn(), startQuick: vi.fn() });
+    render(
+      <ServicesProvider services={services}>
+        <MemoryRouter><TodayScreen /></MemoryRouter>
+      </ServicesProvider>,
+    );
+    expect(await screen.findByRole('button', { name: 'Start: Pull' })).toBeInTheDocument();
+  });
+
   it('lists routines under "Choose another routine" and starts quick workouts', async () => {
     const services = createAppServices(makeTestDb());
     await services.routines.create('Push');

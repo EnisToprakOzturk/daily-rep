@@ -24,7 +24,7 @@ export default function TodayScreen() {
     let cancelled = false;
     (async () => {
       try {
-        const [list, last] = await Promise.all([services.routines.list(), services.sessions.last()]);
+        const [list, last] = await Promise.all([services.routines.list(), services.sessions.lastRoutineSession()]);
         if (cancelled) return;
         setRoutines(list);
         setNext(nextRoutine(list, last?.routine_id ?? null));

@@ -50,14 +50,21 @@ describe('sessionRepo', () => {
     expect(await repo.list()).toEqual([]);
     expect(await repo.setsFor(s.id)).toEqual([]);
     expect((await db.set_logs.get(a.id))?.deleted_at).not.toBeNull();
-    expect(await repo.last()).toBeNull();
   });
-  it('list filters by started_at range, newest first; last returns newest', async () => {
+  it('list filters by started_at range, newest first', async () => {
     const a = await repo.create(null, '2026-11-09T10:00:00.000Z');
     const b = await repo.create(null, '2026-11-10T10:00:00.000Z');
     const c = await repo.create(null, '2026-11-11T10:00:00.000Z');
     expect((await repo.list()).map((x) => x.id)).toEqual([c.id, b.id, a.id]);
     expect((await repo.list('2026-11-10T00:00:00.000Z', '2026-11-10T23:59:59.999Z')).map((x) => x.id)).toEqual([b.id]);
-    expect((await repo.last())?.id).toBe(c.id);
+  });
+  it('lastRoutineSession skips quick workouts and deleted sessions', async () => {
+    expect(await repo.lastRoutineSession()).toBeNull();
+    const push = await repo.create('push', '2026-11-09T10:00:00.000Z');
+    const pull = await repo.create('pull', '2026-11-10T10:00:00.000Z');
+    await repo.create(null, '2026-11-11T10:00:00.000Z');
+    expect((await repo.lastRoutineSession())?.id).toBe(pull.id);
+    await repo.discard(pull.id);
+    expect((await repo.lastRoutineSession())?.id).toBe(push.id);
   });
 });

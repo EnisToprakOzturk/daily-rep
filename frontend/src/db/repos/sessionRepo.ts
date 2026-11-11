@@ -62,8 +62,9 @@ export function createSessionRepo(db: DailyRepDB) {
 
     list,
 
-    async last(): Promise<Local<WorkoutSession> | null> {
-      return (await list())[0] ?? null;
+    // Rotation follows routines only; a quick workout (routine_id null) must not reset the cycle.
+    async lastRoutineSession(): Promise<Local<WorkoutSession> | null> {
+      return (await list()).find((s) => s.routine_id !== null) ?? null;
     },
   };
 }
