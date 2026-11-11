@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Blob as NodeBlob } from 'node:buffer';
 import { http, HttpResponse } from 'msw';
-import { API, server, setupMswServer } from '../../../test/msw';
+import { API, fakeSyncServer, server, setupMswServer } from '../../../test/msw';
 import { makeTestDb } from '../../../test/fixtures';
 import type { DailyRepDB } from '../../db/database';
 import { createMetaRepo } from '../../db/repos/metaRepo';
 import { createHabitRepo } from '../../db/repos/habitRepo';
+import { createDailyLogRepo } from '../../db/repos/dailyLogRepo';
+import { habitLogId } from '../../db/ids';
 import type { Exercise, Local, SetLog, TableName } from '../../db/types';
 import { SyncError } from '../../lib/errors';
 import { createApiClient } from './apiClient';
@@ -235,14 +237,17 @@ describe('syncService: duplicate Workout habit after a reinstall', () => {
     // The canonical habit already had a log for the 10th, so the local one is tombstoned instead of re-pointed.
     expect((await get(db, 'habit_logs', 'srv-10'))?._dirty).toBe(1);
     expect((await get(db, 'habit_logs', localSameDay.id))).toMatchObject({ _dirty: 1, deleted_at: expect.any(String) });
-    expect((await get(db, 'habit_logs', localOnly.id))).toMatchObject({ _dirty: 1, habit_id: serverHabit.id, deleted_at: null });
+    // A log is never re-pointed: its id is derived from its habit, so the kept habit gets its own row.
+    const movedId = habitLogId(serverHabit.id, '2026-11-11');
+    expect((await get(db, 'habit_logs', localOnly.id))).toMatchObject({ _dirty: 1, habit_id: local.id, deleted_at: expect.any(String) });
+    expect((await get(db, 'habit_logs', movedId))).toMatchObject({ _dirty: 1, habit_id: serverHabit.id, done: true, deleted_at: null });
 
     // The merge reaches the server on the next sync.
     server.use(syncOk({}, seen));
     await make().syncNow();
     const pushed = seen[1].changes;
     expect(pushed.habits?.map((h) => [h.id, h.deleted_at !== null])).toEqual([[local.id, true]]);
-    expect(pushed.habit_logs?.map((l) => l.id).sort()).toEqual([localOnly.id, localSameDay.id, 'srv-10'].sort());
+    expect(pushed.habit_logs?.map((l) => l.id).sort()).toEqual([movedId, localOnly.id, localSameDay.id, 'srv-10'].sort());
   });
 
   it('leaves a single Workout habit alone', async () => {
@@ -260,41 +265,6 @@ describe('syncService: Workout habit reconcile converges across devices', () => 
   const hlog = (id: string, habit_id: string, date: string, done: boolean, dirty: 0 | 1) =>
     ({ id, habit_id, date, done, updated_at: T1, deleted_at: null, _dirty: dirty });
 
-  // A minimal last-write-wins server that remembers rows, so two devices can push and pull through it.
-  function fakeServer() {
-    const store = new Map<string, Map<string, Record<string, unknown>>>();
-    let seq = 0;
-    const stamp = () => new Date(Date.parse('2026-11-12T00:00:00.000Z') + (seq += 1) * 1000).toISOString();
-    const tableFor = (t: string) => {
-      const table = store.get(t) ?? new Map<string, Record<string, unknown>>();
-      store.set(t, table);
-      return table;
-    };
-    const handler = http.post(`${API}/sync`, async ({ request }) => {
-      const body = (await request.json()) as SyncRequest;
-      for (const [t, rows] of Object.entries(body.changes)) {
-        const table = tableFor(t);
-        for (const row of rows as unknown as Record<string, unknown>[]) {
-          const stored = table.get(row.id as string);
-          if (!stored || Date.parse(row.updated_at as string) > Date.parse(stored.updated_at as string)) {
-            table.set(row.id as string, { ...row, server_updated_at: stamp() });
-          }
-        }
-      }
-      const since = body.last_synced_at ? Date.parse(body.last_synced_at) : -Infinity;
-      const changes: Record<string, unknown[]> = {};
-      for (const [t, table] of store) {
-        changes[t] = [...table.values()].filter((r) => Date.parse(r.server_updated_at as string) > since);
-      }
-      return HttpResponse.json({ server_time: stamp(), changes } as unknown as SyncResponse);
-    });
-    const seed = (t: TableName, row: Record<string, unknown>) => {
-      tableFor(t).set(row.id as string, { ...withoutDirty(row), server_updated_at: stamp() });
-    };
-    const live = (t: TableName) => [...tableFor(t).values()].filter((r) => r.deleted_at === null);
-    return { handler, seed, live };
-  }
-
   const device = () => {
     const devDb = makeTestDb();
     return { db: devDb, sync: createSyncService({ db: devDb, api: createApiClient(API), meta: createMetaRepo(devDb), clock: () => NOW }) };
@@ -311,7 +281,7 @@ describe('syncService: Workout habit reconcile converges across devices', () => 
     // O is the original habit. D comes from a reinstall and sorts first by id ('a-' < 'b-').
     const O = 'b-original';
     const D = 'a-reinstall';
-    const srv = fakeServer();
+    const srv = fakeSyncServer();
     srv.seed('habits', workout(O, 0));
     srv.seed('habit_logs', hlog('o-09', O, '2026-11-09', true, 0));
     server.use(srv.handler);
@@ -338,6 +308,7 @@ describe('syncService: Workout habit reconcile converges across devices', () => 
       await b.sync.syncNow();
     }
 
+    expect(srv.rejected).toEqual([]);
     expect(srv.live('habits').map((h) => h.id)).toEqual([D]);
     expect(srv.live('habit_logs').map((l) => [l.habit_id, l.date]).sort()).toEqual([[D, '2026-11-09'], [D, '2026-11-11']]);
     for (const d of [a.db, b.db]) {
@@ -346,7 +317,7 @@ describe('syncService: Workout habit reconcile converges across devices', () => 
     }
   });
 
-  it('re-points a live log left on a tombstoned Workout habit to the single live one, and pushes it', async () => {
+  it('moves a live log left on a tombstoned Workout habit to the live one under its deterministic id, and pushes it', async () => {
     await put(db, 'habits', workout('k', 0));
     await put(db, 'habits', workout('t', 0, T1));
     await put(db, 'habit_logs', hlog('tick', 't', '2026-11-11', true, 0));
@@ -355,12 +326,30 @@ describe('syncService: Workout habit reconcile converges across devices', () => 
 
     await make().syncNow();
 
-    expect(await get(db, 'habit_logs', 'tick')).toMatchObject({ habit_id: 'k', deleted_at: null, done: true, _dirty: 1 });
+    const target = habitLogId('k', '2026-11-11');
+    expect(await get(db, 'habit_logs', target)).toMatchObject({ habit_id: 'k', deleted_at: null, done: true, _dirty: 1 });
+    // The old row keeps its habit_id: changing it would put a row whose id belongs to (t, date) under k.
+    expect(await get(db, 'habit_logs', 'tick')).toMatchObject({ habit_id: 't', deleted_at: expect.any(String), _dirty: 1 });
     expect(await get(db, 'habits', 'k')).toMatchObject({ deleted_at: null, _dirty: 0 });
 
     await make().syncNow();
     const pushed = (seen[1].changes.habit_logs ?? []) as unknown as Record<string, unknown>[];
-    expect(pushed.map((l) => [l.id, l.habit_id])).toEqual([['tick', 'k']]);
+    expect(pushed.map((l) => [l.id, l.habit_id, l.deleted_at !== null]).sort()).toEqual([[target, 'k', false], ['tick', 't', true]].sort());
+  });
+
+  it('revives a tombstoned deterministic target row instead of creating a second one', async () => {
+    const target = habitLogId('k', '2026-11-11');
+    await put(db, 'habits', workout('k', 0));
+    await put(db, 'habits', workout('t', 0, T1));
+    await put(db, 'habit_logs', { ...hlog(target, 'k', '2026-11-11', false, 0), deleted_at: T1 });
+    await put(db, 'habit_logs', hlog('t-11', 't', '2026-11-11', true, 0));
+    server.use(syncOk({}));
+
+    await make().syncNow();
+
+    expect(await get(db, 'habit_logs', target)).toMatchObject({ habit_id: 'k', done: true, deleted_at: null, _dirty: 1 });
+    expect(await get(db, 'habit_logs', 't-11')).toMatchObject({ deleted_at: expect.any(String), _dirty: 1 });
+    expect(await db.habit_logs.where('[habit_id+date]').equals(['k', '2026-11-11']).count()).toBe(1);
   });
 
   it('merges an orphaned tick into the kept habit log for the same date', async () => {
@@ -542,3 +531,90 @@ describe('syncService: concurrency and status', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 });
+
+describe('syncService: two offline devices write the same date-keyed row', () => {
+  const H = 'h-read';
+  const DAY = '2026-11-11';
+
+  // Only Date is faked so IndexedDB's own timers keep running; distinct times keep last-write-wins unambiguous.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const device = () => {
+    const devDb = makeTestDb();
+    return { db: devDb, sync: createSyncService({ db: devDb, api: createApiClient(API), meta: createMetaRepo(devDb), clock: () => NOW }) };
+  };
+  async function dirtyCount(d: DailyRepDB): Promise<number> {
+    let n = 0;
+    for (const t of TABLES) n += await d[t].where('_dirty').equals(1).count();
+    return n;
+  }
+  async function rowsOf(d: DailyRepDB, t: 'habit_logs' | 'daily_logs'): Promise<Record<string, unknown>[]> {
+    return ((await d[t].toArray()) as unknown as Record<string, unknown>[]).map(withoutDirty);
+  }
+
+  it('both tick the same habit on the same day: neither push is rejected and both converge on one row', async () => {
+    const srv = fakeSyncServer();
+    srv.seed('habits', { id: H, name: 'Read', kind: 'check', archived: false, position: 0, updated_at: T1, deleted_at: null });
+    server.use(srv.handler);
+    const a = device();
+    const b = device();
+    await a.sync.syncNow();
+    await b.sync.syncNow();
+
+    // Offline: each device ticks the habit for the same day.
+    vi.setSystemTime(new Date('2026-11-11T08:00:00.000Z'));
+    await createHabitRepo(a.db).setDone(H, DAY, true);
+    vi.setSystemTime(new Date('2026-11-11T09:00:00.000Z'));
+    await createHabitRepo(b.db).setDone(H, DAY, true);
+
+    await a.sync.syncNow();
+    await b.sync.syncNow();
+    await a.sync.syncNow();
+
+    expect(srv.rejected).toEqual([]);
+    const onServer = srv.rows('habit_logs').map(withoutServerStamp);
+    expect(onServer).toHaveLength(1);
+    expect(onServer[0]).toMatchObject({ id: habitLogId(H, DAY), habit_id: H, date: DAY, done: true, deleted_at: null });
+    for (const d of [a.db, b.db]) {
+      expect(await rowsOf(d, 'habit_logs')).toEqual(onServer);
+      expect(await dirtyCount(d)).toBe(0);
+    }
+  });
+
+  it('both log sleep/note for the same day: neither push is rejected and both converge on one row', async () => {
+    const srv = fakeSyncServer();
+    server.use(srv.handler);
+    const a = device();
+    const b = device();
+
+    // B writes first but pushes second, so its older version must lose to A's instead of being rejected.
+    vi.setSystemTime(new Date('2026-11-11T07:00:00.000Z'));
+    await createDailyLogRepo(b.db).upsert(DAY, { note: 'tired' });
+    vi.setSystemTime(new Date('2026-11-11T08:00:00.000Z'));
+    await createDailyLogRepo(a.db).upsert(DAY, { sleep_minutes: 420 });
+
+    await a.sync.syncNow();
+    await b.sync.syncNow();
+    await a.sync.syncNow();
+
+    expect(srv.rejected).toEqual([]);
+    const onServer = srv.rows('daily_logs').map(withoutServerStamp);
+    expect(onServer).toHaveLength(1);
+    expect(onServer[0]).toMatchObject({ date: DAY, sleep_minutes: 420, deleted_at: null });
+    for (const d of [a.db, b.db]) {
+      expect(await rowsOf(d, 'daily_logs')).toEqual(onServer);
+      expect(await dirtyCount(d)).toBe(0);
+    }
+  });
+});
+
+function withoutServerStamp(row: Record<string, unknown>): Record<string, unknown> {
+  const copy = { ...row };
+  delete copy.server_updated_at;
+  return copy;
+}

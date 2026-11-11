@@ -2,7 +2,8 @@ import type { Table } from 'dexie';
 import type { DailyRepDB } from '../../db/database';
 import type { createMetaRepo } from '../../db/repos/metaRepo';
 import type { Exercise, Habit, HabitLog, ISO, Local, SyncMeta, TableName } from '../../db/types';
-import { softDelete, touch } from '../../db/rows';
+import { newRow, softDelete, touch } from '../../db/rows';
+import { habitLogId } from '../../db/ids';
 import { SyncError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import type { Clock } from '../timer';
@@ -116,15 +117,20 @@ export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncServi
     const moveLogs = async (from: Habit) => {
       const logs = (await db.habit_logs.where('habit_id').equals(from.id).toArray()).filter((l) => l.deleted_at === null);
       for (const fromLog of logs) {
+        // Never re-point fromLog: its id is derived from (from, date), so under the kept habit it would clash with
+        // habitLogId(canonical, date) from another device. Upsert the kept habit's own row and tombstone this one.
+        const id = habitLogId(canonical.id, fromLog.date);
         // Any row (even a tombstone) already holding (canonical, date) is reused: one log per habit and date.
-        const target = await db.habit_logs.where('[habit_id+date]').equals([canonical.id, fromLog.date]).first();
+        // The index fallback finds a legacy random-id row, which the server's unique key would not let us duplicate.
+        const target = (await db.habit_logs.get(id))
+          ?? (await db.habit_logs.where('[habit_id+date]').equals([canonical.id, fromLog.date]).first());
         if (!target) {
-          await putLog(touch<HabitLog>(fromLog, { habit_id: canonical.id }, after(fromLog)));
-          continue;
-        }
-        const done = target.deleted_at === null ? target.done || fromLog.done : fromLog.done;
-        if (target.deleted_at !== null || target.done !== done) {
-          await putLog(touch<HabitLog>(target, { done, deleted_at: null }, after(target)));
+          await putLog(newRow<HabitLog>({ habit_id: canonical.id, date: fromLog.date, done: fromLog.done }, new Date(clock()), id));
+        } else {
+          const done = target.deleted_at === null ? target.done || fromLog.done : fromLog.done;
+          if (target.deleted_at !== null || target.done !== done) {
+            await putLog(touch<HabitLog>(target, { done, deleted_at: null }, after(target)));
+          }
         }
         await putLog(softDelete<HabitLog>(fromLog, after(fromLog)));
       }

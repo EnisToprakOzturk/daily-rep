@@ -16,6 +16,14 @@ describe('rows', () => {
     expect(r.name).toBe('Push');
   });
 
+  it('newRow uses a caller-supplied id with identical sync metadata', () => {
+    const r = newRow<Routine>({ name: 'Push', position: 0 }, T0, 'fixed-id');
+    expect(r.id).toBe('fixed-id');
+    expect(r.updated_at).toBe(T0.toISOString());
+    expect(r.deleted_at).toBeNull();
+    expect(r._dirty).toBe(1);
+  });
+
   it('touch bumps updated_at and marks dirty', () => {
     const r = { ...newRow<Routine>({ name: 'Push', position: 0 }, T0), _dirty: 0 as const };
     const t = touch(r, { name: 'Pull' }, T1);

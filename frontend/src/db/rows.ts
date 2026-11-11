@@ -1,10 +1,15 @@
 import type { Local, SyncMeta } from './types';
 
-// Client-generated UUIDs let rows be created offline without server round-trips.
-export function newRow<T extends SyncMeta>(fields: Omit<T, keyof SyncMeta>, now: Date = new Date()): Local<T> {
+// Client-generated UUIDs let rows be created offline without server round-trips. Callers pass `id` only for
+// rows whose id must be derived from their unique key (see ids.ts); everything else stays random.
+export function newRow<T extends SyncMeta>(
+  fields: Omit<T, keyof SyncMeta>,
+  now: Date = new Date(),
+  id: string = crypto.randomUUID(),
+): Local<T> {
   return {
     ...fields,
-    id: crypto.randomUUID(),
+    id,
     updated_at: now.toISOString(),
     deleted_at: null,
     _dirty: 1,

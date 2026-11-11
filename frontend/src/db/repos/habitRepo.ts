@@ -1,6 +1,7 @@
 import type { DailyRepDB } from '../database';
 import type { Habit, HabitLog, Local, LocalDate } from '../types';
 import { newRow, touch } from '../rows';
+import { habitLogId } from '../ids';
 import { isLive, requireLive } from './live';
 
 export const WORKOUT_HABIT_NAME = 'Workout';
@@ -54,11 +55,15 @@ export function createHabitRepo(db: DailyRepDB) {
     async setDone(habitId: string, date: LocalDate, done: boolean): Promise<Local<HabitLog>> {
       return db.transaction('rw', db.habits, db.habit_logs, async () => {
         await get(habitId);
-        const existing = await db.habit_logs.where('[habit_id+date]').equals([habitId, date]).first();
+        const id = habitLogId(habitId, date);
         // Reuse the row (reviving it if tombstoned) so there is never more than one log per (habit, date).
+        // The index fallback finds a legacy random-id row: it may already be on the server, where a second
+        // row for the same key would violate UNIQUE(habit_id, date) and block sync.
+        const existing = (await db.habit_logs.get(id))
+          ?? (await db.habit_logs.where('[habit_id+date]').equals([habitId, date]).first());
         const row = existing
           ? touch(existing, { done, deleted_at: null })
-          : newRow<HabitLog>({ habit_id: habitId, date, done });
+          : newRow<HabitLog>({ habit_id: habitId, date, done }, new Date(), id);
         await db.habit_logs.put(row);
         return row;
       });

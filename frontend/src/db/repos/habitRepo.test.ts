@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { makeTestDb } from '../../../test/fixtures';
 import { createHabitRepo } from './habitRepo';
 import { NotFoundError } from '../../lib/errors';
+import { habitLogId } from '../ids';
+import { newRow, softDelete } from '../rows';
+import type { HabitLog } from '../types';
 
 let db: ReturnType<typeof makeTestDb>;
 let repo: ReturnType<typeof createHabitRepo>;
@@ -16,6 +19,35 @@ describe('habitRepo', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].done).toBe(true);
     expect(rows[0]._dirty).toBe(1);
+  });
+  it('setDone twice for the same habit and date gives one row with the deterministic id', async () => {
+    const h = await repo.create('Read');
+    const first = await repo.setDone(h.id, '2026-11-11', true);
+    const second = await repo.setDone(h.id, '2026-11-11', false);
+    expect(first.id).toBe(habitLogId(h.id, '2026-11-11'));
+    expect(second.id).toBe(first.id);
+    const rows = await db.habit_logs.toArray();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: habitLogId(h.id, '2026-11-11'), done: false, _dirty: 1 });
+  });
+  it('setDone after a soft delete revives the same id instead of adding a row', async () => {
+    const h = await repo.create('Read');
+    const row = await repo.setDone(h.id, '2026-11-11', true);
+    await db.habit_logs.put({ ...softDelete(row), _dirty: 0 });
+    const revived = await repo.setDone(h.id, '2026-11-11', true);
+    expect(revived.id).toBe(row.id);
+    const rows = await db.habit_logs.toArray();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: row.id, done: true, deleted_at: null, _dirty: 1 });
+  });
+  it('setDone reuses a legacy random-id row for the same habit and date', async () => {
+    // Rows made before deterministic ids may already be on the server; a second row would break UNIQUE(habit_id, date).
+    const h = await repo.create('Read');
+    const legacy = { ...newRow<HabitLog>({ habit_id: h.id, date: '2026-11-11', done: false }), _dirty: 0 as const };
+    await db.habit_logs.put(legacy);
+    const row = await repo.setDone(h.id, '2026-11-11', true);
+    expect(row.id).toBe(legacy.id);
+    expect(await db.habit_logs.count()).toBe(1);
   });
   it('ensureWorkoutHabit is idempotent and returns a workout habit', async () => {
     const a = await repo.ensureWorkoutHabit();
