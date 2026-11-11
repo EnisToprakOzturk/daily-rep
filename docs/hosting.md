@@ -39,7 +39,7 @@ mkcert -CAROOT
 Copy the root CA to a `.crt` file. iOS Mail and Files usually only offer to install a profile for `.crt`/`.cer` files; a `.pem` attachment typically opens as a text preview.
 
 ```powershell
-Copy-Item "$(mkcert -CAROOT)ootCA.pem" rootCA.crt
+Copy-Item (Join-Path (mkcert -CAROOT) 'rootCA.pem') rootCA.crt
 ```
 
 Send `rootCA.crt` (never `rootCA-key.pem`) to the iPhone. AirDrop needs a Mac, so instead email it to yourself, put it in iCloud Drive, or copy it over USB.
