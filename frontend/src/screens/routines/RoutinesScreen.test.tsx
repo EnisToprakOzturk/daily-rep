@@ -1,0 +1,213 @@
+import '@testing-library/jest-dom/vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { ServicesProvider, createAppServices } from '../../services/container';
+import { makeTestDb } from '../../../test/fixtures';
+import RoutinesScreen from './RoutinesScreen';
+
+afterEach(() => vi.restoreAllMocks());
+
+function renderScreen(services = createAppServices(makeTestDb())) {
+  render(
+    <ServicesProvider services={services}>
+      <MemoryRouter>
+        <RoutinesScreen />
+      </MemoryRouter>
+    </ServicesProvider>,
+  );
+  return services;
+}
+
+async function seed() {
+  const services = createAppServices(makeTestDb());
+  const squat = await services.exercises.create({ name: 'Squat', kind: 'reps', notes: '', has_photo: false });
+  const plank = await services.exercises.create({ name: 'Plank', kind: 'time', notes: '', has_photo: false });
+  const row = await services.exercises.create({ name: 'Row', kind: 'reps', notes: '', has_photo: false });
+  const routine = await services.routines.create('Push day');
+  const defaults = { target_sets: 3, target_reps: 10, target_seconds: null, rest_seconds: 90, superset_group: null };
+  const a = await services.routines.addItem(routine.id, { exercise_id: squat.id, ...defaults });
+  const b = await services.routines.addItem(routine.id, { exercise_id: row.id, ...defaults });
+  const c = await services.routines.addItem(routine.id, { exercise_id: plank.id, ...defaults, target_reps: null, target_seconds: 30 });
+  return { services, routine, squat, plank, row, a, b, c };
+}
+
+async function openRoutine(name = 'Push day') {
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name }));
+  await screen.findByLabelText('Routine name');
+  await vi.waitFor(() => expect(screen.getByLabelText('Routine name')).toBeEnabled());
+  return user;
+}
+
+const rowOf = (name: string) => screen.getByRole('listitem', { name });
+const names = () => screen.getAllByTestId('item-name').map((n) => n.textContent);
+
+describe('RoutinesScreen', () => {
+  it('creates, renames and deletes a routine (delete asks for confirmation)', async () => {
+    const services = renderScreen();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('New routine name'), 'Legs');
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+    expect(await screen.findByRole('button', { name: 'Legs' })).toBeInTheDocument();
+    expect((await services.routines.list()).map((r) => r.name)).toEqual(['Legs']);
+
+    await user.click(screen.getByRole('button', { name: 'Legs' }));
+    const nameInput = await screen.findByLabelText('Routine name');
+    await vi.waitFor(() => expect(nameInput).toBeEnabled());
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Leg day');
+    await user.tab();
+    await vi.waitFor(async () => expect((await services.routines.list())[0].name).toBe('Leg day'));
+
+    vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
+    await user.click(screen.getByRole('button', { name: 'Delete routine' }));
+    expect(await services.routines.list()).toHaveLength(1);
+
+    vi.spyOn(window, 'confirm').mockReturnValueOnce(true);
+    await user.click(screen.getByRole('button', { name: 'Delete routine' }));
+    await vi.waitFor(async () => expect(await services.routines.list()).toHaveLength(0));
+    expect(await screen.findByLabelText('New routine name')).toBeInTheDocument();
+  });
+
+  it('adds an exercise from the library; fields switch between reps and seconds by kind', async () => {
+    const services = createAppServices(makeTestDb());
+    await services.exercises.create({ name: 'Squat', kind: 'reps', notes: '', has_photo: false });
+    await services.exercises.create({ name: 'Plank', kind: 'time', notes: '', has_photo: false });
+    const routine = await services.routines.create('Push day');
+    renderScreen(services);
+    const user = await openRoutine();
+
+    await user.click(screen.getByRole('button', { name: 'Add exercise' }));
+    await user.click(await screen.findByRole('button', { name: /^Squat reps$/ }));
+    await user.click(screen.getByRole('button', { name: 'Add exercise' }));
+    await user.type(screen.getByLabelText('Search exercises'), 'pla');
+    expect(screen.queryByRole('button', { name: /^Squat reps$/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: /^Plank time$/ }));
+
+    const squat = await screen.findByRole('listitem', { name: 'Squat' });
+    const plank = await screen.findByRole('listitem', { name: 'Plank' });
+    expect(within(squat).getByLabelText('Reps')).toHaveValue(10);
+    expect(within(squat).queryByLabelText('Seconds')).not.toBeInTheDocument();
+    expect(within(plank).getByLabelText('Seconds')).toHaveValue(30);
+    expect(within(plank).queryByLabelText('Reps')).not.toBeInTheDocument();
+    expect(within(plank).getByLabelText('Sets')).toHaveValue(3);
+    expect(within(plank).getByLabelText('Rest (s)')).toHaveValue(90);
+
+    const { items } = await services.routines.get(routine.id);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({ target_sets: 3, target_reps: 10, target_seconds: null, rest_seconds: 90, superset_group: null });
+    expect(items[1]).toMatchObject({ target_reps: null, target_seconds: 30 });
+  });
+
+  it('saves edited numbers on blur and clamps invalid input to a stored value', async () => {
+    const { services, routine } = await seed();
+    renderScreen(services);
+    const user = await openRoutine();
+    const squat = await screen.findByRole('listitem', { name: 'Squat' });
+    const sets = within(squat).getByLabelText('Sets');
+    await user.clear(sets);
+    await user.type(sets, '0');
+    await user.tab();
+    await vi.waitFor(() => expect(sets).toHaveValue(1));
+    const reps = within(squat).getByLabelText('Reps');
+    await user.clear(reps);
+    await user.type(reps, '12');
+    await user.tab();
+    await vi.waitFor(async () => {
+      const [first] = (await services.routines.get(routine.id)).items;
+      expect(first).toMatchObject({ target_sets: 1, target_reps: 12 });
+    });
+  });
+
+  it('Move up / Move down reorders', async () => {
+    const { services, routine } = await seed();
+    renderScreen(services);
+    const user = await openRoutine();
+    await screen.findByRole('listitem', { name: 'Squat' });
+    expect(names()).toEqual(['Squat', 'Row', 'Plank']);
+    await user.click(screen.getByRole('button', { name: 'Move Row up' }));
+    await vi.waitFor(() => expect(names()).toEqual(['Row', 'Squat', 'Plank']));
+    await user.click(screen.getByRole('button', { name: 'Move Row down' }));
+    await vi.waitFor(() => expect(names()).toEqual(['Squat', 'Row', 'Plank']));
+    await user.click(screen.getByRole('button', { name: 'Move Plank up' }));
+    await vi.waitFor(async () => {
+      const { items } = await services.routines.get(routine.id);
+      expect(items.map((i) => i.exercise_id)).toHaveLength(3);
+      expect(names()).toEqual(['Squat', 'Plank', 'Row']);
+    });
+  });
+
+  it('removes an item', async () => {
+    const { services, routine } = await seed();
+    renderScreen(services);
+    const user = await openRoutine();
+    await screen.findByRole('listitem', { name: 'Squat' });
+    await user.click(within(rowOf('Squat')).getByRole('button', { name: 'Remove' }));
+    await vi.waitFor(async () => expect((await services.routines.get(routine.id)).items).toHaveLength(2));
+    await vi.waitFor(() => expect(names()).toEqual(['Row', 'Plank']));
+  });
+
+  it('groups two adjacent selected items into "Superset A" with a single sets field, and ungroups', async () => {
+    const { services, routine } = await seed();
+    renderScreen(services);
+    const user = await openRoutine();
+    await screen.findByRole('listitem', { name: 'Squat' });
+    const groupBtn = screen.getByRole('button', { name: 'Group as superset' });
+    expect(groupBtn).toBeDisabled();
+    await user.click(within(rowOf('Squat')).getByRole('checkbox'));
+    expect(groupBtn).toBeDisabled();
+    await user.click(within(rowOf('Row')).getByRole('checkbox'));
+    expect(groupBtn).toBeEnabled();
+    await user.click(groupBtn);
+
+    const box = await screen.findByRole('group', { name: 'Superset A' });
+    expect(within(box).getAllByLabelText('Sets')).toHaveLength(1);
+    expect(within(box).getByText('Squat')).toBeInTheDocument();
+    expect(within(box).getByText('Row')).toBeInTheDocument();
+    expect(within(box).getAllByLabelText('Rest after round (s)')).toHaveLength(1);
+    expect(within(box).getByText('No rest (superset)')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Superset B' })).not.toBeInTheDocument();
+
+    const sets = within(box).getByLabelText('Sets');
+    await user.clear(sets);
+    await user.type(sets, '4');
+    await user.tab();
+    await vi.waitFor(async () => {
+      const { items } = await services.routines.get(routine.id);
+      expect(items.slice(0, 2).map((i) => i.target_sets)).toEqual([4, 4]);
+      expect(items[0].superset_group).not.toBeNull();
+      expect(items[0].superset_group).toBe(items[1].superset_group);
+    });
+
+    await user.click(within(box).getByRole('button', { name: 'Ungroup' }));
+    await vi.waitFor(() => expect(screen.queryByRole('group', { name: 'Superset A' })).not.toBeInTheDocument());
+    const { items } = await services.routines.get(routine.id);
+    expect(items.every((i) => i.superset_group === null)).toBe(true);
+  });
+
+  it('disables "Group as superset" for non-adjacent selections', async () => {
+    const { services } = await seed();
+    renderScreen(services);
+    const user = await openRoutine();
+    await screen.findByRole('listitem', { name: 'Squat' });
+    await user.click(within(rowOf('Squat')).getByRole('checkbox'));
+    await user.click(within(rowOf('Plank')).getByRole('checkbox'));
+    expect(screen.getByRole('button', { name: 'Group as superset' })).toBeDisabled();
+  });
+
+  it('ungroups first when a move would split a superset', async () => {
+    const { services, routine, a, b } = await seed();
+    await services.routines.groupSuperset([a.id, b.id], 3);
+    renderScreen(services);
+    const user = await openRoutine();
+    await screen.findByRole('group', { name: 'Superset A' });
+    // Plank moving up between the two superset members would split them.
+    await user.click(screen.getByRole('button', { name: 'Move Plank up' }));
+    await vi.waitFor(() => expect(names()).toEqual(['Squat', 'Plank', 'Row']));
+    expect(screen.queryByRole('group', { name: 'Superset A' })).not.toBeInTheDocument();
+    const { items } = await services.routines.get(routine.id);
+    expect(items.every((i) => i.superset_group === null)).toBe(true);
+  });
+});
