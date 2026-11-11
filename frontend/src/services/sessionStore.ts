@@ -1,0 +1,402 @@
+import { createStore } from 'zustand/vanilla';
+import type { createSessionRepo, SetFields } from '../db/repos/sessionRepo';
+import type { createRoutineRepo } from '../db/repos/routineRepo';
+import type { createExerciseRepo } from '../db/repos/exerciseRepo';
+import type { createHabitRepo } from '../db/repos/habitRepo';
+import type { createMetaRepo, Settings } from '../db/repos/metaRepo';
+import type { Exercise } from '../db/types';
+import { buildSteps, type SessionStep } from './sequencer';
+import { extendRest as extendRestBy, holdPhase, type Clock, type Hold, type Rest } from './timer';
+import { toLocalDate } from '../lib/dates';
+import { SwapTargetRequiredError, ValidationError } from '../lib/errors';
+import { logger } from '../lib/logger';
+
+export type SessionRepo = ReturnType<typeof createSessionRepo>;
+export type RoutineRepo = ReturnType<typeof createRoutineRepo>;
+export type ExerciseRepo = ReturnType<typeof createExerciseRepo>;
+export type HabitRepo = ReturnType<typeof createHabitRepo>;
+export type MetaRepo = ReturnType<typeof createMetaRepo>;
+
+export interface SessionDeps {
+  sessions: SessionRepo;
+  routines: RoutineRepo;
+  exercises: ExerciseRepo;
+  habits: HabitRepo;
+  meta: MetaRepo;
+  clock: Clock;
+  // Lets the sync layer react to a finished workout without this store importing sync.
+  onSaved?: () => void;
+}
+
+export type Mode = 'idle' | 'set' | 'hold' | 'rest' | 'confirm-end' | 'summary' | 'pick-exercise';
+export type SwapScope = 'set' | 'exercise';
+export interface SwapTarget { reps?: number; seconds?: number }
+
+export interface SessionData {
+  mode: Mode;
+  sessionId: string | null;
+  steps: SessionStep[];
+  // Invariant: index === number of steps already performed, so steps[index] is always the
+  // NEXT step to do (during rest too — the rest screen previews it, and swap targets it).
+  index: number;
+  rest: Rest | null;
+  hold: Hold | null;
+  lastSetId: string | null;
+  quick: boolean;
+  prevMode: Mode | null;
+  loggedSetCount: number;
+}
+
+export interface SessionActions {
+  startRoutine(routineId: string): Promise<void>;
+  startQuick(): Promise<void>;
+  pickQuickExercise(exerciseId: string): Promise<void>;
+  completeReps(reps: number): Promise<void>;
+  startHold(): void;
+  stopHold(): Promise<void>;
+  extendRest(): void;
+  nextSet(): Promise<void>;
+  swap(exerciseId: string, scope: SwapScope, target?: SwapTarget): Promise<void>;
+  requestEnd(): void;
+  cancelEnd(): void;
+  confirmEnd(): Promise<void>;
+  quickNextExercise(): Promise<void>;
+  finishQuick(): Promise<void>;
+  save(): Promise<void>;
+  resume(): Promise<boolean>;
+}
+
+export type SessionState = SessionData & SessionActions;
+export type SessionStore = ReturnType<typeof createSessionStore>;
+
+// Shape written to meta 'active_session' so a killed app can pick the workout back up.
+export interface ActiveSession {
+  sessionId: string;
+  steps: SessionStep[];
+  index: number;
+  quick: boolean;
+  rest: Rest | null;
+  mode: Mode;
+  lastSetId: string | null;
+}
+
+export const DEFAULT_SETTINGS: Settings = { holdCountdown: 3, quickRestSeconds: 90 };
+
+const IDLE: SessionData = {
+  mode: 'idle', sessionId: null, steps: [], index: 0, rest: null, hold: null,
+  lastSetId: null, quick: false, prevMode: null, loggedSetCount: 0,
+};
+
+const ACTIVE_MODES: readonly Mode[] = ['set', 'hold', 'rest', 'pick-exercise'];
+
+export function createSessionStore(deps: SessionDeps) {
+  const { sessions, routines, exercises, habits, meta, clock } = deps;
+  let settings: Settings = DEFAULT_SETTINGS;
+  // Serialises meta writes so a slower earlier write can never overwrite a newer snapshot.
+  let writeChain: Promise<void> = Promise.resolve();
+  // A double-tap on "Done" must not log the same set twice; async actions are mutually exclusive.
+  let busy: string | null = null;
+
+  const nowIso = () => new Date(clock()).toISOString();
+
+  return createStore<SessionState>()((set, get) => {
+    function requireMode(action: string, allowed: readonly Mode[]): void {
+      const { mode } = get();
+      if (!allowed.includes(mode)) {
+        throw new ValidationError(`${action}() is not allowed in mode '${mode}' (allowed: ${allowed.join(', ')})`);
+      }
+    }
+
+    function requireQuick(action: string): void {
+      if (!get().quick) throw new ValidationError(`${action}() is only allowed in a quick workout (mode '${get().mode}')`);
+    }
+
+    function currentStep(action: string): SessionStep {
+      const { steps, index, mode } = get();
+      const step = steps[index];
+      if (!step) throw new ValidationError(`${action}() has no current step (mode '${mode}', index ${index})`);
+      return step;
+    }
+
+    function persist(): Promise<void> {
+      const s = get();
+      if (!s.sessionId) return writeChain;
+      const snapshot: ActiveSession = {
+        sessionId: s.sessionId, steps: s.steps, index: s.index, quick: s.quick,
+        rest: s.rest, mode: s.mode, lastSetId: s.lastSetId,
+      };
+      writeChain = writeChain
+        .then(() => meta.set('active_session', snapshot))
+        .catch((err) => logger.error('sessionStore.persist', err, { sessionId: s.sessionId }));
+      return writeChain;
+    }
+
+    async function exclusive<T>(action: string, fn: () => Promise<T>): Promise<T> {
+      if (busy) throw new ValidationError(`${action}() called while ${busy}() is still running (mode '${get().mode}')`);
+      busy = action;
+      try {
+        return await fn();
+      } catch (err) {
+        logger.error(`sessionStore.${action}`, err, { mode: get().mode, sessionId: get().sessionId, index: get().index });
+        throw err;
+      } finally {
+        busy = null;
+      }
+    }
+
+    async function loadSettings(): Promise<void> {
+      // Spread over defaults so settings saved by an older app version (missing keys) still work.
+      settings = { ...DEFAULT_SETTINGS, ...(await meta.get<Partial<Settings>>('settings', {})) };
+    }
+
+    // Rest time is measured on the wall clock up to the moment the user moves on, so overtime counts.
+    async function writeRestTaken(): Promise<void> {
+      const { rest, lastSetId } = get();
+      if (!rest || !lastSetId) return;
+      const restTaken = Math.round((clock() - rest.startedAt) / 1000);
+      await sessions.updateSet(lastSetId, { rest_taken_seconds: restTaken });
+      logger.debug('sessionStore.writeRestTaken', 'rest ended', { lastSetId, restTaken });
+    }
+
+    async function logSet(performed: { reps: number | null; duration_seconds: number | null }): Promise<void> {
+      const { sessionId, steps, index, quick } = get();
+      const step = steps[index];
+      const isFinal = !quick && index === steps.length - 1;
+      // Superset partners (rest 0) are back to back: record an explicit 0 rather than "unknown".
+      const skipsRest = !quick && !isFinal && step.restAfterSeconds === 0;
+      const completedAt = clock();
+      const fields: SetFields = {
+        session_id: sessionId!,
+        exercise_id: step.exerciseId,
+        routine_exercise_id: step.routineExerciseId,
+        set_number: step.setNumber,
+        target_reps: step.targetReps,
+        target_seconds: step.targetSeconds,
+        reps: performed.reps,
+        duration_seconds: performed.duration_seconds,
+        rest_taken_seconds: skipsRest ? 0 : null,
+        completed_at: new Date(completedAt).toISOString(),
+      };
+      const row = await sessions.addSet(fields);
+
+      let mode: Mode;
+      let rest: Rest | null = null;
+      if (isFinal) mode = 'summary';
+      else if (skipsRest) mode = 'set';
+      else {
+        mode = 'rest';
+        rest = { startedAt: completedAt, durationMs: step.restAfterSeconds * 1000 };
+      }
+      set((s) => ({
+        mode, rest, hold: null, lastSetId: row.id, index: index + 1, loggedSetCount: s.loggedSetCount + 1,
+      }));
+      logger.debug('sessionStore.logSet', 'set logged', { setId: row.id, index, mode, ...performed });
+      await persist();
+    }
+
+    async function begin(routineId: string | null, steps: SessionStep[], quick: boolean): Promise<void> {
+      const session = await sessions.create(routineId, nowIso());
+      set({ ...IDLE, sessionId: session.id, steps, quick, mode: quick ? 'pick-exercise' : 'set' });
+      logger.debug('sessionStore.begin', 'session started', { sessionId: session.id, routineId, steps: steps.length });
+      await persist();
+    }
+
+    return {
+      ...IDLE,
+
+      startRoutine: (routineId) => exclusive('startRoutine', async () => {
+        requireMode('startRoutine', ['idle']);
+        await loadSettings();
+        const { items } = await routines.get(routineId);
+        const exerciseIds = [...new Set(items.map((i) => i.exercise_id))];
+        const exMap = new Map<string, Exercise>();
+        for (const id of exerciseIds) exMap.set(id, await exercises.get(id));
+        const steps = buildSteps(items, exMap);
+        if (steps.length === 0) throw new ValidationError(`Routine ${routineId} has no exercises to perform`);
+        await begin(routineId, steps, false);
+      }),
+
+      startQuick: () => exclusive('startQuick', async () => {
+        requireMode('startQuick', ['idle']);
+        await loadSettings();
+        await begin(null, [], true);
+      }),
+
+      pickQuickExercise: (exerciseId) => exclusive('pickQuickExercise', async () => {
+        requireMode('pickQuickExercise', ['pick-exercise']);
+        requireQuick('pickQuickExercise');
+        const ex = await exercises.get(exerciseId);
+        const step: SessionStep = {
+          routineExerciseId: null, exerciseId, kind: ex.kind, setNumber: 1,
+          totalSets: 0, // unknown in a freestyle workout
+          targetReps: null, targetSeconds: null,
+          restAfterSeconds: settings.quickRestSeconds, supersetGroup: null,
+        };
+        // Drop anything past index (an unlogged step abandoned via quickNextExercise from 'set').
+        set((s) => ({ steps: [...s.steps.slice(0, s.index), step], mode: 'set' }));
+        logger.debug('sessionStore.pickQuickExercise', 'exercise picked', { exerciseId, index: get().index });
+        await persist();
+      }),
+
+      completeReps: (reps) => exclusive('completeReps', async () => {
+        requireMode('completeReps', ['set']);
+        const step = currentStep('completeReps');
+        if (step.kind !== 'reps') throw new ValidationError(`completeReps() called on a '${step.kind}' step (mode 'set')`);
+        if (!Number.isInteger(reps) || reps < 0) throw new ValidationError(`completeReps(): reps must be a non-negative integer, got ${reps}`);
+        await logSet({ reps, duration_seconds: null });
+      }),
+
+      startHold: () => {
+        requireMode('startHold', ['set']);
+        const step = currentStep('startHold');
+        if (step.kind !== 'time') throw new ValidationError(`startHold() called on a '${step.kind}' step (mode 'set')`);
+        set({ mode: 'hold', hold: { startedAt: clock(), countdownMs: settings.holdCountdown * 1000 } });
+        logger.debug('sessionStore.startHold', 'hold started', { index: get().index, countdownMs: settings.holdCountdown * 1000 });
+      },
+
+      stopHold: () => exclusive('stopHold', async () => {
+        requireMode('stopHold', ['hold']);
+        const phase = holdPhase(get().hold!, clock());
+        if (phase.phase === 'countdown') {
+          // Stopping before the countdown ends means "not ready yet", not a 0-second hold.
+          set({ mode: 'set', hold: null });
+          logger.debug('sessionStore.stopHold', 'hold cancelled during countdown', { index: get().index });
+          return;
+        }
+        await logSet({ reps: null, duration_seconds: Math.floor(phase.elapsedMs / 1000) });
+      }),
+
+      extendRest: () => {
+        requireMode('extendRest', ['rest']);
+        set((s) => ({ rest: extendRestBy(s.rest!) }));
+        void persist();
+      },
+
+      nextSet: () => exclusive('nextSet', async () => {
+        requireMode('nextSet', ['rest']);
+        await writeRestTaken();
+        if (get().quick) {
+          const prev = get().steps[get().index - 1];
+          set((s) => ({ steps: [...s.steps.slice(0, s.index), { ...prev, setNumber: prev.setNumber + 1 }] }));
+        }
+        set({ mode: 'set', rest: null });
+        logger.debug('sessionStore.nextSet', 'next set ready', { index: get().index });
+        await persist();
+      }),
+
+      swap: (exerciseId, scope, target) => exclusive('swap', async () => {
+        requireMode('swap', ['set', 'rest']);
+        const { steps, index } = get();
+        const current = currentStep('swap');
+        const ex = await exercises.get(exerciseId);
+        const matching = ex.kind === 'reps' ? target?.reps : target?.seconds;
+        if (matching === undefined && ex.kind !== current.kind) {
+          throw new SwapTargetRequiredError(
+            `Swapping a '${current.kind}' step to '${ex.kind}' exercise ${ex.name} needs a ${ex.kind === 'reps' ? 'reps' : 'seconds'} target`,
+          );
+        }
+        if (matching !== undefined && (!Number.isInteger(matching) || matching <= 0)) {
+          throw new ValidationError(`swap(): target must be a positive integer, got ${matching}`);
+        }
+        const affected = (i: number): boolean =>
+          i === index ||
+          (scope === 'exercise' && i > index && current.routineExerciseId !== null && steps[i].routineExerciseId === current.routineExerciseId);
+        const next = steps.map((step, i) => {
+          if (!affected(i)) return step;
+          const swapped: SessionStep = { ...step, exerciseId, kind: ex.kind };
+          if (matching !== undefined) {
+            swapped.targetReps = ex.kind === 'reps' ? matching : null;
+            swapped.targetSeconds = ex.kind === 'time' ? matching : null;
+          }
+          return swapped;
+        });
+        set({ steps: next });
+        logger.debug('sessionStore.swap', 'exercise swapped', { exerciseId, scope, index, target });
+        await persist();
+      }),
+
+      requestEnd: () => {
+        requireMode('requestEnd', ACTIVE_MODES);
+        set((s) => ({ prevMode: s.mode, mode: 'confirm-end' }));
+        logger.debug('sessionStore.requestEnd', 'awaiting end confirmation', { prevMode: get().prevMode });
+      },
+
+      cancelEnd: () => {
+        requireMode('cancelEnd', ['confirm-end']);
+        set((s) => ({ mode: s.prevMode!, prevMode: null }));
+      },
+
+      confirmEnd: () => exclusive('confirmEnd', async () => {
+        requireMode('confirmEnd', ['confirm-end']);
+        // A rest cut short by ending was never "taken", so the last set keeps rest_taken null.
+        set({ mode: 'summary', prevMode: null, rest: null, hold: null });
+        logger.debug('sessionStore.confirmEnd', 'session ended early', { sessionId: get().sessionId, index: get().index });
+        await persist();
+      }),
+
+      quickNextExercise: () => exclusive('quickNextExercise', async () => {
+        requireMode('quickNextExercise', ['set', 'rest']);
+        requireQuick('quickNextExercise');
+        if (get().mode === 'rest') await writeRestTaken();
+        // From 'set' the current step was never performed, so it is discarded.
+        set((s) => ({ mode: 'pick-exercise', rest: null, steps: s.steps.slice(0, s.index) }));
+        await persist();
+      }),
+
+      finishQuick: () => exclusive('finishQuick', async () => {
+        requireMode('finishQuick', ['set', 'rest', 'pick-exercise']);
+        requireQuick('finishQuick');
+        set((s) => ({ mode: 'summary', rest: null, hold: null, steps: s.steps.slice(0, s.index) }));
+        logger.debug('sessionStore.finishQuick', 'quick workout finished', { sessionId: get().sessionId });
+        await persist();
+      }),
+
+      save: () => exclusive('save', async () => {
+        requireMode('save', ['summary']);
+        const sessionId = get().sessionId!;
+        const liveSets = await sessions.setsFor(sessionId);
+        const kept = liveSets.length > 0;
+        if (kept) {
+          const session = await sessions.end(sessionId, nowIso());
+          const habit = await habits.ensureWorkoutHabit();
+          // The habit day is the day the workout started, even if it ran past midnight.
+          await habits.setDone(habit.id, toLocalDate(session.started_at), true);
+        } else {
+          // An empty session is noise in the analytics, so it is tombstoned rather than kept.
+          await sessions.discard(sessionId);
+        }
+        await writeChain;
+        await meta.set('active_session', null);
+        set({ ...IDLE });
+        logger.debug('sessionStore.save', kept ? 'session saved' : 'empty session discarded', { sessionId, sets: liveSets.length });
+        if (kept) deps.onSaved?.();
+      }),
+
+      resume: () => exclusive('resume', async () => {
+        requireMode('resume', ['idle']);
+        const saved = await meta.get<ActiveSession | null>('active_session', null);
+        if (!saved) return false;
+        const session = (await sessions.list()).find((s) => s.id === saved.sessionId);
+        if (!session || session.ended_at !== null) {
+          logger.debug('sessionStore.resume', 'discarding stale active_session', { sessionId: saved.sessionId });
+          await meta.set('active_session', null);
+          return false;
+        }
+        await loadSettings();
+        const loggedSetCount = (await sessions.setsFor(saved.sessionId)).length;
+        // Holds are never resumed: their timing is meaningless after the app was killed mid-hold.
+        let mode: Mode;
+        if (saved.rest) mode = 'rest';
+        else if (saved.mode === 'summary') mode = 'summary';
+        else if (saved.quick && saved.index >= saved.steps.length) mode = 'pick-exercise';
+        else mode = 'set';
+        set({
+          ...IDLE, mode, sessionId: saved.sessionId, steps: saved.steps, index: saved.index, quick: saved.quick,
+          rest: saved.rest, lastSetId: saved.lastSetId ?? null, loggedSetCount,
+        });
+        logger.debug('sessionStore.resume', 'session resumed', { sessionId: saved.sessionId, mode, index: saved.index });
+        return true;
+      }),
+    };
+  });
+}
