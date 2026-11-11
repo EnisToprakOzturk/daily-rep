@@ -1,10 +1,34 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import './index.css'
-import App from './App.tsx'
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
+import './theme.css';
+import App from './App';
+import { ServicesProvider, createAppServices } from './services/container';
+import { logger } from './lib/logger';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+async function boot(): Promise<void> {
+  const services = createAppServices();
+
+  try {
+    // WHY: without persistent storage iOS may evict IndexedDB after inactivity, losing all workout history.
+    const persisted = await navigator.storage?.persist?.();
+    logger.debug('boot', 'storage persist requested', { persisted });
+    await services.habits.ensureWorkoutHabit();
+    await services.session.getState().resume();
+  } catch (err) {
+    // WHY: a boot failure must not leave a blank screen; the app still renders and logs the cause.
+    logger.error('boot', err);
+  }
+
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <ServicesProvider services={services}>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </ServicesProvider>
+    </StrictMode>,
+  );
+}
+
+void boot();
