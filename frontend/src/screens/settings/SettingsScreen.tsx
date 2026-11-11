@@ -199,7 +199,7 @@ export default function SettingsScreen() {
 
   return (
     <main className="settings">
-      <Link to="/" className="back-link">Back</Link>
+      <Link to="/" className="back-btn"><span className="chev" aria-hidden="true">‹</span>Back</Link>
       <h1>Settings</h1>
 
       <section>

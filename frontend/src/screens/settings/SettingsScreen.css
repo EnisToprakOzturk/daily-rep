@@ -13,4 +13,3 @@
 .settings .habit-add input { flex: 1; min-width: 0; }
 .settings .muted { color: var(--muted); margin: 0; }
 .settings .form-error { color: var(--warn); margin: 0; flex-basis: 100%; }
-.settings .back-link { color: var(--accent); min-height: 44px; display: inline-flex; align-items: center; }

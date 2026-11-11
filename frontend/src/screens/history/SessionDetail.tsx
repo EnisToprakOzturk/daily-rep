@@ -57,7 +57,7 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
   const mins = durationMinutes(session.started_at, session.ended_at);
   return (
     <div className="session-detail">
-      <button type="button" aria-label="Back" className="history-back" onClick={onBack}>‹ Back</button>
+      <button type="button" aria-label="Back" className="back-btn" onClick={onBack}><span className="chev" aria-hidden="true">‹</span>Back</button>
       <header className="history-card">
         <h2>{routineName}</h2>
         <span className="muted">{dayMonth(toLocalDate(session.started_at))}</span>

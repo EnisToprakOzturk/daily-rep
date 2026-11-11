@@ -51,8 +51,39 @@ body {
   align-items: center;
   justify-content: center;
   color: var(--muted);
+  position: relative;
   text-decoration: none;
-  font-size: 0.8rem;
+  font-size: 0.95rem;
 }
 
-.tab.active { color: var(--accent); }
+/* WHY: a short inset divider separates tabs without boxing them in like buttons. */
+.tab + .tab::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 25%;
+  height: 50%;
+  border-left: 1px solid #3a3a3a;
+}
+
+.tab.active { color: var(--accent); font-weight: 600; }
+
+/* Shared back control: a thumb-sized target, not just the width of the word "Back". */
+.app .back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  min-height: 44px;
+  min-width: 88px;
+  padding: 0 12px 0 0;
+  margin-left: -4px;
+  background: transparent;
+  border: 0;
+  color: var(--accent);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.app .back-btn .chev { font-size: 1.6rem; line-height: 1; margin-top: -3px; }
