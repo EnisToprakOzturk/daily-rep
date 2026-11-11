@@ -17,7 +17,7 @@
 - No sound or vibration. No streaks. No per-exercise progress or PR features.
 - Routines are only edited manually. A session never changes a routine.
 - Logging is exactly as performed, with targets copied into each `set_logs` row.
-- All IDs are `crypto.randomUUID()`. Timestamps are ISO UTC strings. `date` fields are local `YYYY-MM-DD`.
+- All IDs are `crypto.randomUUID()`, except `habit_logs` and `daily_logs`, whose ids are UUIDv5 values derived from `(habit_id, date)` and `date` (`src/db/ids.ts`) so two offline devices writing the same row produce the same id. Timestamps are ISO UTC strings. `date` fields are local `YYYY-MM-DD`.
 - Logging goes through `src/lib/logger.ts` only: `[DEBUG] <ISO timestamp> <fn>:` prefix, and errors include the stack.
 - Errors are explicit, typed `Error` subclasses with meaningful messages, never generic `throw new Error('failed')`.
 - Comments explain *why*, not *what*.

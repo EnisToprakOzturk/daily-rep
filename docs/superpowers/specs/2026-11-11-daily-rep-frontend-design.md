@@ -79,7 +79,7 @@ A segmented switch: **Week / Month / Year**.
 Hold countdown length · default rest for Quick workout · Export backup (JSON) · managing habits (add, rename, archive; archived habits stay in history) · sync status with a "Sync now" button.
 
 ## Data model (shared with the backend)
-Every synced table has: `id` (UUID made on the phone), `updated_at` (ISO UTC), `deleted_at` (soft delete).
+Every synced table has: `id` (UUID made on the phone), `updated_at` (ISO UTC), `deleted_at` (soft delete). `habit_logs.id` and `daily_logs.id` are UUIDv5 values derived from `(habit_id, date)` and `date`, so two devices that write the same day offline produce the same id and last-write-wins resolves them instead of the server's unique constraint rejecting the sync.
 
 | Table | Columns |
 |---|---|
