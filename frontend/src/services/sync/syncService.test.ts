@@ -398,6 +398,106 @@ describe('syncService: Workout habit reconcile converges across devices', () => 
   });
 });
 
+describe('syncService: Activity habit reconcile', () => {
+  const DAY = '2026-11-11';
+  const activityHabit = (id: string, deleted_at: string | null = null) =>
+    ({ id, name: 'Activity', kind: 'activity', archived: false, position: 1, updated_at: T1, deleted_at, _dirty: 0 });
+  const alog = (habit_id: string, fields: Record<string, unknown>, deleted_at: string | null = null) => ({
+    id: habitLogId(habit_id, DAY), habit_id, date: DAY, done: true,
+    note: '', duration_minutes: null, distance_m: null, distance_unit: null,
+    updated_at: T1, deleted_at, _dirty: 0, ...fields,
+  });
+  const swim = { note: 'Swim', distance_m: 1500, distance_unit: 'm' };
+
+  it('two devices each created an Activity habit: one survives (lowest id) and every activity entry moves onto it', async () => {
+    await put(db, 'habits', activityHabit('a-kept'));
+    await put(db, 'habits', activityHabit('b-dup'));
+    await put(db, 'habit_logs', alog('b-dup', swim));
+    server.use(syncOk({}));
+
+    await make().syncNow();
+
+    const live = (await db.habits.toArray()).filter((h) => h.kind === 'activity' && h.deleted_at === null).map((h) => h.id);
+    expect(live).toEqual(['a-kept']);
+    expect(await get(db, 'habit_logs', habitLogId('a-kept', DAY))).toMatchObject({ ...swim, done: true, deleted_at: null, _dirty: 1 });
+    expect(await get(db, 'habit_logs', habitLogId('b-dup', DAY))).toMatchObject({ deleted_at: expect.any(String) });
+  });
+
+  it('merge keeps the target activity fields when it has any', async () => {
+    await put(db, 'habits', activityHabit('a-kept'));
+    await put(db, 'habits', activityHabit('b-dup'));
+    await put(db, 'habit_logs', alog('a-kept', { note: 'Run' }));
+    await put(db, 'habit_logs', alog('b-dup', swim));
+    server.use(syncOk({}));
+
+    await make().syncNow();
+
+    expect(await get(db, 'habit_logs', habitLogId('a-kept', DAY))).toMatchObject({ note: 'Run', distance_m: null, distance_unit: null, done: true });
+  });
+
+  it('merge takes the moved log fields when the target has none', async () => {
+    await put(db, 'habits', activityHabit('a-kept'));
+    await put(db, 'habits', activityHabit('b-dup'));
+    await put(db, 'habit_logs', alog('a-kept', {}));
+    await put(db, 'habit_logs', alog('b-dup', swim));
+    server.use(syncOk({}));
+
+    await make().syncNow();
+
+    expect(await get(db, 'habit_logs', habitLogId('a-kept', DAY))).toMatchObject({ ...swim, done: true, _dirty: 1 });
+  });
+
+  it('merge onto a tombstoned target takes the moved log fields', async () => {
+    await put(db, 'habits', activityHabit('a-kept'));
+    await put(db, 'habits', activityHabit('b-dup'));
+    await put(db, 'habit_logs', alog('a-kept', { note: 'Run' }, T1));
+    await put(db, 'habit_logs', alog('b-dup', swim));
+    server.use(syncOk({}));
+
+    await make().syncNow();
+
+    expect(await get(db, 'habit_logs', habitLogId('a-kept', DAY))).toMatchObject({ ...swim, done: true, deleted_at: null });
+  });
+});
+
+describe('syncService: session-earned Workout ticks survive a pulled untick', () => {
+  const DAY = '2026-11-11';
+  const W = 'w-habit';
+  // A local wall-clock morning on DAY, so the session's local date is DAY in any test timezone.
+  const morning = new Date(`${DAY}T08:00:00`).toISOString();
+  const session = (ended_at: string | null, deleted_at: string | null = null) =>
+    ({ id: 's1', routine_id: null, started_at: morning, ended_at, updated_at: T1, deleted_at, _dirty: 0 });
+  const pulledUntick = {
+    id: habitLogId(W, DAY), habit_id: W, date: DAY, done: false,
+    note: '', duration_minutes: null, distance_m: null, distance_unit: null, updated_at: T3, deleted_at: null,
+  };
+
+  beforeEach(async () => {
+    await put(db, 'habits', { id: W, name: 'Workout', kind: 'workout', archived: false, position: 0, updated_at: T1, deleted_at: null, _dirty: 0 });
+  });
+
+  it('re-asserts Workout done for a date with a finished live session after a pulled untick, and pushes it', async () => {
+    await put(db, 'workout_sessions', session(new Date(Date.parse(morning) + 1_800_000).toISOString()));
+    server.use(syncOk({ habit_logs: [pulledUntick] as never }));
+
+    await make().syncNow();
+
+    const row = await get(db, 'habit_logs', habitLogId(W, DAY));
+    expect(row).toMatchObject({ done: true, _dirty: 1, deleted_at: null });
+    expect(Date.parse(row!.updated_at as string)).toBeGreaterThan(Date.parse(T3));
+  });
+
+  it('does not re-assert for unfinished or deleted sessions', async () => {
+    await put(db, 'workout_sessions', session(null));
+    await put(db, 'workout_sessions', { ...session(morning, T1), id: 's2' });
+    server.use(syncOk({ habit_logs: [pulledUntick] as never }));
+
+    await make().syncNow();
+
+    expect(await get(db, 'habit_logs', habitLogId(W, DAY))).toMatchObject({ done: false, _dirty: 0 });
+  });
+});
+
 describe('syncService: photos', () => {
   it('uploads uploaded=0 photos after the JSON sync and marks them uploaded', async () => {
     await db.exercises.put(exercise('e1', T1, 1, true));

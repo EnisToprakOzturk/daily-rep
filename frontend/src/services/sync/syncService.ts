@@ -1,9 +1,10 @@
 import type { Table } from 'dexie';
 import type { DailyRepDB } from '../../db/database';
 import type { createMetaRepo } from '../../db/repos/metaRepo';
-import type { Exercise, Habit, HabitLog, ISO, Local, SyncMeta, TableName } from '../../db/types';
+import type { ActivityFields, Exercise, Habit, HabitLog, ISO, Local, SyncMeta, TableName } from '../../db/types';
 import { EMPTY_ACTIVITY, newRow, softDelete, touch } from '../../db/rows';
 import { habitLogId } from '../../db/ids';
+import { toLocalDate } from '../../lib/dates';
 import { SyncError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import type { Clock } from '../timer';
@@ -58,6 +59,15 @@ function fromWire(table: TableName, raw: SyncMeta & Record<string, unknown>): Sy
   return copy;
 }
 
+const activityOf = (log: ActivityFields): ActivityFields => ({
+  note: log.note ?? '', duration_minutes: log.duration_minutes ?? null,
+  distance_m: log.distance_m ?? null, distance_unit: log.distance_unit ?? null,
+});
+const hasActivity = (log: ActivityFields): boolean =>
+  (log.note ?? '') !== '' || (log.duration_minutes ?? null) !== null || (log.distance_m ?? null) !== null;
+const sameActivity = (a: ActivityFields, b: ActivityFields): boolean =>
+  (Object.keys(EMPTY_ACTIVITY) as (keyof ActivityFields)[]).every((k) => (a[k] ?? EMPTY_ACTIVITY[k]) === b[k]);
+
 export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncService {
   const listeners = new Set<SyncStatusListener>();
   let inFlight: Promise<SyncResult> | null = null;
@@ -95,14 +105,15 @@ export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncServi
   // A merge write must sort after the version the server already holds, or last-write-wins would drop it.
   const after = (row: SyncMeta): Date => new Date(Math.max(clock(), Date.parse(row.updated_at) + 1));
 
-  // A reinstall boots with an empty DB, so ensureWorkoutHabit() creates a new Workout habit before the
-  // first pull brings back the original. Fold the duplicates into one so ticks and streaks are not split.
+  // A reinstall (or a second device) boots with an empty DB, so ensureWorkoutHabit()/ensureActivityHabit()
+  // create a new singleton habit before the first pull brings back the original. Fold the duplicates into one
+  // so ticks, streaks and activity entries are not split.
   // Must run inside apply's transaction; returns the ids it wrote so the caller leaves them dirty.
-  async function reconcileWorkoutHabits(): Promise<Map<TableName, Set<string>>> {
+  async function reconcileSingletonHabits(kind: 'workout' | 'activity'): Promise<Map<TableName, Set<string>>> {
     const written = new Map<TableName, Set<string>>([['habits', new Set()], ['habit_logs', new Set()]]);
-    const workouts = (await db.habits.toArray()).filter((h) => h.kind === 'workout');
+    const workouts = (await db.habits.toArray()).filter((h) => h.kind === kind);
     const live = workouts.filter((h) => h.deleted_at === null);
-    // No live habit yet: ensureWorkoutHabit() creates one at boot and the next sync heals the logs.
+    // No live habit yet: the ensure call at boot creates one and the next sync heals the logs.
     if (live.length === 0) return written;
 
     // Every device must keep the same habit, or two devices can tombstone each other's choice and leave
@@ -110,7 +121,7 @@ export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncServi
     // contract, so the lowest id is the deterministic choice.
     live.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const [canonical, ...duplicates] = live;
-    // Users can only add/rename/archive the Workout habit, so any tombstoned one came from a merge. Its live
+    // Users can only rename/archive these habits, never delete them, so any tombstoned one came from a merge. Its live
     // logs are ticks made offline before that merge reached this device, and they belong on the kept habit.
     const tombstoned = workouts.filter((h) => h.deleted_at !== null);
     const putLog = async (row: Local<HabitLog>) => {
@@ -129,11 +140,14 @@ export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncServi
         const target = (await db.habit_logs.get(id))
           ?? (await db.habit_logs.where('[habit_id+date]').equals([canonical.id, fromLog.date]).first());
         if (!target) {
-          await putLog(newRow<HabitLog>({ habit_id: canonical.id, date: fromLog.date, done: fromLog.done, ...EMPTY_ACTIVITY }, new Date(clock()), id));
+          await putLog(newRow<HabitLog>({ habit_id: canonical.id, date: fromLog.date, done: fromLog.done, ...activityOf(fromLog) }, new Date(clock()), id));
         } else {
-          const done = target.deleted_at === null ? target.done || fromLog.done : fromLog.done;
-          if (target.deleted_at !== null || target.done !== done) {
-            await putLog(touch<HabitLog>(target, { done, deleted_at: null }, after(target)));
+          const targetLive = target.deleted_at === null;
+          const done = targetLive ? target.done || fromLog.done : fromLog.done;
+          // Entries are never blended field by field: the kept row's own entry wins if it has one.
+          const fields = targetLive && hasActivity(target) ? activityOf(target) : activityOf(fromLog);
+          if (!targetLive || target.done !== done || !sameActivity(target, fields)) {
+            await putLog(touch<HabitLog>(target, { ...fields, done, deleted_at: null }, after(target)));
           }
         }
         await putLog(softDelete<HabitLog>(fromLog, after(fromLog)));
@@ -148,10 +162,41 @@ export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncServi
     for (const orphan of tombstoned) await moveLogs(orphan);
 
     if (duplicates.length > 0 || written.get('habit_logs')!.size > 0) {
-      logger.debug('syncService.reconcileWorkoutHabits', 'reconciled Workout habits', {
+      logger.debug('syncService.reconcileSingletonHabits', `reconciled ${kind} habits`, {
         canonical: canonical.id, duplicates: duplicates.map((d) => d.id), logsWritten: written.get('habit_logs')!.size,
       });
     }
+    return written;
+  }
+
+  // A device that unticks Activity only sees its own sessions, so its Workout untick can win last-write-wins
+  // over a tick another device's finished session earned. Once that session is here, put the tick back.
+  // Same contract as the reconcile: inside apply's transaction, returns the ids it wrote.
+  async function reassertSessionTicks(): Promise<Map<TableName, Set<string>>> {
+    const written = new Map<TableName, Set<string>>([['habit_logs', new Set()]]);
+    const workout = (await db.habits.toArray())
+      .filter((h) => h.kind === 'workout' && h.deleted_at === null)
+      .sort((a, b) => (a.id < b.id ? -1 : 1))[0];
+    if (!workout) return written;
+    const dates = new Set(
+      (await db.workout_sessions.toArray())
+        .filter((s) => s.deleted_at === null && s.ended_at !== null)
+        .map((s) => toLocalDate(s.started_at)),
+    );
+    const fixed: string[] = [];
+    for (const date of dates) {
+      const id = habitLogId(workout.id, date);
+      const row = (await db.habit_logs.get(id))
+        ?? (await db.habit_logs.where('[habit_id+date]').equals([workout.id, date]).first());
+      if (row && row.deleted_at === null && row.done) continue;
+      const next = row
+        ? touch<HabitLog>(row, { done: true, deleted_at: null }, after(row))
+        : newRow<HabitLog>({ habit_id: workout.id, date, done: true, ...EMPTY_ACTIVITY }, new Date(clock()), id);
+      await db.habit_logs.put(next);
+      written.get('habit_logs')!.add(next.id);
+      fixed.push(date);
+    }
+    if (fixed.length > 0) logger.debug('syncService.reassertSessionTicks', 're-ticked Workout for finished sessions', { dates: fixed });
     return written;
   }
 
@@ -188,7 +233,11 @@ export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncServi
         }
       }
 
-      const merged = await reconcileWorkoutHabits();
+      const merged = new Map<TableName, Set<string>>();
+      // Order matters: the Workout habit must be settled before its ticks are re-asserted on it.
+      for (const part of [await reconcileSingletonHabits('workout'), await reconcileSingletonHabits('activity'), await reassertSessionTicks()]) {
+        for (const [t, ids] of part) merged.set(t, new Set([...(merged.get(t) ?? []), ...ids]));
+      }
 
       for (const [t, rows] of index) {
         const table = tableOf(db, t);
