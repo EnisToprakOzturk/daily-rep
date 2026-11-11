@@ -1,6 +1,6 @@
 # Replace <pc-name> with the PC's hostname (see docs/hosting.md).
 # Run `caddy run` from frontend/ so `root * dist` resolves.
-<pc-name>.local {
+toprak.local {
 	tls cert.pem key.pem
 
 	# Entry points the service worker and browser use to discover new builds.
