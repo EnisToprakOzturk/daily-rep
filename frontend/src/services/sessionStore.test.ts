@@ -304,6 +304,83 @@ describe('sessionStore — ending', () => {
   });
 });
 
+describe('sessionStore — concurrency and ending mid-hold', () => {
+  it('requestEnd during an in-flight completeReps lands in confirm-end with prevMode rest and the set logged', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    const pending = store.getState().completeReps(10);
+    store.getState().requestEnd();
+    expect(store.getState().mode).toBe('confirm-end');
+    expect(() => store.getState().cancelEnd()).toThrow(/cancelEnd.*completeReps.*still running/);
+    await pending;
+    expect(store.getState()).toMatchObject({ mode: 'confirm-end', prevMode: 'rest', loggedSetCount: 1 });
+    expect(await lastSets(store.getState().sessionId!)).toHaveLength(1);
+    store.getState().cancelEnd();
+    expect(store.getState().mode).toBe('rest');
+    expect(store.getState().rest).not.toBeNull();
+  });
+
+  it('startHold while another action is running throws ValidationError', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(holdRoutine);
+    const pending = store.getState().swap(ids.hang, 'set');
+    expect(() => store.getState().startHold()).toThrow(ValidationError);
+    expect(() => store.getState().startHold()).toThrow(/startHold.*swap.*still running/);
+    await pending;
+    expect(store.getState().mode).toBe('set');
+  });
+
+  it('extendRest while another action is running throws ValidationError', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().completeReps(10);
+    const pending = store.getState().swap(ids.dips, 'set');
+    expect(() => store.getState().extendRest()).toThrow(/extendRest.*swap/);
+    await pending;
+  });
+
+  it('hold 40s → requestEnd → 10s in dialog → confirmEnd logs duration_seconds 40 and goes to summary', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(holdRoutine);
+    store.getState().startHold();
+    now += 3000 + 40_000;
+    store.getState().requestEnd();
+    now += 10_000;
+    await store.getState().confirmEnd();
+    const s = store.getState();
+    expect(s).toMatchObject({ mode: 'summary', rest: null, hold: null, prevMode: null, loggedSetCount: 1 });
+    const sets = await lastSets(s.sessionId!);
+    expect(sets).toHaveLength(1);
+    expect(sets[0]).toMatchObject({ duration_seconds: 40, rest_taken_seconds: null, target_seconds: 20, set_number: 1 });
+  });
+
+  it('countdown-phase hold → requestEnd → confirmEnd logs nothing', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(holdRoutine);
+    store.getState().startHold();
+    now += 1000;
+    store.getState().requestEnd();
+    now += 10_000; // past the countdown in wall time, but the end was requested during it
+    await store.getState().confirmEnd();
+    expect(store.getState()).toMatchObject({ mode: 'summary', loggedSetCount: 0 });
+    expect(await lastSets(store.getState().sessionId!)).toEqual([]);
+  });
+
+  it('cancelEnd during a hold lets the hold continue on the wall clock', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(holdRoutine);
+    store.getState().startHold();
+    now += 3000 + 10_000;
+    store.getState().requestEnd();
+    now += 5000;
+    store.getState().cancelEnd();
+    expect(store.getState().mode).toBe('hold');
+    now += 5000;
+    await store.getState().stopHold();
+    expect((await lastSets(store.getState().sessionId!))[0].duration_seconds).toBe(20);
+  });
+});
+
 describe('sessionStore — resume', () => {
   it('resumes persisted session', async () => {
     const first = createSessionStore(deps);

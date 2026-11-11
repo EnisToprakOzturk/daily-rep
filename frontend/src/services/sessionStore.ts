@@ -96,6 +96,9 @@ export function createSessionStore(deps: SessionDeps) {
   let writeChain: Promise<void> = Promise.resolve();
   // A double-tap on "Done" must not log the same set twice; async actions are mutually exclusive.
   let busy: string | null = null;
+  // When End was tapped during a hold; the hold's length is judged at this moment so time spent
+  // staring at the confirm dialog is not counted as holding.
+  let endRequestedAt: number | null = null;
 
   const nowIso = () => new Date(clock()).toISOString();
 
@@ -105,6 +108,18 @@ export function createSessionStore(deps: SessionDeps) {
       if (!allowed.includes(mode)) {
         throw new ValidationError(`${action}() is not allowed in mode '${mode}' (allowed: ${allowed.join(', ')})`);
       }
+    }
+
+    // Sync actions must not interleave with an in-flight write, or that write's final set() would clobber them.
+    function requireIdle(action: string): void {
+      if (busy) throw new ValidationError(`${action}() called while ${busy}() is still running (mode '${get().mode}')`);
+    }
+
+    // An async action that lands while the end dialog is open (requestEnd tapped mid-write) must not
+    // dismiss it: the computed mode becomes the mode cancelEnd returns to.
+    function landMode(mode: Mode, patch: Partial<SessionData> = {}): void {
+      if (get().mode === 'confirm-end') set({ ...patch, prevMode: mode });
+      else set({ ...patch, mode });
     }
 
     function requireQuick(action: string): void {
@@ -158,10 +173,14 @@ export function createSessionStore(deps: SessionDeps) {
       logger.debug('sessionStore.writeRestTaken', 'rest ended', { lastSetId, restTaken });
     }
 
-    async function logSet(performed: { reps: number | null; duration_seconds: number | null }): Promise<void> {
+    async function logSet(
+      performed: { reps: number | null; duration_seconds: number | null },
+      { ending = false }: { ending?: boolean } = {},
+    ): Promise<void> {
       const { sessionId, steps, index, quick } = get();
       const step = steps[index];
-      const isFinal = !quick && index === steps.length - 1;
+      // Ending the session makes this the last set regardless of the plan, so no rest follows it.
+      const isFinal = ending || (!quick && index === steps.length - 1);
       // Superset partners (rest 0) are back to back: record an explicit 0 rather than "unknown".
       const skipsRest = !quick && !isFinal && step.restAfterSeconds === 0;
       const completedAt = clock();
@@ -187,9 +206,7 @@ export function createSessionStore(deps: SessionDeps) {
         mode = 'rest';
         rest = { startedAt: completedAt, durationMs: step.restAfterSeconds * 1000 };
       }
-      set((s) => ({
-        mode, rest, hold: null, lastSetId: row.id, index: index + 1, loggedSetCount: s.loggedSetCount + 1,
-      }));
+      landMode(mode, { rest, hold: null, lastSetId: row.id, index: index + 1, loggedSetCount: get().loggedSetCount + 1 });
       logger.debug('sessionStore.logSet', 'set logged', { setId: row.id, index, mode, ...performed });
       await persist();
     }
@@ -233,7 +250,7 @@ export function createSessionStore(deps: SessionDeps) {
           restAfterSeconds: settings.quickRestSeconds, supersetGroup: null,
         };
         // Drop anything past index (an unlogged step abandoned via quickNextExercise from 'set').
-        set((s) => ({ steps: [...s.steps.slice(0, s.index), step], mode: 'set' }));
+        landMode('set', { steps: [...get().steps.slice(0, get().index), step] });
         logger.debug('sessionStore.pickQuickExercise', 'exercise picked', { exerciseId, index: get().index });
         await persist();
       }),
@@ -247,6 +264,7 @@ export function createSessionStore(deps: SessionDeps) {
       }),
 
       startHold: () => {
+        requireIdle('startHold');
         requireMode('startHold', ['set']);
         const step = currentStep('startHold');
         if (step.kind !== 'time') throw new ValidationError(`startHold() called on a '${step.kind}' step (mode 'set')`);
@@ -267,6 +285,7 @@ export function createSessionStore(deps: SessionDeps) {
       }),
 
       extendRest: () => {
+        requireIdle('extendRest');
         requireMode('extendRest', ['rest']);
         set((s) => ({ rest: extendRestBy(s.rest!) }));
         void persist();
@@ -279,7 +298,7 @@ export function createSessionStore(deps: SessionDeps) {
           const prev = get().steps[get().index - 1];
           set((s) => ({ steps: [...s.steps.slice(0, s.index), { ...prev, setNumber: prev.setNumber + 1 }] }));
         }
-        set({ mode: 'set', rest: null });
+        landMode('set', { rest: null });
         logger.debug('sessionStore.nextSet', 'next set ready', { index: get().index });
         await persist();
       }),
@@ -316,18 +335,35 @@ export function createSessionStore(deps: SessionDeps) {
       }),
 
       requestEnd: () => {
+        // Deliberately not guarded by requireIdle: an End tap must never be lost. If a write is in
+        // flight, landMode() routes its resulting mode into prevMode when it resolves.
         requireMode('requestEnd', ACTIVE_MODES);
+        endRequestedAt = get().mode === 'hold' ? clock() : null;
         set((s) => ({ prevMode: s.mode, mode: 'confirm-end' }));
         logger.debug('sessionStore.requestEnd', 'awaiting end confirmation', { prevMode: get().prevMode });
       },
 
       cancelEnd: () => {
+        requireIdle('cancelEnd');
         requireMode('cancelEnd', ['confirm-end']);
+        // A cancelled end resumes a hold on the wall clock, so endRequestedAt is simply dropped.
+        endRequestedAt = null;
         set((s) => ({ mode: s.prevMode!, prevMode: null }));
       },
 
       confirmEnd: () => exclusive('confirmEnd', async () => {
         requireMode('confirmEnd', ['confirm-end']);
+        const { prevMode, hold } = get();
+        const endAt = endRequestedAt;
+        endRequestedAt = null;
+        if (prevMode === 'hold' && hold && endAt !== null) {
+          const phase = holdPhase(hold, endAt);
+          // "End & save keeps everything logged so far": a hold in progress is real work. A hold
+          // still in its countdown never started, so it is dropped like a cancelled hold.
+          if (phase.phase === 'holding') {
+            await logSet({ reps: null, duration_seconds: Math.floor(phase.elapsedMs / 1000) }, { ending: true });
+          }
+        }
         // A rest cut short by ending was never "taken", so the last set keeps rest_taken null.
         set({ mode: 'summary', prevMode: null, rest: null, hold: null });
         logger.debug('sessionStore.confirmEnd', 'session ended early', { sessionId: get().sessionId, index: get().index });
@@ -339,7 +375,7 @@ export function createSessionStore(deps: SessionDeps) {
         requireQuick('quickNextExercise');
         if (get().mode === 'rest') await writeRestTaken();
         // From 'set' the current step was never performed, so it is discarded.
-        set((s) => ({ mode: 'pick-exercise', rest: null, steps: s.steps.slice(0, s.index) }));
+        landMode('pick-exercise', { rest: null, steps: get().steps.slice(0, get().index) });
         await persist();
       }),
 
@@ -368,6 +404,7 @@ export function createSessionStore(deps: SessionDeps) {
         await writeChain;
         await meta.set('active_session', null);
         set({ ...IDLE });
+        endRequestedAt = null;
         logger.debug('sessionStore.save', kept ? 'session saved' : 'empty session discarded', { sessionId, sets: liveSets.length });
         if (kept) deps.onSaved?.();
       }),
