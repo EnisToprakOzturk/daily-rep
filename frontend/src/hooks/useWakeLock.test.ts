@@ -1,13 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { cleanup, renderHook } from '@testing-library/react';
 import { useWakeLock } from './useWakeLock';
 import { logger } from '../lib/logger';
 
 type Nav = { wakeLock?: unknown };
 const nav = navigator as unknown as Nav;
 
+const originalVisibility = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
+
 afterEach(() => {
+  // WHY: unmount before restoreAllMocks, which would otherwise strip the mocked release() the hook calls on cleanup.
+  cleanup();
   delete nav.wakeLock;
+  // WHY: the test overrides an own property on document; remove it so later tests see jsdom's real value.
+  delete (document as unknown as Record<string, unknown>).visibilityState;
+  if (originalVisibility) Object.defineProperty(Document.prototype, 'visibilityState', originalVisibility);
   vi.restoreAllMocks();
 });
 
