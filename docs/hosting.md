@@ -36,11 +36,17 @@ The root CA is in the folder printed by:
 mkcert -CAROOT
 ```
 
-Send `rootCA.pem` (never `rootCA-key.pem`) to the iPhone. AirDrop needs a Mac, so instead email it to yourself, put it in iCloud Drive, or copy it over USB.
+Copy the root CA to a `.crt` file. iOS Mail and Files usually only offer to install a profile for `.crt`/`.cer` files; a `.pem` attachment typically opens as a text preview.
+
+```powershell
+Copy-Item "$(mkcert -CAROOT)ootCA.pem" rootCA.crt
+```
+
+Send `rootCA.crt` (never `rootCA-key.pem`) to the iPhone. AirDrop needs a Mac, so instead email it to yourself, put it in iCloud Drive, or copy it over USB.
 
 On the iPhone:
-1. Open the file and allow the profile download.
-2. Settings -> Profile Downloaded -> Install.
+1. Open the file. The "Allow profile download" prompt only appears when the file is opened in Safari or as a profile; if you only see a text preview, the file was not treated as a certificate.
+2. Install the downloaded profile: on iOS 18 it is under Settings -> General -> VPN & Device Management -> Downloaded Profile -> Install.
 3. Settings -> General -> About -> Certificate Trust Settings -> enable full trust for the mkcert root.
 
 ## 4. Open the firewall
