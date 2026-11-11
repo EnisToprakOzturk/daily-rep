@@ -1,0 +1,23 @@
+# Replace <pc-name> with the PC's hostname (see docs/hosting.md).
+# Run `caddy run` from frontend/ so `root * dist` resolves.
+<pc-name>.local {
+	tls cert.pem key.pem
+
+	# Entry points the service worker and browser use to discover new builds.
+	# They must never be served stale, or installed PWAs would not update.
+	# "/" is included because navigations to the root serve index.html.
+	@nocache path /index.html /sw.js /registerSW.js /manifest.webmanifest /
+	header @nocache Cache-Control "no-cache"
+
+	# Same origin as the PWA so the app needs no CORS and iOS keeps one storage origin.
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	handle {
+		root * dist
+		# SPA fallback so deep links load the app shell.
+		try_files {path} /index.html
+		file_server
+	}
+}
