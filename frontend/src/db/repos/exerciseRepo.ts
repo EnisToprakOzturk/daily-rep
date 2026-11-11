@@ -29,7 +29,7 @@ export function createExerciseRepo(db: DailyRepDB) {
     },
 
     async update(id: string, patch: Partial<ExerciseFields>): Promise<Local<Exercise>> {
-      const next = touch(await get(id), patch);
+      const next = touch<Exercise>(await get(id), patch);
       await db.exercises.put(next);
       return next;
     },

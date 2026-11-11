@@ -49,7 +49,7 @@ export function createSessionRepo(db: DailyRepDB) {
     },
 
     async updateSet(id: string, patch: Partial<SetFields>): Promise<Local<SetLog>> {
-      const next = touch(requireLive(await db.set_logs.get(id), 'Set', id), patch);
+      const next = touch<SetLog>(requireLive(await db.set_logs.get(id), 'Set', id), patch);
       await db.set_logs.put(next);
       return next;
     },

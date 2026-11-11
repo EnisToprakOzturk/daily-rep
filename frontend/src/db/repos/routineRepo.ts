@@ -67,7 +67,7 @@ export function createRoutineRepo(db: DailyRepDB) {
     },
 
     async updateItem(id: string, patch: Partial<RoutineItemFields>): Promise<Local<RoutineExercise>> {
-      const next = touch(await getItem(id), patch);
+      const next = touch<RoutineExercise>(await getItem(id), patch);
       await db.routine_exercises.put(next);
       return next;
     },
