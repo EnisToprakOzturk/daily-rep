@@ -13,3 +13,24 @@ export function toLocalDate(iso: ISO): LocalDate {
   if (Number.isNaN(d.getTime())) throw new RangeError(`Invalid ISO timestamp: ${iso}`);
   return todayLocal(d);
 }
+
+export function parseLocalDate(date: LocalDate): Date {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+// WHY: local-calendar arithmetic via the Date constructor stays correct across DST changes;
+// adding 24h in ms would land on the wrong day in zones that shift clocks.
+export function addDays(date: LocalDate, n: number): LocalDate {
+  const d = parseLocalDate(date);
+  return todayLocal(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
+}
+
+// WHY: sessionRepo.list takes ISO timestamp bounds, but History thinks in local days;
+// the upper bound is the next local midnight (exclusive-style) so late-evening sessions are included.
+export function localDayRangeToIso(from: LocalDate, to: LocalDate): { fromIso: ISO; toIso: ISO } {
+  return {
+    fromIso: parseLocalDate(from).toISOString(),
+    toIso: parseLocalDate(addDays(to, 1)).toISOString(),
+  };
+}
