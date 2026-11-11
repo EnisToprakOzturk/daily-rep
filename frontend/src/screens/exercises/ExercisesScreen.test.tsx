@@ -85,6 +85,35 @@ describe('ExercisesScreen', () => {
     expect(resizeImage).toHaveBeenCalled();
   });
 
+  it('disables Save while a chosen photo is still resizing', async () => {
+    let finish!: (b: Blob) => void;
+    vi.mocked(resizeImage).mockReturnValue(new Promise<Blob>((resolve) => { finish = resolve; }));
+    const services = renderScreen();
+    const setPhoto = vi.spyOn(services.exercises, 'setPhoto');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+    await user.type(screen.getByLabelText('Name'), 'Row');
+    await user.upload(screen.getByLabelText('Photo'), png());
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+    const resized = new Blob(['r'], { type: 'image/jpeg' });
+    finish(resized);
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(setPhoto).toHaveBeenCalledWith(expect.any(String), resized));
+  });
+
+  it('re-enables Save when resizing fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(resizeImage).mockRejectedValue(new ValidationError('Unsupported image'));
+    renderScreen();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+    await user.upload(screen.getByLabelText('Photo'), png());
+    expect(await screen.findByText('Unsupported image')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
   it('shows an inline error for unsupported images', async () => {
     renderScreen();
     vi.mocked(resizeImage).mockRejectedValue(new ValidationError('Unsupported image'));

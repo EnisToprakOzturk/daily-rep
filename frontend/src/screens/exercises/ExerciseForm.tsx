@@ -19,6 +19,8 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
   const [notes, setNotes] = useState(exercise?.notes ?? '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Saving mid-resize would store the exercise without the photo the user just picked.
+  const [resizing, setResizing] = useState(false);
 
   // Photo changes are staged and only written on Save, so Cancel leaves storage untouched.
   const [stored, setStored] = useState<Blob | null>(null);
@@ -58,6 +60,7 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
 
   async function onFile(file: File | undefined) {
     if (!file) return;
+    setResizing(true);
     try {
       setNewPhoto(await resizeImage(file));
       setRemoved(false);
@@ -65,11 +68,14 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
     } catch (err) {
       logger.error('ExerciseForm.onFile', err, { type: file.type });
       setError(err instanceof ValidationError ? err.message : 'Could not read image');
+    } finally {
+      setResizing(false);
     }
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (resizing) return;
     if (!name.trim()) {
       setError('Name is required');
       return;
@@ -157,7 +163,7 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
         </p>
       )}
       <div className="exercise-form-actions">
-        <button type="submit" className="primary" disabled={saving}>
+        <button type="submit" className="primary" disabled={saving || resizing}>
           Save
         </button>
         <button type="button" onClick={onCancel}>
