@@ -210,7 +210,8 @@ describe('syncService: duplicate Workout habit after a reinstall', () => {
     const local = await habits.ensureWorkoutHabit();
     const localSameDay = await habits.setDone(local.id, '2026-11-10', true);
     const localOnly = await habits.setDone(local.id, '2026-11-11', true);
-    const serverHabit = { id: 'server-workout', name: 'Workout', kind: 'workout', archived: false, position: 0, updated_at: T1, deleted_at: null };
+    // Lowest id wins the merge; an all-zero UUID sorts below any random local UUID.
+    const serverHabit = { id: '00000000-0000-4000-8000-000000000000', name: 'Workout', kind: 'workout', archived: false, position: 0, updated_at: T1, deleted_at: null };
     const seen: SyncRequest[] = [];
     server.use(syncOk({
       habits: [serverHabit],
@@ -250,6 +251,152 @@ describe('syncService: duplicate Workout habit after a reinstall', () => {
     server.use(syncOk({}));
     await make().syncNow();
     expect(await get(db, 'habits', local.id)).toMatchObject({ deleted_at: null, _dirty: 0 });
+  });
+});
+
+describe('syncService: Workout habit reconcile converges across devices', () => {
+  const workout = (id: string, dirty: 0 | 1, deleted_at: string | null = null) =>
+    ({ id, name: 'Workout', kind: 'workout', archived: false, position: 0, updated_at: T1, deleted_at, _dirty: dirty });
+  const hlog = (id: string, habit_id: string, date: string, done: boolean, dirty: 0 | 1) =>
+    ({ id, habit_id, date, done, updated_at: T1, deleted_at: null, _dirty: dirty });
+
+  // A minimal last-write-wins server that remembers rows, so two devices can push and pull through it.
+  function fakeServer() {
+    const store = new Map<string, Map<string, Record<string, unknown>>>();
+    let seq = 0;
+    const stamp = () => new Date(Date.parse('2026-11-12T00:00:00.000Z') + (seq += 1) * 1000).toISOString();
+    const tableFor = (t: string) => {
+      const table = store.get(t) ?? new Map<string, Record<string, unknown>>();
+      store.set(t, table);
+      return table;
+    };
+    const handler = http.post(`${API}/sync`, async ({ request }) => {
+      const body = (await request.json()) as SyncRequest;
+      for (const [t, rows] of Object.entries(body.changes)) {
+        const table = tableFor(t);
+        for (const row of rows as unknown as Record<string, unknown>[]) {
+          const stored = table.get(row.id as string);
+          if (!stored || Date.parse(row.updated_at as string) > Date.parse(stored.updated_at as string)) {
+            table.set(row.id as string, { ...row, server_updated_at: stamp() });
+          }
+        }
+      }
+      const since = body.last_synced_at ? Date.parse(body.last_synced_at) : -Infinity;
+      const changes: Record<string, unknown[]> = {};
+      for (const [t, table] of store) {
+        changes[t] = [...table.values()].filter((r) => Date.parse(r.server_updated_at as string) > since);
+      }
+      return HttpResponse.json({ server_time: stamp(), changes } as unknown as SyncResponse);
+    });
+    const seed = (t: TableName, row: Record<string, unknown>) => {
+      tableFor(t).set(row.id as string, { ...withoutDirty(row), server_updated_at: stamp() });
+    };
+    const live = (t: TableName) => [...tableFor(t).values()].filter((r) => r.deleted_at === null);
+    return { handler, seed, live };
+  }
+
+  const device = () => {
+    const devDb = makeTestDb();
+    return { db: devDb, sync: createSyncService({ db: devDb, api: createApiClient(API), meta: createMetaRepo(devDb), clock: () => NOW }) };
+  };
+
+  async function liveWorkouts(d: DailyRepDB): Promise<string[]> {
+    return (await d.habits.toArray()).filter((h) => h.kind === 'workout' && h.deleted_at === null).map((h) => h.id);
+  }
+  async function liveTicks(d: DailyRepDB): Promise<string[][]> {
+    return (await d.habit_logs.toArray()).filter((l) => l.deleted_at === null).map((l) => [l.habit_id, l.date]).sort();
+  }
+
+  it('two devices pick the same habit, so exactly one live Workout habit keeps every tick', async () => {
+    // O is the original habit. D comes from a reinstall and sorts first by id ('a-' < 'b-').
+    const O = 'b-original';
+    const D = 'a-reinstall';
+    const srv = fakeServer();
+    srv.seed('habits', workout(O, 0));
+    srv.seed('habit_logs', hlog('o-09', O, '2026-11-09', true, 0));
+    server.use(srv.handler);
+
+    const a = device();
+    const b = device();
+    // B synced before the reinstall.
+    await b.sync.syncNow();
+    expect(await liveWorkouts(b.db)).toEqual([O]);
+
+    // Reinstalled A: a fresh local Workout habit with an offline tick, pushed and merged with O in one sync.
+    await put(a.db, 'habits', workout(D, 1));
+    await put(a.db, 'habit_logs', hlog('d-11', D, '2026-11-11', true, 1));
+    await a.sync.syncNow();
+    // A sees O clean and D dirty. Local dirtiness must not decide, so A keeps D.
+    expect(await liveWorkouts(a.db)).toEqual([D]);
+
+    // B syncs before A pushes its merge: both rows are clean for B, and B must make the same choice.
+    await b.sync.syncNow();
+    expect(await liveWorkouts(b.db)).toEqual([D]);
+
+    for (let i = 0; i < 2; i += 1) {
+      await a.sync.syncNow();
+      await b.sync.syncNow();
+    }
+
+    expect(srv.live('habits').map((h) => h.id)).toEqual([D]);
+    expect(srv.live('habit_logs').map((l) => [l.habit_id, l.date]).sort()).toEqual([[D, '2026-11-09'], [D, '2026-11-11']]);
+    for (const d of [a.db, b.db]) {
+      expect(await liveWorkouts(d)).toEqual([D]);
+      expect(await liveTicks(d)).toEqual([[D, '2026-11-09'], [D, '2026-11-11']]);
+    }
+  });
+
+  it('re-points a live log left on a tombstoned Workout habit to the single live one, and pushes it', async () => {
+    await put(db, 'habits', workout('k', 0));
+    await put(db, 'habits', workout('t', 0, T1));
+    await put(db, 'habit_logs', hlog('tick', 't', '2026-11-11', true, 0));
+    const seen: SyncRequest[] = [];
+    server.use(syncOk({}, seen));
+
+    await make().syncNow();
+
+    expect(await get(db, 'habit_logs', 'tick')).toMatchObject({ habit_id: 'k', deleted_at: null, done: true, _dirty: 1 });
+    expect(await get(db, 'habits', 'k')).toMatchObject({ deleted_at: null, _dirty: 0 });
+
+    await make().syncNow();
+    const pushed = (seen[1].changes.habit_logs ?? []) as unknown as Record<string, unknown>[];
+    expect(pushed.map((l) => [l.id, l.habit_id])).toEqual([['tick', 'k']]);
+  });
+
+  it('merges an orphaned tick into the kept habit log for the same date', async () => {
+    await put(db, 'habits', workout('k', 0));
+    await put(db, 'habits', workout('t', 0, T1));
+    await put(db, 'habit_logs', hlog('k-11', 'k', '2026-11-11', false, 0));
+    await put(db, 'habit_logs', hlog('t-11', 't', '2026-11-11', true, 0));
+    server.use(syncOk({}));
+
+    await make().syncNow();
+
+    expect(await get(db, 'habit_logs', 'k-11')).toMatchObject({ habit_id: 'k', done: true, deleted_at: null, _dirty: 1 });
+    expect(await get(db, 'habit_logs', 't-11')).toMatchObject({ deleted_at: expect.any(String), _dirty: 1 });
+  });
+
+  it('heals the earlier bug: logs on two tombstoned Workout habits move to the habit ensureWorkoutHabit created', async () => {
+    await put(db, 'habits', workout('t1', 0, T1));
+    await put(db, 'habits', workout('t2', 0, T1));
+    await put(db, 'habit_logs', hlog('l-09', 't1', '2026-11-09', true, 0));
+    await put(db, 'habit_logs', hlog('l-10', 't2', '2026-11-10', true, 0));
+    const fresh = await createHabitRepo(db).ensureWorkoutHabit();
+    server.use(syncOk({}));
+
+    await make().syncNow();
+
+    expect(await liveTicks(db)).toEqual([[fresh.id, '2026-11-09'], [fresh.id, '2026-11-10']]);
+  });
+
+  it('does nothing when no live Workout habit exists yet', async () => {
+    await put(db, 'habits', workout('t', 0, T1));
+    await put(db, 'habit_logs', hlog('tick', 't', '2026-11-11', true, 0));
+    server.use(syncOk({}));
+
+    await make().syncNow();
+
+    expect(await get(db, 'habit_logs', 'tick')).toMatchObject({ habit_id: 't', _dirty: 0 });
   });
 });
 

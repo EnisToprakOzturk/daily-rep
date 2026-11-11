@@ -95,39 +95,53 @@ export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncServi
   // Must run inside apply's transaction; returns the ids it wrote so the caller leaves them dirty.
   async function reconcileWorkoutHabits(): Promise<Map<TableName, Set<string>>> {
     const written = new Map<TableName, Set<string>>([['habits', new Set()], ['habit_logs', new Set()]]);
-    const workouts = (await db.habits.toArray()).filter((h) => h.deleted_at === null && h.kind === 'workout');
-    if (workouts.length < 2) return written;
+    const workouts = (await db.habits.toArray()).filter((h) => h.kind === 'workout');
+    const live = workouts.filter((h) => h.deleted_at === null);
+    // No live habit yet: ensureWorkoutHabit() creates one at boot and the next sync heals the logs.
+    if (live.length === 0) return written;
 
-    // Prefer a row that came from the server (clean): every device then converges on the same habit.
-    // Habit has no created_at in the contract, so the lowest id is the deterministic tiebreak.
-    workouts.sort((a, b) => a._dirty - b._dirty || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    const [canonical, ...duplicates] = workouts;
+    // Every device must keep the same habit, or two devices can tombstone each other's choice and leave
+    // none. Only synced data may decide, never local state such as _dirty. Habit has no created_at in the
+    // contract, so the lowest id is the deterministic choice.
+    live.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const [canonical, ...duplicates] = live;
+    // Users can only add/rename/archive the Workout habit, so any tombstoned one came from a merge. Its live
+    // logs are ticks made offline before that merge reached this device, and they belong on the kept habit.
+    const tombstoned = workouts.filter((h) => h.deleted_at !== null);
     const putLog = async (row: Local<HabitLog>) => {
       await db.habit_logs.put(row);
       written.get('habit_logs')!.add(row.id);
     };
 
-    for (const dup of duplicates) {
-      const logs = (await db.habit_logs.where('habit_id').equals(dup.id).toArray()).filter((l) => l.deleted_at === null);
-      for (const dupLog of logs) {
+    const moveLogs = async (from: Habit) => {
+      const logs = (await db.habit_logs.where('habit_id').equals(from.id).toArray()).filter((l) => l.deleted_at === null);
+      for (const fromLog of logs) {
         // Any row (even a tombstone) already holding (canonical, date) is reused: one log per habit and date.
-        const target = await db.habit_logs.where('[habit_id+date]').equals([canonical.id, dupLog.date]).first();
+        const target = await db.habit_logs.where('[habit_id+date]').equals([canonical.id, fromLog.date]).first();
         if (!target) {
-          await putLog(touch<HabitLog>(dupLog, { habit_id: canonical.id }, after(dupLog)));
+          await putLog(touch<HabitLog>(fromLog, { habit_id: canonical.id }, after(fromLog)));
           continue;
         }
-        const done = target.deleted_at === null ? target.done || dupLog.done : dupLog.done;
+        const done = target.deleted_at === null ? target.done || fromLog.done : fromLog.done;
         if (target.deleted_at !== null || target.done !== done) {
           await putLog(touch<HabitLog>(target, { done, deleted_at: null }, after(target)));
         }
-        await putLog(softDelete<HabitLog>(dupLog, after(dupLog)));
+        await putLog(softDelete<HabitLog>(fromLog, after(fromLog)));
       }
+    };
+
+    for (const dup of duplicates) {
+      await moveLogs(dup);
       await db.habits.put(softDelete<Habit>(dup, after(dup)));
       written.get('habits')!.add(dup.id);
     }
-    logger.debug('syncService.reconcileWorkoutHabits', 'merged duplicate Workout habits', {
-      canonical: canonical.id, duplicates: duplicates.map((d) => d.id), logsWritten: written.get('habit_logs')!.size,
-    });
+    for (const orphan of tombstoned) await moveLogs(orphan);
+
+    if (duplicates.length > 0 || written.get('habit_logs')!.size > 0) {
+      logger.debug('syncService.reconcileWorkoutHabits', 'reconciled Workout habits', {
+        canonical: canonical.id, duplicates: duplicates.map((d) => d.id), logsWritten: written.get('habit_logs')!.size,
+      });
+    }
     return written;
   }
 
