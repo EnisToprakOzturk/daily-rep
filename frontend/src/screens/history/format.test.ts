@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatSleep, formatSleepShort } from './format';
+import { activityDetail, formatDistance, formatDuration, formatKmTotal, formatSleep, formatSleepShort } from './format';
 
 describe('formatSleep', () => {
   it('shows hours and zero-padded minutes', () => {
@@ -18,5 +18,26 @@ describe('formatSleepShort', () => {
   });
   it('shows a dash with no data', () => {
     expect(formatSleepShort(null)).toBe('–');
+  });
+});
+
+describe('activity formatting', () => {
+  it('formatDuration uses minutes below an hour, then h and padded m', () => {
+    expect(formatDuration(32)).toBe('32 min');
+    expect(formatDuration(65)).toBe('1h 05m');
+  });
+  it('formatDistance keeps the unit the owner entered', () => {
+    expect(formatDistance(5200, 'km')).toBe('5.2 km');
+    expect(formatDistance(10000, 'km')).toBe('10 km');
+    expect(formatDistance(1250, 'km')).toBe('1.25 km');
+    expect(formatDistance(1500, 'm')).toBe('1500 m');
+  });
+  it('formatKmTotal shows one decimal', () => {
+    expect(formatKmTotal(23440)).toBe('23.4 km');
+  });
+  it('activityDetail joins only the measured parts', () => {
+    expect(activityDetail({ note: 'Run', duration_minutes: 32, distance_m: 5200, distance_unit: 'km' })).toBe('32 min · 5.2 km');
+    expect(activityDetail({ note: 'Swim', duration_minutes: null, distance_m: 1500, distance_unit: 'm' })).toBe('1500 m');
+    expect(activityDetail({ note: 'Tennis', duration_minutes: null, distance_m: null, distance_unit: null })).toBe('');
   });
 });
