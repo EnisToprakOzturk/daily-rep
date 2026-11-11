@@ -1,0 +1,15 @@
+// Contract types: the FastAPI backend mirrors these one-to-one. Do not rename.
+export type ISO = string;
+export type LocalDate = string;
+export interface SyncMeta { id: string; updated_at: ISO; deleted_at: ISO | null }
+export interface Exercise extends SyncMeta { name: string; kind: 'reps' | 'time'; notes: string; has_photo: boolean }
+export interface Routine extends SyncMeta { name: string; position: number }
+export interface RoutineExercise extends SyncMeta { routine_id: string; exercise_id: string; position: number; target_sets: number; target_reps: number | null; target_seconds: number | null; rest_seconds: number; superset_group: string | null }
+export interface WorkoutSession extends SyncMeta { routine_id: string | null; started_at: ISO; ended_at: ISO | null }
+export interface SetLog extends SyncMeta { session_id: string; exercise_id: string; routine_exercise_id: string | null; set_number: number; target_reps: number | null; target_seconds: number | null; reps: number | null; duration_seconds: number | null; rest_taken_seconds: number | null; completed_at: ISO }
+export interface Habit extends SyncMeta { name: string; kind: 'check' | 'workout'; archived: boolean; position: number }
+export interface HabitLog extends SyncMeta { habit_id: string; date: LocalDate; done: boolean }
+export interface DailyLog extends SyncMeta { date: LocalDate; sleep_minutes: number | null; note: string }
+export type TableName = 'exercises' | 'routines' | 'routine_exercises' | 'workout_sessions' | 'set_logs' | 'habits' | 'habit_logs' | 'daily_logs';
+// _dirty is a number (not boolean) because IndexedDB cannot index booleans.
+export type Local<T> = T & { _dirty: 0 | 1 };
