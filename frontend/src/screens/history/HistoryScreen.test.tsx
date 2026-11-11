@@ -150,6 +150,24 @@ describe('HistoryScreen', () => {
     expect(screen.getByLabelText('2026-11-10 done')).toBeInTheDocument();
   });
 
+  it('month view lists archived habits only when they have a done log that month', async () => {
+    const { s } = await seed();
+    const read = await s.habits.create('Read');
+    const old = await s.habits.create('Old habit');
+    await s.habits.setDone(read.id, '2026-11-05', true);
+    await s.habits.archive(read.id);
+    await s.habits.archive(old.id);
+    renderScreen(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Month' }));
+    const select = await screen.findByLabelText('Habit');
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Workout', 'Stretch', 'Read (archived)']);
+    expect(select).toHaveValue((await s.habits.list({ includeArchived: false }))[0].id);
+    await user.selectOptions(select, read.id);
+    expect(await screen.findByText('Read: 1 / 11 days')).toBeInTheDocument();
+    expect(screen.getByLabelText('2026-11-05 done')).toBeInTheDocument();
+  });
+
   it('year view renders a strip per habit and the sleep chart', async () => {
     const { s } = await seed();
     renderScreen(s);

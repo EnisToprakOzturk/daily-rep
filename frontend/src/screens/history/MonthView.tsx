@@ -19,9 +19,10 @@ export default function MonthView({ month }: { month: string }) {
   return (
     <LoadState state={state}>
       {({ habits, logs, daily, sessions }) => {
-        const choices = habits.filter((h) => !h.archived);
+        // WHY: archived habits stay viewable for months where they still have activity.
+        const choices = habits.filter((h) => !h.archived || logs.some((l) => l.habit_id === h.id && l.done && l.deleted_at === null));
         // WHY: a remembered choice may have been archived since; fall back instead of showing an empty select.
-        const selected = choices.find((h) => h.id === habitId) ?? choices[0];
+        const selected = choices.find((h) => h.id === habitId) ?? choices.find((h) => !h.archived) ?? choices[0];
         if (!selected) return <p className="muted">No habits yet</p>;
 
         const stats = monthStats(month, selected.id, logs, sessions, daily, new Date(services.clock()));
@@ -33,7 +34,7 @@ export default function MonthView({ month }: { month: string }) {
               <div className="history-row-plain">
                 <label className="muted" htmlFor="history-habit">Habit</label>
                 <select id="history-habit" value={selected.id} onChange={(e) => setHabitId(e.target.value)}>
-                  {choices.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+                  {choices.map((h) => <option key={h.id} value={h.id}>{h.archived ? `${h.name} (archived)` : h.name}</option>)}
                 </select>
               </div>
               <div className="cal">
