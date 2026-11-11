@@ -12,7 +12,11 @@ export function createSessionRepo(db: DailyRepDB) {
 
   async function liveSets(sessionId: string): Promise<Local<SetLog>[]> {
     const rows = await db.set_logs.where('session_id').equals(sessionId).toArray();
-    return rows.filter(isLive).sort((a, b) => a.set_number - b.set_number);
+    // Logged order: routines interleave exercises and quick workouts restart set numbers per exercise,
+    // so set_number alone scrambles them; it only breaks ties between sets stamped in the same instant.
+    return rows
+      .filter(isLive)
+      .sort((a, b) => a.completed_at.localeCompare(b.completed_at) || a.set_number - b.set_number);
   }
 
   // Bounds are ISO timestamps compared against started_at; newest first for history screens.

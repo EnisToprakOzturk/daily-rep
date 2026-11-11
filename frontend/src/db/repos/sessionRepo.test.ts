@@ -30,6 +30,19 @@ describe('sessionRepo', () => {
     expect(u._dirty).toBe(1);
     expect((await repo.setsFor(s.id)).map((x) => x.set_number)).toEqual([1, 2]);
   });
+  it('setsFor returns sets in logged order, with set_number breaking ties', async () => {
+    const s = await repo.create('r1', '2026-11-11T10:00:00.000Z');
+    const at = (min: number) => `2026-11-11T10:${String(min).padStart(2, '0')}:00.000Z`;
+    // Inserted out of order so the result cannot depend on insertion or id order.
+    await repo.addSet({ ...set(s.id, 2), exercise_id: 'dips', completed_at: at(10) });
+    await repo.addSet({ ...set(s.id, 1), exercise_id: 'pike', completed_at: at(5) });
+    await repo.addSet({ ...set(s.id, 1), exercise_id: 'dips', completed_at: at(1) });
+    await repo.addSet({ ...set(s.id, 2), exercise_id: 'pike', completed_at: at(12) });
+    await repo.addSet({ ...set(s.id, 2), exercise_id: 'tie', completed_at: at(20) });
+    await repo.addSet({ ...set(s.id, 1), exercise_id: 'tie', completed_at: at(20) });
+    expect((await repo.setsFor(s.id)).map((x) => `${x.exercise_id}${x.set_number}`))
+      .toEqual(['dips1', 'pike1', 'dips2', 'pike2', 'tie1', 'tie2']);
+  });
   it('discard soft-deletes session and its sets', async () => {
     const s = await repo.create(null, '2026-11-11T10:00:00.000Z');
     const a = await repo.addSet(set(s.id, 1));
