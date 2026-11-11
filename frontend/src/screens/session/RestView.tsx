@@ -1,0 +1,80 @@
+import { useState } from 'react';
+import { useStore } from 'zustand';
+import { useServices } from '../../services/container';
+import { restRemainingMs } from '../../services/timer';
+import SessionHeader from './SessionHeader';
+import ExercisePhoto from './ExercisePhoto';
+import ErrorLine from './ErrorLine';
+import SwapSheet from './SwapSheet';
+import { exerciseName, useExercise } from './exerciseHooks';
+import { formatClock, setLabel, targetText } from './format';
+import { useNow } from './useNow';
+import { useSessionAction } from './useSessionAction';
+
+export default function RestView() {
+  const { session, clock } = useServices();
+  const rest = useStore(session, (s) => s.rest);
+  const quick = useStore(session, (s) => s.quick);
+  // steps[index] is the upcoming step during rest (store invariant); absent in a quick workout.
+  const upcoming = useStore(session, (s) => s.steps[s.index]);
+  const now = useNow(clock, rest !== null);
+  const ex = useExercise(upcoming?.exerciseId);
+  const name = exerciseName(ex);
+  const { pending, error, run } = useSessionAction('RestView');
+  const [swapping, setSwapping] = useState(false);
+
+  const remaining = rest ? restRemainingMs(rest, now) : 0;
+  const done = remaining <= 0;
+  // ceil while counting down so "0:00" only shows at the real end; overtime counts whole seconds up.
+  const display = done ? `+${formatClock(Math.floor(-remaining / 1000))}` : formatClock(Math.ceil(remaining / 1000));
+  const call = (action: string, fn: () => unknown) => void run(action, fn);
+  const nextSet = () => call('nextSet', () => session.getState().nextSet());
+
+  return (
+    <div className={done ? 'session session-rest done' : 'session session-rest'} data-testid="rest-view">
+      <SessionHeader />
+      <p className="rest-label">REST</p>
+      <div className="rest-timer" role="timer" aria-live="off">{display}</div>
+      <div className="rest-actions">
+        <button type="button" className="session-btn rest-btn" disabled={pending} onClick={() => call('extendRest', () => session.getState().extendRest())}>
+          +15s
+        </button>
+        {!quick && (
+          <button type="button" className="session-btn rest-btn" disabled={pending} onClick={nextSet}>
+            Skip
+          </button>
+        )}
+      </div>
+      {!quick && done && (
+        <button type="button" className="session-btn primary" disabled={pending} onClick={nextSet}>
+          Start next set
+        </button>
+      )}
+      <ErrorLine error={error} />
+      {quick ? (
+        <div className="rest-quick">
+          <button type="button" className="session-btn primary" disabled={pending} onClick={nextSet}>
+            Next set
+          </button>
+          <button type="button" className="session-btn rest-btn" disabled={pending} onClick={() => call('quickNextExercise', () => session.getState().quickNextExercise())}>
+            Next exercise
+          </button>
+          <button type="button" className="session-btn rest-btn" disabled={pending} onClick={() => call('finishQuick', () => session.getState().finishQuick())}>
+            Finish
+          </button>
+        </div>
+      ) : upcoming ? (
+        <section className="rest-next" aria-label="Up next">
+          <p className="rest-label">UP NEXT</p>
+          <ExercisePhoto className="rest-photo" exerciseId={upcoming.exerciseId} name={name} />
+          <h2 className="rest-next-name">{name}</h2>
+          <p className="rest-next-detail">{`${setLabel(upcoming)} · ${targetText(upcoming)}`}</p>
+          <button type="button" className="session-btn rest-btn" disabled={pending} onClick={() => setSwapping(true)}>
+            Swap exercise
+          </button>
+        </section>
+      ) : null}
+      {swapping && upcoming && <SwapSheet step={upcoming} onClose={() => setSwapping(false)} />}
+    </div>
+  );
+}

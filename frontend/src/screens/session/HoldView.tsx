@@ -1,0 +1,103 @@
+import { useState } from 'react';
+import { useStore } from 'zustand';
+import { useServices } from '../../services/container';
+import type { SessionStep } from '../../services/sequencer';
+import { holdPhase } from '../../services/timer';
+import SessionHeader from './SessionHeader';
+import ExercisePhoto from './ExercisePhoto';
+import NextLine from './NextLine';
+import ErrorLine from './ErrorLine';
+import SwapSheet from './SwapSheet';
+import { exerciseName, useExercise } from './exerciseHooks';
+import { formatClock, setLabel, targetLine } from './format';
+import { useNow } from './useNow';
+import { useSessionAction } from './useSessionAction';
+
+function HoldTimer({ target }: { target: number | null }) {
+  const { session, clock } = useServices();
+  const hold = useStore(session, (s) => s.hold);
+  const now = useNow(clock, hold !== null);
+  if (!hold) return null;
+  const phase = holdPhase(hold, now);
+
+  if (phase.phase === 'countdown') {
+    return (
+      <div className="hold-timer countdown" role="timer" aria-live="off">
+        {phase.secondsLeft}
+      </div>
+    );
+  }
+  const elapsedS = Math.floor(phase.elapsedMs / 1000);
+  const over = target !== null && phase.elapsedMs > target * 1000;
+  const pct = target ? Math.min(100, (phase.elapsedMs / (target * 1000)) * 100) : 0;
+  return (
+    <>
+      <div className="hold-timer" role="timer" aria-live="off">{formatClock(elapsedS)}</div>
+      {/* A quick workout has no target, so there is nothing to make progress toward. */}
+      {target !== null && (
+        <div
+          className={over ? 'hold-bar over-target' : 'hold-bar'}
+          role="progressbar"
+          aria-label="Hold progress"
+          aria-valuemin={0}
+          aria-valuemax={target}
+          aria-valuenow={Math.min(elapsedS, target)}
+        >
+          <i style={{ width: `${pct}%` }} />
+        </div>
+      )}
+    </>
+  );
+}
+
+export default function HoldView({ step, running }: { step: SessionStep; running: boolean }) {
+  const { session } = useServices();
+  const quick = useStore(session, (s) => s.quick);
+  const next = useStore(session, (s) => s.steps[s.index + 1]);
+  const ex = useExercise(step.exerciseId);
+  const name = exerciseName(ex);
+  const { pending, error, run } = useSessionAction('HoldView');
+  const [swapping, setSwapping] = useState(false);
+  const line = quick ? '' : targetLine(step, next === undefined);
+
+  return (
+    <div className="session">
+      <SessionHeader />
+      <ExercisePhoto className="session-photo" exerciseId={step.exerciseId} name={name} />
+      <h1 className="session-name">{name}</h1>
+      <p className="session-set">{setLabel(step)}</p>
+      {line && <p className="session-target">{line}</p>}
+      {running ? (
+        <>
+          <HoldTimer target={step.targetSeconds} />
+          <button
+            type="button"
+            className="session-btn stop"
+            disabled={pending}
+            onClick={() => void run('stopHold', () => session.getState().stopHold())}
+          >
+            Stop
+          </button>
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            className="session-btn primary start"
+            aria-label="Start hold"
+            disabled={pending}
+            onClick={() => void run('startHold', () => session.getState().startHold())}
+          >
+            Start
+          </button>
+          <button type="button" className="session-btn ghost" disabled={pending} onClick={() => setSwapping(true)}>
+            Swap exercise
+          </button>
+        </>
+      )}
+      <ErrorLine error={error} />
+      <NextLine step={next} quick={quick} />
+      {swapping && <SwapSheet step={step} onClose={() => setSwapping(false)} />}
+    </div>
+  );
+}

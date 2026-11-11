@@ -6,9 +6,9 @@ import App from './App';
 import { ServicesProvider, createAppServices } from './services/container';
 import { makeTestDb } from '../test/fixtures';
 
-const renderApp = (entries?: string[]) =>
+const renderApp = (entries?: string[], services = createAppServices(makeTestDb())) =>
   render(
-    <ServicesProvider services={createAppServices(makeTestDb())}>
+    <ServicesProvider services={services}>
       <MemoryRouter initialEntries={entries}><App /></MemoryRouter>
     </ServicesProvider>,
   );
@@ -23,9 +23,12 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: 'History' })).toBeTruthy();
   });
 
-  it('hides the tab bar on /session', () => {
-    renderApp(['/session']);
+  it('hides the tab bar on /session', async () => {
+    // An idle store redirects /session to Today, so start a workout first.
+    const services = createAppServices(makeTestDb());
+    await services.session.getState().startQuick();
+    renderApp(['/session'], services);
+    expect(await screen.findByRole('heading', { name: 'Pick an exercise' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Today' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Session' })).toBeTruthy();
   });
 });

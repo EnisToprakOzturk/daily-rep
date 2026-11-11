@@ -1,0 +1,430 @@
+import '@testing-library/jest-dom/vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { ServicesProvider, createAppServices, type AppServices } from '../../services/container';
+import { makeTestDb } from '../../../test/fixtures';
+import { ValidationError } from '../../lib/errors';
+import { logger } from '../../lib/logger';
+
+vi.mock('../../hooks/useWakeLock', () => ({ useWakeLock: vi.fn(() => ({ supported: true })) }));
+import { useWakeLock } from '../../hooks/useWakeLock';
+import SessionScreen from './SessionScreen';
+
+const T0 = Date.parse('2026-11-11T10:00:00.000Z');
+let now: number;
+const clock = () => now;
+
+beforeEach(() => {
+  now = T0;
+  URL.createObjectURL = vi.fn(() => 'blob:fake');
+  URL.revokeObjectURL = vi.fn();
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.mocked(useWakeLock).mockClear();
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+function newServices() {
+  return createAppServices(makeTestDb(), clock);
+}
+
+async function mkExercise(s: AppServices, name: string, kind: 'reps' | 'time', photo = false) {
+  const ex = await s.exercises.create({ name, kind, notes: '', has_photo: false });
+  if (photo) await s.exercises.setPhoto(ex.id, new Blob(['p'], { type: 'image/jpeg' }));
+  return ex;
+}
+
+const repsItem = (exercise_id: string, target_sets: number, target_reps: number, rest_seconds: number) => ({
+  exercise_id, target_sets, target_reps, target_seconds: null, rest_seconds, superset_group: null,
+});
+
+// Dips 4x10 rest 90, then Pike 3x8 rest 60; Plank (time) exists for swaps.
+async function seedDips() {
+  const s = newServices();
+  const dips = await mkExercise(s, 'Dips', 'reps', true);
+  const pike = await mkExercise(s, 'Pike push-ups', 'reps');
+  const plank = await mkExercise(s, 'Plank', 'time');
+  const routine = await s.routines.create('Push day');
+  await s.routines.addItem(routine.id, repsItem(dips.id, 4, 10, 90));
+  await s.routines.addItem(routine.id, repsItem(pike.id, 3, 8, 60));
+  await s.session.getState().startRoutine(routine.id);
+  return { s, dips, pike, plank, routine };
+}
+
+function renderSession(s: AppServices) {
+  render(
+    <ServicesProvider services={s}>
+      <MemoryRouter initialEntries={['/session']}>
+        <Routes>
+          <Route path="/session" element={<SessionScreen />} />
+          <Route path="/" element={<div>home page</div>} />
+        </Routes>
+      </MemoryRouter>
+    </ServicesProvider>,
+  );
+}
+
+const state = (s: AppServices) => s.session.getState();
+
+describe('SessionScreen — SetView', () => {
+  it('shows photo, set, target, prefilled counter and a text-only Next line; − then Done set logs 9', async () => {
+    const { s } = await seedDips();
+    await state(s).completeReps(10);
+    await state(s).nextSet();
+    const completeReps = vi.fn(state(s).completeReps);
+    s.session.setState({ completeReps });
+    renderSession(s);
+
+    expect(await screen.findByText('Set 2 of 4')).toBeInTheDocument();
+    expect(screen.getByText('Target 10 reps · Rest 90s')).toBeInTheDocument();
+    expect(screen.getByLabelText('Reps')).toHaveTextContent('10');
+    expect(await screen.findByAltText('Dips')).toHaveAttribute('src', 'blob:fake');
+
+    const next = screen.getByTestId('next-line');
+    await vi.waitFor(() => expect(next).toHaveTextContent('Dips 4 × 10'));
+    expect(within(next).queryByRole('img')).toBeNull();
+    expect(next.querySelector('img')).toBeNull();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Decrease reps' }));
+    expect(screen.getByLabelText('Reps')).toHaveTextContent('9');
+    await user.click(screen.getByRole('button', { name: 'Done set' }));
+    expect(completeReps).toHaveBeenCalledWith(9);
+    await vi.waitFor(() => expect(state(s).mode).toBe('rest'));
+    const sets = await s.sessions.setsFor(state(s).sessionId!);
+    expect(sets.map((x) => x.reps)).toEqual([10, 9]);
+  });
+
+  it('shows "Superset" instead of rest and "Last set" on the final step', async () => {
+    const s = newServices();
+    const a = await mkExercise(s, 'Pull-ups', 'reps');
+    const b = await mkExercise(s, 'Rows', 'reps');
+    const routine = await s.routines.create('Pull');
+    const i1 = await s.routines.addItem(routine.id, repsItem(a.id, 1, 6, 0));
+    const i2 = await s.routines.addItem(routine.id, repsItem(b.id, 1, 8, 60));
+    await s.routines.groupSuperset([i1.id, i2.id], 1);
+    await state(s).startRoutine(routine.id);
+    renderSession(s);
+    expect(await screen.findByText('Target 6 reps · Superset')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Done set' }));
+    expect(await screen.findByText('Target 8 reps')).toBeInTheDocument();
+    expect(screen.getByTestId('next-line')).toHaveTextContent('Last set');
+  });
+
+  it('swallows a ValidationError from a double-tap (logged at debug, no error shown)', async () => {
+    const { s } = await seedDips();
+    const debug = vi.spyOn(logger, 'debug');
+    s.session.setState({ completeReps: vi.fn().mockRejectedValue(new ValidationError('completeReps() called while completeReps() is still running')) });
+    renderSession(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Done set' }));
+    await vi.waitFor(() => expect(debug).toHaveBeenCalledWith(expect.stringContaining('SetView'), expect.any(String), expect.anything()));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Done set' })).toBeEnabled();
+  });
+
+  it('shows an inline error for an unexpected failure and logs it', async () => {
+    const { s } = await seedDips();
+    const error = vi.spyOn(logger, 'error');
+    s.session.setState({ completeReps: vi.fn().mockRejectedValue(new Error('disk full')) });
+    renderSession(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Done set' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('disk full');
+    expect(error).toHaveBeenCalled();
+  });
+
+  it('disables Done set while its call is pending', async () => {
+    const { s } = await seedDips();
+    s.session.setState({ completeReps: vi.fn(() => new Promise<void>(() => {})) });
+    renderSession(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Done set' }));
+    expect(screen.getByRole('button', { name: 'Done set' })).toBeDisabled();
+  });
+});
+
+describe('SessionScreen — HoldView', () => {
+  it('counts 3-2-1, then up; bar goes over-target; Stop logs the hold', async () => {
+    const s = newServices();
+    const plank = await mkExercise(s, 'Plank', 'time');
+    const routine = await s.routines.create('Holds');
+    await s.routines.addItem(routine.id, { exercise_id: plank.id, target_sets: 2, target_reps: null, target_seconds: 20, rest_seconds: 60, superset_group: null });
+    await state(s).startRoutine(routine.id);
+    const stopHold = vi.fn(state(s).stopHold);
+    s.session.setState({ stopHold });
+    renderSession(s);
+
+    expect(await screen.findByText('Target 20s · Rest 60s')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Start hold' }));
+    const timer = await screen.findByRole('timer');
+    expect(timer).toHaveTextContent('3');
+    now += 1000;
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('2'));
+    now += 1000;
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('1'));
+    now += 1000;
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('0:00'));
+    now += 5000;
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('0:05'));
+    expect(screen.getByRole('progressbar')).not.toHaveClass('over-target');
+    now += 16000;
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('0:21'));
+    expect(screen.getByRole('progressbar')).toHaveClass('over-target');
+
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(stopHold).toHaveBeenCalled();
+    await vi.waitFor(() => expect(state(s).mode).toBe('rest'));
+    const [set] = await s.sessions.setsFor(state(s).sessionId!);
+    expect(set.duration_seconds).toBe(21);
+  });
+});
+
+describe('SessionScreen — RestView', () => {
+  it('counts down, shows a large next photo, +15s extends, turns done at 0, Start next set', async () => {
+    const { s } = await seedDips();
+    await state(s).completeReps(10);
+    await state(s).nextSet();
+    await state(s).completeReps(10);
+    const nextSet = vi.fn(state(s).nextSet);
+    s.session.setState({ nextSet });
+    renderSession(s);
+
+    const root = await screen.findByTestId('rest-view');
+    expect(screen.getByText('REST')).toBeInTheDocument();
+    expect(screen.getByRole('timer')).toHaveTextContent('1:30');
+    expect(screen.getByText('UP NEXT')).toBeInTheDocument();
+    const photo = await screen.findByAltText('Dips');
+    expect(photo).toHaveClass('rest-photo');
+    expect(screen.getByText('Set 3 of 4 · 10 reps')).toBeInTheDocument();
+    expect(root).not.toHaveClass('done');
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '+15s' }));
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('1:45'));
+
+    now += 105_000;
+    await vi.waitFor(() => expect(screen.getByTestId('rest-view')).toHaveClass('done'));
+    now += 7_000;
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('+0:07'));
+
+    await user.click(screen.getByRole('button', { name: 'Start next set' }));
+    expect(nextSet).toHaveBeenCalled();
+    expect(await screen.findByText('Set 3 of 4')).toBeInTheDocument();
+  });
+
+  it('Skip calls nextSet before the rest is over', async () => {
+    const { s } = await seedDips();
+    await state(s).completeReps(10);
+    renderSession(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Skip' }));
+    expect(await screen.findByText('Set 2 of 4')).toBeInTheDocument();
+    expect(state(s).mode).toBe('set');
+  });
+});
+
+describe('SessionScreen — quick mode', () => {
+  async function seedQuick() {
+    const s = newServices();
+    const push = await mkExercise(s, 'Pushups', 'reps');
+    await mkExercise(s, 'Squats', 'reps');
+    await state(s).startQuick();
+    return { s, push };
+  }
+
+  it('picker → set (counter starts at 0) → rest with Next set / Next exercise / Finish', async () => {
+    const { s, push } = await seedQuick();
+    renderSession(s);
+    const user = userEvent.setup();
+    expect(screen.queryByRole('button', { name: 'Finish' })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Pushups' }));
+    await vi.waitFor(() => expect(state(s).mode).toBe('set'));
+    expect(await screen.findByLabelText('Reps')).toHaveTextContent('0');
+    await user.click(screen.getByRole('button', { name: 'Increase reps' }));
+    await user.click(screen.getByRole('button', { name: 'Done set' }));
+    await screen.findByTestId('rest-view');
+    expect(screen.queryByText('UP NEXT')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Next set' }));
+    expect(await screen.findByText('Set 2')).toBeInTheDocument();
+    expect(state(s).steps[state(s).index].exerciseId).toBe(push.id);
+    await user.click(screen.getByRole('button', { name: 'Done set' }));
+    await user.click(await screen.findByRole('button', { name: 'Next exercise' }));
+    expect(await screen.findByLabelText('Search exercises')).toBeInTheDocument();
+    expect(state(s).mode).toBe('pick-exercise');
+    await user.click(screen.getByRole('button', { name: 'Finish' }));
+    await vi.waitFor(() => expect(state(s).mode).toBe('summary'));
+  });
+
+  it('Finish on the quick rest screen goes to the summary', async () => {
+    const { s, push } = await seedQuick();
+    await state(s).pickQuickExercise(push.id);
+    await state(s).completeReps(5);
+    renderSession(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Finish' }));
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(state(s).mode).toBe('summary');
+  });
+
+  it('EndDialog in quick mode says "X sets done"', async () => {
+    const { s, push } = await seedQuick();
+    await state(s).pickQuickExercise(push.id);
+    await state(s).completeReps(5);
+    renderSession(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'End workout' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('End workout? 1 sets done');
+  });
+});
+
+describe('SessionScreen — EndDialog', () => {
+  it('shows progress, Continue and backdrop keep the mode, End & save leads to the summary', async () => {
+    const s = newServices();
+    const ids = [await mkExercise(s, 'A', 'reps'), await mkExercise(s, 'B', 'reps'), await mkExercise(s, 'C', 'reps')];
+    const routine = await s.routines.create('Big');
+    for (const ex of ids) await s.routines.addItem(routine.id, repsItem(ex.id, 5, 10, 90));
+    await state(s).startRoutine(routine.id);
+    for (let i = 0; i < 7; i++) {
+      await state(s).completeReps(10);
+      await state(s).nextSet();
+    }
+    renderSession(s);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'End workout' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveTextContent('End workout? 7 of 15 sets done');
+    expect(screen.getByRole('button', { name: 'Continue workout' })).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: 'Continue workout' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(state(s).mode).toBe('set');
+
+    await user.click(screen.getByRole('button', { name: 'End workout' }));
+    await screen.findByRole('dialog');
+    await user.click(screen.getByTestId('end-backdrop'));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(state(s).mode).toBe('set');
+
+    await user.click(screen.getByRole('button', { name: 'End workout' }));
+    await user.click(await screen.findByRole('button', { name: 'End & save' }));
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(state(s).mode).toBe('summary');
+  });
+
+  it('keeps the view underneath while confirming', async () => {
+    const { s } = await seedDips();
+    await state(s).completeReps(10);
+    renderSession(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'End workout' }));
+    await screen.findByRole('dialog');
+    expect(screen.getByTestId('rest-view')).toBeInTheDocument();
+  });
+});
+
+describe('SessionScreen — SummaryView', () => {
+  it('shows duration, sets done, planned vs actual reps; Save saves and navigates home', async () => {
+    const s = newServices();
+    const dips = await mkExercise(s, 'Dips', 'reps');
+    const routine = await s.routines.create('Short');
+    await s.routines.addItem(routine.id, repsItem(dips.id, 2, 10, 90));
+    await state(s).startRoutine(routine.id);
+    now += 60_000;
+    await state(s).completeReps(8);
+    now += 90_000;
+    await state(s).nextSet();
+    now += 60_000;
+    await state(s).completeReps(10);
+    now = T0 + 25 * 60_000;
+    const sessionId = state(s).sessionId!;
+    const save = vi.fn(state(s).save);
+    s.session.setState({ save });
+    renderSession(s);
+
+    expect(await screen.findByText('25:00')).toBeInTheDocument();
+    expect(screen.getByTestId('summary-sets')).toHaveTextContent('2');
+    expect(screen.getByTestId('summary-reps')).toHaveTextContent('18 / 20');
+    expect(screen.getAllByText('Dips')).toHaveLength(2);
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Save' }));
+    expect(save).toHaveBeenCalled();
+    expect(await screen.findByText('home page')).toBeInTheDocument();
+    const [session] = await s.sessions.list();
+    expect(session.id).toBe(sessionId);
+    expect(session.ended_at).not.toBeNull();
+  });
+
+  it('marks a set whose exercise was swapped from the routine slot', async () => {
+    const { s, pike } = await seedDips();
+    await state(s).swap(pike.id, 'set');
+    await state(s).completeReps(7);
+    state(s).requestEnd();
+    await state(s).confirmEnd();
+    renderSession(s);
+    const item = await screen.findByText('Pike push-ups');
+    expect(item.closest('li')).toHaveTextContent('swapped');
+  });
+});
+
+describe('SessionScreen — SwapSheet', () => {
+  it('searches, picks a different-kind exercise, asks for target seconds and swaps', async () => {
+    const { s, plank } = await seedDips();
+    const realSwap = state(s).swap;
+    const swap = vi.fn(realSwap);
+    s.session.setState({ swap });
+    renderSession(s);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Swap exercise' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Swap exercise' });
+    await user.type(within(sheet).getByLabelText('Search exercises'), 'pla');
+    await vi.waitFor(() => expect(within(sheet).queryByRole('button', { name: 'Pike push-ups' })).toBeNull());
+    expect(within(sheet).queryByRole('button', { name: 'Dips' })).toBeNull();
+    await user.click(within(sheet).getByRole('button', { name: 'Plank' }));
+    const target = within(sheet).getByLabelText('Target seconds');
+    await user.type(target, '30');
+    expect(within(sheet).getByLabelText('This set')).toBeChecked();
+    await user.click(within(sheet).getByRole('button', { name: 'Confirm' }));
+
+    expect(swap).toHaveBeenCalledWith(plank.id, 'set', { seconds: 30 });
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(state(s).steps[0]).toMatchObject({ exerciseId: plank.id, kind: 'time', targetSeconds: 30 });
+    expect(await screen.findByRole('button', { name: 'Start hold' })).toBeInTheDocument();
+  });
+
+  it('rejects an empty target and hides the exercise scope in quick mode', async () => {
+    const s = newServices();
+    const push = await mkExercise(s, 'Pushups', 'reps');
+    await mkExercise(s, 'Plank', 'time');
+    await state(s).startQuick();
+    await state(s).pickQuickExercise(push.id);
+    renderSession(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Swap exercise' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Swap exercise' });
+    expect(within(sheet).queryByLabelText('Rest of this exercise')).toBeNull();
+    await user.click(await within(sheet).findByRole('button', { name: 'Plank' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Confirm' }));
+    expect(await within(sheet).findByText('Enter a whole number above 0')).toBeInTheDocument();
+    expect(state(s).steps[0].exerciseId).toBe(push.id);
+  });
+});
+
+describe('SessionScreen — routing and wake lock', () => {
+  it('redirects to / when idle', async () => {
+    renderSession(newServices());
+    expect(await screen.findByText('home page')).toBeInTheDocument();
+  });
+
+  it('holds the wake lock while active and releases it on the summary', async () => {
+    const { s } = await seedDips();
+    renderSession(s);
+    await screen.findByText('Set 1 of 4');
+    expect(vi.mocked(useWakeLock)).toHaveBeenLastCalledWith(true);
+    state(s).requestEnd();
+    await state(s).confirmEnd();
+    await screen.findByRole('button', { name: 'Save' });
+    expect(vi.mocked(useWakeLock)).toHaveBeenLastCalledWith(false);
+  });
+});
