@@ -10,6 +10,13 @@ import TodayScreen from './TodayScreen';
 import SleepNoteCard from './SleepNoteCard';
 import HabitChecklist from './HabitChecklist';
 
+// WHY: inputs are disabled until the day's log loads; typing earlier would drop the save.
+async function enabled(label: string) {
+  const el = await screen.findByLabelText(label);
+  await vi.waitFor(() => expect(el).toBeEnabled());
+  return el;
+}
+
 function setup() {
   const services = createAppServices(makeTestDb());
   const startRoutine = vi.fn().mockResolvedValue(undefined);
@@ -33,7 +40,7 @@ describe('TodayScreen', () => {
   it('saves 7h 30m as 450 minutes on blur', async () => {
     const { services } = setup();
     const user = userEvent.setup();
-    await user.type(await screen.findByLabelText('Sleep hours'), '7');
+    await user.type(await enabled('Sleep hours'), '7');
     await user.type(screen.getByLabelText('Sleep minutes'), '30');
     await user.tab();
     await vi.waitFor(async () => {
@@ -44,7 +51,7 @@ describe('TodayScreen', () => {
   it('saves the note on blur', async () => {
     const { services } = setup();
     const user = userEvent.setup();
-    await user.type(await screen.findByLabelText('Note'), 'Felt strong');
+    await user.type(await enabled('Note'), 'Felt strong');
     await user.tab();
     await vi.waitFor(async () => {
       expect((await services.dailyLogs.get(todayLocal()))?.note).toBe('Felt strong');
@@ -134,20 +141,23 @@ describe('TodayScreen', () => {
   it('clamps out-of-range sleep, saves 1439 and re-syncs the inputs', async () => {
     const { services } = setup();
     const user = userEvent.setup();
-    await user.type(await screen.findByLabelText('Sleep hours'), '25');
+    await user.type(await enabled('Sleep hours'), '25');
     await user.type(screen.getByLabelText('Sleep minutes'), '75');
     await user.tab();
     await vi.waitFor(async () => {
       expect((await services.dailyLogs.get(todayLocal()))?.sleep_minutes).toBe(1439);
     });
-    expect(screen.getByLabelText('Sleep hours')).toHaveValue(23);
-    expect(screen.getByLabelText('Sleep minutes')).toHaveValue(59);
+    // The input re-sync runs after the DB write resolves, so it must be awaited too.
+    await vi.waitFor(() => {
+      expect(screen.getByLabelText('Sleep hours')).toHaveValue(23);
+      expect(screen.getByLabelText('Sleep minutes')).toHaveValue(59);
+    });
   });
 
   it('saves null when both sleep fields are emptied', async () => {
     const { services } = setup();
     const user = userEvent.setup();
-    const h = await screen.findByLabelText('Sleep hours');
+    const h = await enabled('Sleep hours');
     await user.type(h, '7');
     await user.tab();
     await vi.waitFor(async () => {
@@ -193,7 +203,7 @@ describe('TodayScreen', () => {
     expect(screen.getByLabelText('Sleep hours')).toHaveValue(null);
     expect(screen.getByLabelText('Sleep minutes')).toHaveValue(null);
     const user = userEvent.setup();
-    await user.click(screen.getByLabelText('Note'));
+    await user.click(await enabled('Note'));
     await user.tab();
     // An empty blur may create an empty row, but yesterday's values must never reach the new date.
     const next = await services.dailyLogs.get('2026-11-12');
