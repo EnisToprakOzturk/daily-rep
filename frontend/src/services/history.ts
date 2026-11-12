@@ -68,7 +68,7 @@ export function monthStats(
   month: string,
   habitId: string,
   logs: HabitLog[],
-  sessions: WorkoutSession[],
+  workoutHabitId: string | null,
   daily: DailyLog[],
   now: Date = new Date(),
 ): { doneDates: Set<LocalDate>; workouts: number; habitDays: number; daysElapsed: number; avgSleepMinutes: number | null } {
@@ -78,8 +78,11 @@ export function monthStats(
   const doneDates = new Set<LocalDate>();
   for (const l of live(logs)) if (l.habit_id === habitId && l.done && l.date.startsWith(prefix)) doneDates.add(l.date);
 
-  // WHY: unfinished sessions (abandoned/in-progress) are not workouts the user completed.
-  const workouts = live(sessions).filter((s) => s.ended_at !== null && toLocalDate(s.started_at).startsWith(prefix)).length;
+  // WHY: counts workout days, not sessions: a morning session plus an evening run is one day. Sessions and
+  // activities both reach this number through the Workout habit's ticks.
+  const workoutDays = new Set<LocalDate>();
+  for (const l of live(logs)) if (l.habit_id === workoutHabitId && l.done && l.date.startsWith(prefix)) workoutDays.add(l.date);
+  const workouts = workoutDays.size;
 
   const monthLength = new Date(y, m, 0).getDate();
   const today = todayLocal(now);
@@ -124,4 +127,32 @@ export function yearStrips(
     if (date.startsWith(yearPrefix)) perMonth[Number(date.slice(5, 7)) - 1].push(minutes);
   }
   return { habitRows, avgSleepByMonth: perMonth.map(meanRounded) };
+}
+
+export type FeedItem =
+  | { type: 'session'; date: LocalDate; session: WorkoutSession }
+  | { type: 'activity'; date: LocalDate; log: HabitLog };
+
+// One chronological list for the week card: a day's sessions (by start) come before its activity entry.
+export function weekFeed(sessions: WorkoutSession[], logs: HabitLog[], activityHabitIds: Set<string>): FeedItem[] {
+  const items: FeedItem[] = [];
+  for (const [date, list] of sessionsByDate(sessions)) for (const session of list) items.push({ type: 'session', date, session });
+  for (const log of live(logs)) if (log.done && activityHabitIds.has(log.habit_id)) items.push({ type: 'activity', date: log.date, log });
+  // Stable sort keeps sessionsByDate's started_at order within a day.
+  return items.sort((a, b) => a.date.localeCompare(b.date) || (a.type === b.type ? 0 : a.type === 'session' ? -1 : 1));
+}
+
+export function monthActivities(
+  month: string,
+  habitId: string,
+  logs: HabitLog[],
+): { entries: HabitLog[]; totalDistanceM: number; totalMinutes: number } {
+  const entries = live(logs)
+    .filter((l) => l.habit_id === habitId && l.done && l.date.startsWith(`${month}-`))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    entries,
+    totalDistanceM: entries.reduce((sum, l) => sum + (l.distance_m ?? 0), 0),
+    totalMinutes: entries.reduce((sum, l) => sum + (l.duration_minutes ?? 0), 0),
+  };
 }

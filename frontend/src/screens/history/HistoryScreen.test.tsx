@@ -150,6 +150,54 @@ describe('HistoryScreen', () => {
     expect(screen.getByLabelText('2026-11-10 done')).toBeInTheDocument();
   });
 
+  describe('activities', () => {
+    async function seedActivities() {
+      const { s } = await seed();
+      await s.habits.ensureActivityHabit();
+      await s.activity.update('2026-11-11', { note: 'Run', duration_minutes: 32, distance_m: 5200, distance_unit: 'km' });
+      await s.activity.update('2026-11-05', { note: 'Swim', duration_minutes: 65, distance_m: 1500, distance_unit: 'm' });
+      return s;
+    }
+
+    it('week view lists the activity with its details', async () => {
+      renderScreen(await seedActivities());
+      expect(await screen.findByText('Run')).toBeInTheDocument();
+      expect(screen.getByText('Wed · 32 min · 5.2 km')).toBeInTheDocument();
+    });
+
+    it('month view shows the Activities card with entries and totals for the Activity habit', async () => {
+      const s = await seedActivities();
+      renderScreen(s);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Month' }));
+      const activity = (await s.habits.list({ includeArchived: false })).find((h) => h.kind === 'activity')!;
+      await user.selectOptions(await screen.findByLabelText('Habit'), activity.id);
+      expect(await screen.findByRole('heading', { name: 'Activities' })).toBeInTheDocument();
+      expect(screen.getByText('5 Nov · Swim · 1h 05m · 1500 m')).toBeInTheDocument();
+      expect(screen.getByText('11 Nov · Run · 32 min · 5.2 km')).toBeInTheDocument();
+      expect(screen.getByText('Total 6.7 km · 1h 37m')).toBeInTheDocument();
+    });
+
+    it('month view says when there are no activities', async () => {
+      const { s } = await seed();
+      const activity = await s.habits.ensureActivityHabit();
+      renderScreen(s);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Month' }));
+      await user.selectOptions(await screen.findByLabelText('Habit'), activity.id);
+      expect(await screen.findByText('No activities this month')).toBeInTheDocument();
+    });
+
+    it('the Workouts stat counts workout days', async () => {
+      // seed ticks Workout on Nov 9; the activities tick it on Nov 5 and Nov 11.
+      renderScreen(await seedActivities());
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Month' }));
+      const row = (await screen.findByText('Workouts')).closest('div')!;
+      expect(within(row).getByText('3')).toBeInTheDocument();
+    });
+  });
+
   it('month view lists archived habits only when they have a done log that month', async () => {
     const { s } = await seed();
     const read = await s.habits.create('Read');

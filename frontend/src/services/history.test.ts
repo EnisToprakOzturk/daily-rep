@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DailyLog, Habit, HabitLog, WorkoutSession } from '../db/types';
 import { EMPTY_ACTIVITY } from '../db/rows';
-import { monthStats, sessionsByDate, weekGrid, yearStrips } from './history';
+import { monthActivities, monthStats, sessionsByDate, weekFeed, weekGrid, yearStrips } from './history';
 
 const T = '2026-01-01T00:00:00.000Z';
 const habit = (id: string, over: Partial<Habit> = {}): Habit => ({
@@ -67,35 +67,32 @@ describe('sessionsByDate', () => {
 describe('monthStats', () => {
   const now = new Date(2026, 10, 11, 12); // Nov 11 local
   it('average sleep ignores nulls and rounds to integer', () => {
-    const r = monthStats('2026-11', 'a', [], [], [dlog('2026-11-01', 400), dlog('2026-11-02', null), dlog('2026-11-03', 451), dlog('2026-10-31', 1)], now);
+    const r = monthStats('2026-11', 'a', [], null, [dlog('2026-11-01', 400), dlog('2026-11-02', null), dlog('2026-11-03', 451), dlog('2026-10-31', 1)], now);
     expect(r.avgSleepMinutes).toBe(426);
   });
   it('avgSleepMinutes is null with no data', () => {
-    expect(monthStats('2026-11', 'a', [], [], [dlog('2026-11-01', null)], now).avgSleepMinutes).toBeNull();
+    expect(monthStats('2026-11', 'a', [], null, [dlog('2026-11-01', null)], now).avgSleepMinutes).toBeNull();
   });
   it('counts distinct done dates for the habit in the month only', () => {
     const logs = [hlog('a', '2026-11-01'), hlog('a', '2026-11-02', { done: false }), hlog('b', '2026-11-03'),
       hlog('a', '2026-10-31'), hlog('a', '2026-11-05', { deleted_at: T }), hlog('a', '2026-11-04')];
-    const r = monthStats('2026-11', 'a', logs, [], [], now);
+    const r = monthStats('2026-11', 'a', logs, null, [], now);
     expect([...r.doneDates].sort()).toEqual(['2026-11-01', '2026-11-04']);
     expect(r.habitDays).toBe(2);
   });
-  it('counts only ended, live sessions by start date', () => {
-    const s = [
-      sess('1', '2026-11-11T20:30:00.000Z', '2026-11-11T21:20:00.000Z'),
-      sess('2', '2026-11-03T08:00:00.000Z', null),
-      sess('3', '2026-11-04T08:00:00.000Z', '2026-11-04T09:00:00.000Z', { deleted_at: T }),
-      sess('4', '2026-10-31T21:30:00.000Z', '2026-10-31T22:30:00.000Z'), // Nov 1 local
-      sess('5', '2026-11-30T21:30:00.000Z', '2026-11-30T22:30:00.000Z'), // Dec 1 local
-    ];
-    expect(monthStats('2026-11', 'a', [], s, [], now).workouts).toBe(2);
+  it('workouts counts distinct workout-habit done days in the month', () => {
+    // A morning session and an evening run on Nov 11 both tick Workout once: that day counts 1.
+    const logs = [hlog('w', '2026-11-11'), hlog('w', '2026-11-03'), hlog('w', '2026-11-04', { done: false }),
+      hlog('w', '2026-11-05', { deleted_at: T }), hlog('w', '2026-10-31'), hlog('other', '2026-11-06')];
+    expect(monthStats('2026-11', 'a', logs, 'w', [], now).workouts).toBe(2);
+    expect(monthStats('2026-11', 'a', logs, null, [], now).workouts).toBe(0);
   });
   it('daysElapsed: current month to today, past full, future zero', () => {
-    expect(monthStats('2026-11', 'a', [], [], [], now).daysElapsed).toBe(11);
-    expect(monthStats('2026-02', 'a', [], [], [], now).daysElapsed).toBe(28);
-    expect(monthStats('2026-10', 'a', [], [], [], now).daysElapsed).toBe(31);
-    expect(monthStats('2026-12', 'a', [], [], [], now).daysElapsed).toBe(0);
-    expect(monthStats('2027-01', 'a', [], [], [], now).daysElapsed).toBe(0);
+    expect(monthStats('2026-11', 'a', [], null, [], now).daysElapsed).toBe(11);
+    expect(monthStats('2026-02', 'a', [], null, [], now).daysElapsed).toBe(28);
+    expect(monthStats('2026-10', 'a', [], null, [], now).daysElapsed).toBe(31);
+    expect(monthStats('2026-12', 'a', [], null, [], now).daysElapsed).toBe(0);
+    expect(monthStats('2027-01', 'a', [], null, [], now).daysElapsed).toBe(0);
   });
 });
 
@@ -127,5 +124,35 @@ describe('yearStrips', () => {
     expect(r.avgSleepByMonth[0]).toBe(426);
     expect(r.avgSleepByMonth[2]).toBeNull();
     expect(r.avgSleepByMonth[11]).toBe(480);
+  });
+});
+
+describe('weekFeed', () => {
+  it('orders sessions then the activity within a day and skips undone or deleted logs', () => {
+    const run = hlog('act', '2026-11-11', { note: 'Run' });
+    const feed = weekFeed(
+      [sess('late', '2026-11-11T17:00:00.000Z', '2026-11-11T18:00:00.000Z'), sess('early', '2026-11-11T06:00:00.000Z', '2026-11-11T07:00:00.000Z'),
+        sess('mon', '2026-11-09T06:00:00.000Z', '2026-11-09T07:00:00.000Z')],
+      [run, hlog('act', '2026-11-10', { done: false }), hlog('act', '2026-11-12', { deleted_at: T }), hlog('other', '2026-11-09')],
+      new Set(['act']),
+    );
+    expect(feed.map((f) => (f.type === 'session' ? f.session.id : f.log.note))).toEqual(['mon', 'early', 'late', 'Run']);
+    expect(feed[3]).toMatchObject({ type: 'activity', date: '2026-11-11' });
+  });
+});
+
+describe('monthActivities', () => {
+  it('lists the month entries by date and sums only measured values', () => {
+    const r = monthActivities('2026-11', 'act', [
+      hlog('act', '2026-11-09', { note: 'Run', duration_minutes: 32, distance_m: 5200, distance_unit: 'km' }),
+      hlog('act', '2026-11-05', { note: 'Swim', duration_minutes: 65, distance_m: 1500, distance_unit: 'm' }),
+      hlog('act', '2026-11-07', { note: 'Tennis' }),
+      hlog('act', '2026-11-08', { done: false, note: 'x', distance_m: 999, distance_unit: 'm' }),
+      hlog('act', '2026-10-30', { distance_m: 999, distance_unit: 'm' }),
+      hlog('other', '2026-11-06', { distance_m: 999, distance_unit: 'm' }),
+    ]);
+    expect(r.entries.map((e) => e.note)).toEqual(['Swim', 'Tennis', 'Run']);
+    expect(r.totalDistanceM).toBe(6700);
+    expect(r.totalMinutes).toBe(97);
   });
 });

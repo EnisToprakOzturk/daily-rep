@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useServices } from '../../services/container';
 import { parseLocalDate } from '../../lib/dates';
-import { monthStats } from '../../services/history';
+import { monthActivities, monthStats } from '../../services/history';
 import { useHistoryData } from './useHistoryData';
 import LoadState from './LoadState';
-import { formatSleep } from './format';
+import { activityDetail, dayMonth, formatDuration, formatKmTotal, formatSleep } from './format';
 
 const WEEKDAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -13,19 +13,25 @@ export default function MonthView({ month }: { month: string }) {
   const services = useServices();
   const [y, m] = month.split('-').map(Number);
   const length = new Date(y, m, 0).getDate();
-  const state = useHistoryData(`${month}-01`, `${month}-${String(length).padStart(2, '0')}`, true);
+  const state = useHistoryData(`${month}-01`, `${month}-${String(length).padStart(2, '0')}`, false);
   const [habitId, setHabitId] = useState<string | null>(null);
 
   return (
     <LoadState state={state}>
-      {({ habits, logs, daily, sessions }) => {
+      {({ habits, logs, daily }) => {
         // WHY: archived habits stay viewable for months where they still have activity.
         const choices = habits.filter((h) => !h.archived || logs.some((l) => l.habit_id === h.id && l.done && l.deleted_at === null));
         // WHY: a remembered choice may have been archived since; fall back instead of showing an empty select.
         const selected = choices.find((h) => h.id === habitId) ?? choices.find((h) => !h.archived) ?? choices[0];
         if (!selected) return <p className="muted">No habits yet</p>;
 
-        const stats = monthStats(month, selected.id, logs, sessions, daily, new Date(services.clock()));
+        const workoutHabitId = habits.find((h) => h.kind === 'workout')?.id ?? null;
+        const stats = monthStats(month, selected.id, logs, workoutHabitId, daily, new Date(services.clock()));
+        const acts = selected.kind === 'activity' ? monthActivities(month, selected.id, logs) : null;
+        const totals = acts && [
+          acts.totalDistanceM > 0 ? formatKmTotal(acts.totalDistanceM) : '',
+          acts.totalMinutes > 0 ? formatDuration(acts.totalMinutes) : '',
+        ].filter(Boolean).join(' · ');
         const lead = (parseLocalDate(`${month}-01`).getDay() + 6) % 7;
         const days = Array.from({ length }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
         return (
@@ -50,6 +56,21 @@ export default function MonthView({ month }: { month: string }) {
                 })}
               </div>
             </div>
+            {acts && (
+              <div className="history-card">
+                <h2 className="history-card-title">Activities</h2>
+                {acts.entries.length === 0 && <p className="muted">No activities this month</p>}
+                {acts.entries.map((l) => {
+                  const detail = activityDetail(l);
+                  return (
+                    <div key={l.id} className="history-row-plain">
+                      <span>{dayMonth(l.date)} · {l.note || selected.name}{detail ? ` · ${detail}` : ''}</span>
+                    </div>
+                  );
+                })}
+                {totals && <div className="history-row-plain"><b>Total {totals}</b></div>}
+              </div>
+            )}
             <div className="history-card">
               <h2 className="history-card-title">This month</h2>
               <div className="history-row-plain"><span>Workouts</span><b>{stats.workouts}</b></div>
