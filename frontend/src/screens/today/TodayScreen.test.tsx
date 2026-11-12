@@ -290,4 +290,84 @@ describe('TodayScreen', () => {
     rerender(ui('2026-11-12'));
     await vi.waitFor(() => expect(screen.getByLabelText('Stretch')).not.toBeChecked());
   });
+
+  describe('Activity', () => {
+    const D = '2026-11-11';
+    async function renderActivity(seed?: (s: ReturnType<typeof createAppServices>) => Promise<unknown>, date = D) {
+      const services = createAppServices(makeTestDb());
+      await services.habits.ensureWorkoutHabit();
+      await services.habits.ensureActivityHabit();
+      await seed?.(services);
+      const ui = (d: string) => (
+        <ServicesProvider services={services}><HabitChecklist date={d} /></ServicesProvider>
+      );
+      const view = render(ui(date));
+      return { services, rerender: (d: string) => view.rerender(ui(d)), user: userEvent.setup() };
+    }
+    const stored = async (services: ReturnType<typeof createAppServices>, date = D) => (await services.activity.today(date)).log;
+
+    it('ticking Activity shows the editor and ticks Workout', async () => {
+      const { user } = await renderActivity();
+      expect(screen.queryByLabelText('Activity name')).toBeNull();
+      await user.click(await screen.findByRole('checkbox', { name: 'Activity' }));
+      expect(await screen.findByLabelText('Activity name')).toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.getByRole('checkbox', { name: /Workout/ })).toBeChecked());
+    });
+
+    it('saves name, duration and distance on blur', async () => {
+      const { services, user } = await renderActivity();
+      await user.click(await screen.findByRole('checkbox', { name: 'Activity' }));
+      await user.type(await screen.findByLabelText('Activity name'), 'Swim');
+      await user.type(screen.getByLabelText('Duration hours'), '1');
+      await user.type(screen.getByLabelText('Duration minutes'), '5');
+      await user.click(screen.getByRole('radio', { name: 'm' }));
+      await user.type(screen.getByLabelText('Distance'), '1500');
+      await user.tab();
+      await vi.waitFor(async () => {
+        expect(await stored(services)).toMatchObject({ note: 'Swim', duration_minutes: 65, distance_m: 1500, distance_unit: 'm' });
+      });
+    });
+
+    it('typing 1500 then switching to m saves 1500 m with no error', async () => {
+      const { services, user } = await renderActivity();
+      await user.click(await screen.findByRole('checkbox', { name: 'Activity' }));
+      await user.type(await screen.findByLabelText('Distance'), '1500');
+      await user.click(screen.getByRole('radio', { name: 'm' }));
+      await vi.waitFor(async () => expect(await stored(services)).toMatchObject({ distance_m: 1500, distance_unit: 'm' }));
+      await user.click(screen.getByLabelText('Distance'));
+      await user.tab();
+      await vi.waitFor(async () => expect(await stored(services)).toMatchObject({ distance_m: 1500, distance_unit: 'm' }));
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('invalid distance shows the error and saves nothing', async () => {
+      const { services, user } = await renderActivity();
+      await user.click(await screen.findByRole('checkbox', { name: 'Activity' }));
+      await user.type(await screen.findByLabelText('Distance'), '1.255');
+      await user.tab();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Use up to 2 decimals for km');
+      expect((await stored(services))?.distance_m).toBeNull();
+    });
+
+    it('unticking hides the editor and clears the entry', async () => {
+      const { services, user } = await renderActivity((s) => s.activity.update(D, { note: 'Run', distance_m: 5200, distance_unit: 'km' }));
+      const box = await screen.findByRole('checkbox', { name: 'Activity' });
+      await vi.waitFor(() => expect(box).toBeChecked());
+      expect(await screen.findByLabelText('Activity name')).toHaveValue('Run');
+      await user.click(box);
+      await vi.waitFor(() => expect(screen.queryByLabelText('Activity name')).toBeNull());
+      expect(await stored(services)).toMatchObject({ done: false, note: '', distance_m: null });
+    });
+
+    it('on date change the editor shows the new day and never writes yesterday text', async () => {
+      const { services, rerender, user } = await renderActivity((s) => s.activity.update(D, { note: 'Swim' }));
+      await user.type(await screen.findByLabelText('Activity name'), ' laps');
+      rerender('2026-11-12');
+      await vi.waitFor(() => expect(screen.getByRole('checkbox', { name: 'Activity' })).not.toBeChecked());
+      expect(await stored(services, '2026-11-12')).toBeNull();
+      await user.click(screen.getByRole('checkbox', { name: 'Activity' }));
+      expect(await screen.findByLabelText('Activity name')).toHaveValue('');
+      expect((await stored(services))?.note).toBe('Swim');
+    });
+  });
 });

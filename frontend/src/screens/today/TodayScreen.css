@@ -15,3 +15,13 @@
 .today-actions .primary { background: var(--accent); color: #000; font-weight: 600; }
 .today-actions button:disabled { opacity: 0.5; }
 .today-error { color: var(--warn); margin: 0; }
+.activity-editor { display: flex; flex-direction: column; gap: 8px; padding: 0 0 8px 32px; }
+.activity-editor > input { width: 100%; min-height: 44px; }
+.activity-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.activity-line .muted { min-width: 64px; }
+.today input.activity-distance { width: 88px; min-height: 44px; }
+.activity-line input[type='number'] { min-height: 44px; }
+.activity-unit { display: flex; background: var(--bg); border: 1px solid #333; border-radius: 8px; overflow: hidden; }
+.activity-unit button { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--muted); font: inherit; }
+.activity-unit button.on { background: var(--accent); color: #000; font-weight: 600; }
+.activity-error { color: var(--warn); margin: 0; font-size: 0.85rem; }
