@@ -61,7 +61,10 @@ function HabitRow({ habit, onChanged }: { habit: Local<Habit>; onChanged: () => 
         onBlur={() => void saveName()}
       />
       {isWorkout && <span className="muted">(auto)</span>}
-      <button type="button" onClick={() => void archive()} aria-label={`Archive ${habit.name}`}>Archive</button>
+      {/* WHY: there is no unarchive, so archiving Activity would remove activity logging for good. */}
+      {habit.kind !== 'activity' && (
+        <button type="button" onClick={() => void archive()} aria-label={`Archive ${habit.name}`}>Archive</button>
+      )}
       {error && <p className="form-error" role="alert">{error}</p>}
     </li>
   );

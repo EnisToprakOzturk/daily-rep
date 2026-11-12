@@ -105,6 +105,21 @@ describe('SettingsScreen', () => {
     expect(await s.habits.list({ includeArchived: false })).toHaveLength(1);
   });
 
+  it('activity habit can be renamed but has no Archive button', async () => {
+    const s = make();
+    const activity = await s.habits.ensureActivityHabit();
+    renderScreen(s);
+    const field = await screen.findByDisplayValue('Activity');
+    expect(field).not.toHaveAttribute('readonly');
+    expect(screen.queryByRole('button', { name: 'Archive Activity' })).toBeNull();
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Sport');
+    await userEvent.tab();
+    await vi.waitFor(async () => {
+      expect((await s.habits.list({ includeArchived: true })).find((h) => h.id === activity.id)?.name).toBe('Sport');
+    });
+  });
+
   it('workout habit is read-only but archivable', async () => {
     const s = make();
     await s.habits.ensureWorkoutHabit();
