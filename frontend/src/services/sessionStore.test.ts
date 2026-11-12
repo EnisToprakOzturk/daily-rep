@@ -348,6 +348,33 @@ describe('sessionStore — ending', () => {
   });
 });
 
+describe('sessionStore — discarding', () => {
+  it('discard() from the end dialog tombstones the session and its sets, clears the snapshot and never ticks Workout', async () => {
+    const onSaved = vi.fn();
+    deps = makeDeps(onSaved);
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().completeReps(10);
+    const sessionId = store.getState().sessionId!;
+    store.getState().requestEnd();
+    await store.getState().discard();
+
+    expect(await deps.sessions.list()).toEqual([]);
+    expect(await deps.sessions.setsFor(sessionId)).toEqual([]);
+    expect(await db.habit_logs.count()).toBe(0);
+    expect(await deps.meta.get('active_session', 'missing')).toBeNull();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(store.getState().mode).toBe('idle');
+  });
+
+  it('discard() is only allowed from the end dialog', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await expect(store.getState().discard()).rejects.toThrow(ValidationError);
+    expect(store.getState().mode).toBe('set');
+  });
+});
+
 describe('sessionStore — concurrency and ending mid-hold', () => {
   it('requestEnd during an in-flight completeReps lands in confirm-end with prevMode rest and the set logged', async () => {
     const store = createSessionStore(deps);

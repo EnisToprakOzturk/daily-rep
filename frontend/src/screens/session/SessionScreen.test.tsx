@@ -313,6 +313,36 @@ describe('SessionScreen — EndDialog', () => {
     expect(state(s).mode).toBe('summary');
   });
 
+  it('Discard workout with nothing logged exits straight to Today without saving', async () => {
+    const { s } = await seedDips();
+    renderSession(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'End workout' }));
+    await user.click(await screen.findByRole('button', { name: 'Discard workout' }));
+    expect(await screen.findByText('home page')).toBeInTheDocument();
+    expect(state(s).mode).toBe('idle');
+    expect(await s.sessions.list()).toEqual([]);
+  });
+
+  it('Discard workout with sets logged asks again; Back returns to the end dialog', async () => {
+    const { s } = await seedDips();
+    await state(s).completeReps(10);
+    renderSession(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'End workout' }));
+    await user.click(await screen.findByRole('button', { name: 'Discard workout' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Discard 1 set? It will not be saved.');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('End workout?');
+    expect(await s.sessions.list()).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Discard workout' }));
+    await user.click(await screen.findByRole('button', { name: 'Yes, discard' }));
+    expect(await screen.findByText('home page')).toBeInTheDocument();
+    expect(await s.sessions.list()).toEqual([]);
+    expect(await s.db.habit_logs.count()).toBe(0);
+  });
+
   it('keeps the view underneath while confirming', async () => {
     const { s } = await seedDips();
     await state(s).completeReps(10);

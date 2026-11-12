@@ -38,6 +38,7 @@
 .session-btn.stop { min-height: 64px; background: var(--warn); color: #fff; font-size: 1.3rem; font-weight: 800; }
 .session-btn.start { min-height: 96px; font-size: 2rem; margin-top: 12px; }
 .session-btn.danger { background: transparent; color: var(--warn); border: 1px solid var(--warn); }
+.session-btn.ghost { background: transparent; color: var(--muted); border: 0; text-decoration: underline; }
 .session-btn:disabled { opacity: 0.5; }
 
 .rep-counter { display: flex; align-items: center; justify-content: center; gap: 24px; margin: 8px 0; }

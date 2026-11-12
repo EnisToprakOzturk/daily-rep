@@ -63,6 +63,8 @@ export interface SessionActions {
   requestEnd(): void;
   cancelEnd(): void;
   confirmEnd(): Promise<void>;
+  // Leaves without saving: the session and its sets are tombstoned and Workout is not ticked.
+  discard(): Promise<void>;
   quickNextExercise(): Promise<void>;
   finishQuick(): Promise<void>;
   save(): Promise<void>;
@@ -401,6 +403,18 @@ export function createSessionStore(deps: SessionDeps) {
         set((s) => ({ mode: 'summary', rest: null, hold: null, steps: s.steps.slice(0, s.index), endedAt: nowIso() }));
         logger.debug('sessionStore.finishQuick', 'quick workout finished', { sessionId: get().sessionId });
         await persist();
+      }),
+
+      discard: () => exclusive('discard', async () => {
+        requireMode('discard', ['confirm-end']);
+        const sessionId = get().sessionId!;
+        // Queued set writes must land first; one landing after the tombstone would leave a live orphan set.
+        await writeChain;
+        await sessions.discard(sessionId);
+        await meta.set('active_session', null);
+        set({ ...IDLE });
+        endRequestedAt = null;
+        logger.debug('sessionStore.discard', 'session discarded without saving', { sessionId });
       }),
 
       save: () => exclusive('save', async () => {
