@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ServicesProvider, createAppServices } from '../../services/container';
@@ -9,6 +9,7 @@ import { todayLocal } from '../../lib/dates';
 import TodayScreen from './TodayScreen';
 import SleepNoteCard from './SleepNoteCard';
 import HabitChecklist from './HabitChecklist';
+import { dayTitle } from './DayNav';
 
 // WHY: inputs are disabled until the day's log loads; typing earlier would drop the save.
 async function enabled(label: string) {
@@ -368,6 +369,103 @@ describe('TodayScreen', () => {
       await user.click(screen.getByRole('checkbox', { name: 'Activity' }));
       expect(await screen.findByLabelText('Activity name')).toHaveValue('');
       expect((await stored(services))?.note).toBe('Swim');
+    });
+  });
+
+  describe('day navigation', () => {
+    // Wednesday 11 Nov 2026, local noon. The clock is mutable so tests can cross midnight.
+    let now = new Date(2026, 10, 11, 12, 0, 0).getTime();
+    const clock = () => now;
+    const setNow = (d: Date) => act(() => { now = d.getTime(); window.dispatchEvent(new Event('focus')); });
+    const shownDate = () => document.querySelector('time')?.getAttribute('datetime');
+
+    async function renderDays(seed?: (s: ReturnType<typeof createAppServices>) => Promise<unknown>) {
+      now = new Date(2026, 10, 11, 12, 0, 0).getTime();
+      const services = createAppServices(makeTestDb(), clock);
+      await seed?.(services);
+      render(
+        <ServicesProvider services={services}>
+          <MemoryRouter><TodayScreen /></MemoryRouter>
+        </ServicesProvider>,
+      );
+      await screen.findByRole('button', { name: 'Previous day' });
+      return { services, user: userEvent.setup() };
+    }
+
+    it('dayTitle names today, yesterday, then weekdays', () => {
+      expect(dayTitle('2026-11-11', '2026-11-11')).toBe('Today');
+      expect(dayTitle('2026-11-10', '2026-11-11')).toBe('Yesterday');
+      expect(dayTitle('2026-11-09', '2026-11-11')).toBe('Monday');
+    });
+
+    it('Previous day shows yesterday and saves a habit tick to that date', async () => {
+      const { services, user } = await renderDays((s) => s.habits.create('Stretch'));
+      await user.click(screen.getByRole('button', { name: 'Previous day' }));
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Yesterday');
+      expect(shownDate()).toBe('2026-11-10');
+      await user.click(await screen.findByLabelText('Stretch'));
+      await vi.waitFor(async () => expect((await services.habits.logsBetween('2026-11-10', '2026-11-10'))[0]?.done).toBe(true));
+      expect(await services.habits.logsBetween('2026-11-11', '2026-11-11')).toHaveLength(0);
+    });
+
+    it('sleep entered on a past day is saved to that day', async () => {
+      const { services, user } = await renderDays();
+      await user.click(screen.getByRole('button', { name: 'Previous day' }));
+      await vi.waitFor(() => expect(shownDate()).toBe('2026-11-10'));
+      await user.type(await enabled('Sleep hours'), '7');
+      await user.tab();
+      await vi.waitFor(async () => expect((await services.dailyLogs.get('2026-11-10'))?.sleep_minutes).toBe(420));
+      expect(await services.dailyLogs.get('2026-11-11')).toBeNull();
+    });
+
+    it('Previous day is disabled 6 days back; Next day is disabled on today', async () => {
+      const { user } = await renderDays();
+      expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled();
+      for (let i = 0; i < 6; i += 1) await user.click(screen.getByRole('button', { name: 'Previous day' }));
+      expect(shownDate()).toBe('2026-11-05');
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Thursday');
+      expect(screen.getByRole('button', { name: 'Previous day' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Next day' })).toBeEnabled();
+    });
+
+    it('a past day hides Start/Quick workout but still shows Resume workout when a session is active', async () => {
+      const { services, user } = await renderDays();
+      expect(await screen.findByRole('button', { name: 'Quick workout' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Previous day' }));
+      expect(screen.queryByRole('button', { name: 'Quick workout' })).toBeNull();
+      await act(() => services.session.getState().startQuick());
+      expect(await screen.findByRole('link', { name: 'Resume workout' })).toBeInTheDocument();
+    });
+
+    it('Back to today returns to today', async () => {
+      const { user } = await renderDays();
+      expect(screen.queryByRole('button', { name: 'Back to today' })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Previous day' }));
+      await user.click(screen.getByRole('button', { name: 'Previous day' }));
+      await user.click(screen.getByRole('button', { name: 'Back to today' }));
+      expect(shownDate()).toBe('2026-11-11');
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Today');
+    });
+
+    it('a picked past day survives midnight; following today moves to the new day', async () => {
+      const { user } = await renderDays();
+      setNow(new Date(2026, 10, 12, 0, 0, 5));
+      await vi.waitFor(() => expect(shownDate()).toBe('2026-11-12'));
+      await user.click(screen.getByRole('button', { name: 'Previous day' }));
+      expect(shownDate()).toBe('2026-11-11');
+      setNow(new Date(2026, 10, 13, 0, 0, 5));
+      // Today is now 13 Nov, so the still-picked 11 Nov is two days back.
+      await vi.waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Wednesday'));
+      expect(shownDate()).toBe('2026-11-11');
+    });
+
+    it('a picked day that leaves the window clamps to the oldest allowed day', async () => {
+      const { user } = await renderDays();
+      for (let i = 0; i < 6; i += 1) await user.click(screen.getByRole('button', { name: 'Previous day' }));
+      expect(shownDate()).toBe('2026-11-05');
+      setNow(new Date(2026, 10, 12, 0, 0, 5));
+      await vi.waitFor(() => expect(shownDate()).toBe('2026-11-06'));
+      expect(screen.getByRole('button', { name: 'Previous day' })).toBeDisabled();
     });
   });
 });

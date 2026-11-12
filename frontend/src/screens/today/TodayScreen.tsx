@@ -6,9 +6,10 @@ import { nextRoutine } from '../../services/rotation';
 import { useToday } from '../../hooks/useToday';
 import { logger } from '../../lib/logger';
 import { EmptyRoutineError, MissingExerciseError } from '../../lib/errors';
-import type { Routine } from '../../db/types';
+import type { LocalDate, Routine } from '../../db/types';
 import SleepNoteCard from './SleepNoteCard';
 import HabitChecklist from './HabitChecklist';
+import DayNav, { clampDay } from './DayNav';
 import './TodayScreen.css';
 
 // Failures the user can fix get a pointer to the fix; anything else is unexpected and gets a generic retry hint.
@@ -21,7 +22,11 @@ function startErrorText(err: unknown): string {
 export default function TodayScreen() {
   const services = useServices();
   const navigate = useNavigate();
-  const date = useToday(services.clock);
+  const today = useToday(services.clock);
+  // null follows today across midnight; a picked past day stays put (clamped to the editable window).
+  const [picked, setPicked] = useState<LocalDate | null>(null);
+  const date = clampDay(picked, today);
+  const isToday = date === today;
   const [routines, setRoutines] = useState<Routine[] | null>(null);
   const [next, setNext] = useState<Routine | null>(null);
   const [choosing, setChoosing] = useState(false);
@@ -58,15 +63,17 @@ export default function TodayScreen() {
     }
   }
 
-  const label = new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   const busy = mode !== 'idle';
 
   return (
     <div className="today">
-      <header className="today-header">
-        <h1>Today <span className="muted">{label}</span></h1>
+      <header className={isToday ? 'today-header' : 'today-header past'}>
+        <DayNav date={date} today={today} onChange={setPicked} />
         <Link to="/settings" aria-label="Settings" className="gear">&#9881;</Link>
       </header>
+      {!isToday && (
+        <button type="button" className="back-today" onClick={() => setPicked(null)}>Back to today</button>
+      )}
 
       <SleepNoteCard date={date} />
       <HabitChecklist date={date} />
@@ -78,7 +85,8 @@ export default function TodayScreen() {
         </div>
       )}
 
-      {routines !== null && (
+      {/* WHY: sessions are always logged live, so starting one only makes sense on today. */}
+      {isToday && routines !== null && (
         <div className="today-actions">
           {startError && <p role="alert" className="today-error">{startError}</p>}
           {next ? (

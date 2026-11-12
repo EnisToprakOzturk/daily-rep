@@ -1,5 +1,5 @@
 .today-header { display: flex; justify-content: space-between; align-items: center; }
-.today-header h1 { font-size: 1.2rem; margin: 0 0 12px; }
+.today-header h1 { font-size: 1.2rem; margin: 0; }
 .today .muted { color: var(--muted); font-size: 0.85rem; font-weight: normal; }
 .gear { color: var(--muted); font-size: 1.4rem; text-decoration: none; padding: 8px; }
 .today-card { background: var(--surface); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
@@ -25,3 +25,10 @@
 .activity-unit button { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--muted); font: inherit; }
 .activity-unit button.on { background: var(--accent); color: #000; font-weight: 600; }
 .activity-error { color: var(--warn); margin: 0; font-size: 0.85rem; }
+.day-nav { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.day-nav h1 { margin: 0; }
+.day-arrow { min-width: 44px; min-height: 44px; border: 0; border-radius: 10px; background: var(--surface); color: var(--text); font-size: 1.4rem; line-height: 1; }
+.day-arrow:disabled { opacity: 0.3; }
+.today-header { margin-bottom: 12px; }
+.today-header.past h1 { color: var(--accent); }
+.back-today { display: block; width: 100%; min-height: 44px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: 12px; background: transparent; color: var(--accent); font: inherit; font-weight: 600; }
