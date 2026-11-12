@@ -53,6 +53,14 @@ describe('activity service', () => {
     expect((await activity.today(D)).log).toMatchObject({ note: 'Swim', duration_minutes: 65, distance_m: 1500, distance_unit: 'm', done: true });
   });
 
+  it('update with onlyIfTicked writes nothing on an unticked day', async () => {
+    await activity.tick(D);
+    await activity.untick(D);
+    await activity.update(D, { note: 'late draft' }, { onlyIfTicked: true });
+    expect((await activity.today(D)).log).toMatchObject({ done: false, note: '' });
+    expect(await workoutDone(D)).toBe(false);
+  });
+
   it('untick clears all activity fields and unticks Workout when no finished session that day', async () => {
     await activity.tick(D);
     await activity.update(D, { note: 'Run', duration_minutes: 32, distance_m: 5200, distance_unit: 'km' });

@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ServicesProvider, createAppServices } from '../../services/container';
@@ -368,7 +368,49 @@ describe('TodayScreen', () => {
       expect(await stored(services, '2026-11-12')).toBeNull();
       await user.click(screen.getByRole('checkbox', { name: 'Activity' }));
       expect(await screen.findByLabelText('Activity name')).toHaveValue('');
-      expect((await stored(services))?.note).toBe('Swim');
+      // The unsaved draft is flushed to the day it was typed on, never onto the new day.
+      await vi.waitFor(async () => expect((await stored(services))?.note).toBe('Swim laps'));
+      expect((await stored(services, '2026-11-12'))?.note).toBe('');
+    });
+
+    it('saves typed text when the app goes to the background without a blur', async () => {
+      const { services, user } = await renderActivity((s) => s.activity.tick(D));
+      await user.type(await screen.findByLabelText('Activity name'), 'Swim');
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      await vi.waitFor(async () => expect((await stored(services))?.note).toBe('Swim'));
+      visibility.mockRestore();
+    });
+
+    it('unticking with unsaved text (no blur) stays unticked: the flush never re-ticks the day', async () => {
+      const { services, user } = await renderActivity((s) => s.activity.update(D, { note: 'Swim' }));
+      await user.type(await screen.findByLabelText('Activity name'), ' laps');
+      // fireEvent does not move focus, like an iOS tap that skips the blur.
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Activity' }));
+      await vi.waitFor(() => expect(screen.queryByLabelText('Activity name')).toBeNull());
+      await new Promise((r) => setTimeout(r, 50));
+      expect(await stored(services)).toMatchObject({ done: false, note: '' });
+    });
+
+    it('a blur without changes writes nothing', async () => {
+      const { services, user } = await renderActivity((s) => s.activity.update(D, { note: 'Run' }));
+      const before = await stored(services);
+      await user.click(await screen.findByLabelText('Activity name'));
+      await user.click(screen.getByLabelText('Duration hours'));
+      await user.click(screen.getByLabelText('Distance'));
+      await user.tab();
+      await new Promise((r) => setTimeout(r, 50));
+      expect((await stored(services))?.updated_at).toBe(before?.updated_at);
+    });
+
+    it('tapping a unit button on touch never saves the typed number in the old unit', async () => {
+      const { services, user } = await renderActivity((s) => s.activity.tick(D));
+      const update = vi.spyOn(services.activity, 'update');
+      await user.type(await screen.findByLabelText('Distance'), '500');
+      await user.pointer({ keys: '[TouchA]', target: screen.getByRole('radio', { name: 'm' }) });
+      await vi.waitFor(async () => expect(await stored(services)).toMatchObject({ distance_m: 500, distance_unit: 'm' }));
+      expect(update.mock.calls.some(([, patch]) => patch.distance_unit === 'km')).toBe(false);
+      expect(screen.queryByRole('alert')).toBeNull();
     });
   });
 

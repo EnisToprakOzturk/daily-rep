@@ -14,7 +14,8 @@ export interface ActivityService {
   today(date: LocalDate): Promise<{ habit: Local<Habit>; log: Local<HabitLog> | null }>;
   tick(date: LocalDate): Promise<void>;
   untick(date: LocalDate): Promise<void>;
-  update(date: LocalDate, patch: Partial<ActivityFields>): Promise<void>;
+  // onlyIfTicked: for late writes (a draft flushed as the editor closes) that must never re-tick an untick.
+  update(date: LocalDate, patch: Partial<ActivityFields>, opts?: { onlyIfTicked?: boolean }): Promise<void>;
 }
 
 // Owns the rules that span tables: an activity is a workout day, but unticking it must never take back
@@ -56,10 +57,13 @@ export function createActivityService({ db, habits }: ActivityDeps): ActivitySer
       logger.debug('activity.untick', 'unticked activity', { date, workoutUnticked: Boolean(log?.done) });
     }),
 
-    update: (date, patch) => rw(async () => {
+    update: (date, patch, opts = {}) => rw(async () => {
       const activity = await habits.ensureActivityHabit();
-      // The editor only shows on a ticked day, but saving details must still make it a workout day.
-      if (!(await habits.getLog(activity.id, date))?.done) await tickBoth(date);
+      if (!(await habits.getLog(activity.id, date))?.done) {
+        if (opts.onlyIfTicked) return;
+        // The editor only shows on a ticked day, but saving details must still make it a workout day.
+        await tickBoth(date);
+      }
       await habits.setDone(activity.id, date, true, patch);
     }),
   };
