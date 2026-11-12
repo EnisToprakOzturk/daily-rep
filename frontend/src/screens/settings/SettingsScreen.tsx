@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useServices } from '../../services/container';
 import { DEFAULT_SETTINGS } from '../../services/sessionStore';
-import { exportBackup, saveBackup, backupFilename } from '../../services/backup';
 import { logger } from '../../lib/logger';
 import type { Habit, Local } from '../../db/types';
 import type { Settings } from '../../db/repos/metaRepo';
@@ -71,7 +70,7 @@ function HabitRow({ habit, onChanged }: { habit: Local<Habit>; onChanged: () => 
 }
 
 export default function SettingsScreen() {
-  const { meta, habits, db, sync, clock } = useServices();
+  const { meta, habits, sync } = useServices();
   const [loaded, setLoaded] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [restText, setRestText] = useState(String(DEFAULT_SETTINGS.quickRestSeconds));
@@ -80,7 +79,6 @@ export default function SettingsScreen() {
   const [habitError, setHabitError] = useState<string | null>(null);
   const [lastSynced, setLastSynced] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
-  const [exportMsg, setExportMsg] = useState<string | null>(null);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
 
@@ -173,16 +171,6 @@ export default function SettingsScreen() {
     }
   }
 
-  async function doExport() {
-    setExportMsg(null);
-    try {
-      const blob = await exportBackup(db);
-      await saveBackup(blob, backupFilename(new Date(clock())));
-    } catch (err) {
-      logger.error('SettingsScreen.export', err);
-      setExportMsg(`Export failed: ${message(err)}`);
-    }
-  }
 
   async function doSync() {
     if (!sync) return;
@@ -248,12 +236,6 @@ export default function SettingsScreen() {
           <button type="button" disabled={!loaded} onClick={() => void addHabit()}>Add habit</button>
         </div>
         {habitError && <p className="form-error" role="alert">{habitError}</p>}
-      </section>
-
-      <section>
-        <h2>Backup</h2>
-        <button type="button" onClick={() => void doExport()}>Export backup</button>
-        {exportMsg && <p className="form-error" role="alert">{exportMsg}</p>}
       </section>
 
       <section>

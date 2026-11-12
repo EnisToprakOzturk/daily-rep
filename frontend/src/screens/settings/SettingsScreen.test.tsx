@@ -7,7 +7,6 @@ import { ServicesProvider, createAppServices, type AppServices } from '../../ser
 import type { SyncService, SyncStatusListener } from '../../services/sync/types';
 import { DEFAULT_SETTINGS } from '../../services/sessionStore';
 import { makeTestDb } from '../../../test/fixtures';
-import * as backup from '../../services/backup';
 import SettingsScreen from './SettingsScreen';
 
 const NOW = new Date(2026, 10, 11, 12, 0, 0).getTime();
@@ -130,22 +129,11 @@ describe('SettingsScreen', () => {
     expect(screen.getByRole('button', { name: 'Archive Workout' })).toBeInTheDocument();
   });
 
-  it('Export backup builds the blob and saves it with the dated filename', async () => {
-    const s = make();
-    const blob = new Blob(['{}']);
-    vi.spyOn(backup, 'exportBackup').mockResolvedValue(blob);
-    const save = vi.spyOn(backup, 'saveBackup').mockResolvedValue(undefined);
-    renderScreen(s);
-    await userEvent.click(await screen.findByRole('button', { name: 'Export backup' }));
-    await waitFor(() => expect(save).toHaveBeenCalledWith(blob, 'daily-rep-backup-2026-11-11.json'));
-  });
-
-  it('shows an error when export fails', async () => {
-    const s = make();
-    vi.spyOn(backup, 'exportBackup').mockRejectedValue(new Error('disk full'));
-    renderScreen(s);
-    await userEvent.click(await screen.findByRole('button', { name: 'Export backup' }));
-    expect(await screen.findByText(/disk full/)).toBeInTheDocument();
+  it('has no on-device backup: exporting data is the server /api/export', async () => {
+    renderScreen(make());
+    await screen.findByRole('heading', { name: 'Sync' });
+    expect(screen.queryByRole('button', { name: 'Export backup' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Backup' })).toBeNull();
   });
 
   it('sync section: never + disabled when sync is null', async () => {
