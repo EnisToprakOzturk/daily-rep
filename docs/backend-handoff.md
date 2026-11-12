@@ -88,9 +88,54 @@ Rules:
 - When a sync sets `exercises.has_photo = false`, delete the file.
 - [ ] Tests: PUT then GET round-trips the bytes. GET for an unknown id is 404. `has_photo=false` removes the file.
 
-## B4: Export (your analysis path, which the app doesn't call)
-- `GET /api/export?format=json` returns all tables. `format=csv` returns a zip with one CSV per table.
-- My suggestion: add **SQL views** for analysis, e.g. `v_sets` (set_logs joined to exercise name, session date and the routine name), `v_daily` (date, sleep, habits pivoted). Then pandas is just `pd.read_sql('select * from v_sets', engine)`.
+## B4: `GET /api/export` (readable data export, also called from the app)
+Agreed 2026-11-12. The export is for **people and pandas**, not for restoring the app. It contains **no ids, no `updated_at` / `deleted_at` / `server_updated_at`, and no soft-deleted rows**. Once this works, I add an **Export data** button in Settings that calls it (see "App side" below).
+
+**Request**
+```
+GET /api/export?format=csv&tz=Europe/Istanbul
+```
+| Param | Values | Default | Notes |
+|---|---|---|---|
+| `format` | `csv` or `json` | `csv` | Anything else → `400 {"detail": "format must be csv or json"}` |
+| `tz` | IANA zone name | `Europe/Istanbul` | The app sends the phone's zone. Dates in the export are **local dates in this zone**, because `started_at` / `completed_at` are stored in UTC. Unknown zone → `400 {"detail": "unknown time zone: <tz>"}` |
+
+**Response**
+- `format=csv`: `200`, `Content-Type: application/zip`, `Content-Disposition: attachment; filename="daily-rep-export-YYYY-MM-DD.zip"` (date = today in `tz`). The zip holds one CSV per view below, named `<view>.csv`, UTF-8 with a header row.
+- `format=json`: `200`, `application/json`:
+  ```json
+  { "exported_at": "2026-11-12T19:00:00Z", "tz": "Europe/Istanbul",
+    "views": { "v_daily": [ {…} ], "v_habit_days": [ … ], "v_sessions": [ … ], "v_sets": [ … ], "v_activities": [ … ] } }
+  ```
+- Errors: `{"detail": "readable reason"}`, like every other endpoint.
+
+**The views** (live rows only; every column is listed, nothing else goes in)
+
+| View | One row per | Columns |
+|---|---|---|
+| `v_daily` | day with a daily log or any habit log | `date, sleep_minutes, note, workout_done, activity, activity_minutes, activity_distance_m, activity_distance_unit` |
+| `v_habit_days` | habit log | `date, habit, kind, done` (archived habits included: they are still history) |
+| `v_sessions` | **finished** workout session | `date, start_time` (HH:MM local), `routine` (name, or `Quick workout` when `routine_id` is null), `duration_minutes, sets` |
+| `v_sets` | set of a finished session | `date, routine, exercise, set_number, target_reps, reps, target_seconds, duration_seconds, rest_taken_seconds, swapped` (true when the set's exercise differs from its routine slot's exercise) |
+| `v_activities` | done log of the `activity` habit | `date, activity` (`note`, or the habit name when empty), `duration_minutes, distance_m, distance_unit, distance_km` (`distance_m / 1000.0`, 2 decimals) |
+
+- `activity_*` in `v_daily` come from that day's activity log; `workout_done` from that day's Workout habit log (false when there is none).
+- A view can't take parameters. A simple way: run `SET LOCAL app.tz = :tz` in the request's transaction and use `(started_at AT TIME ZONE current_setting('app.tz'))::date` inside the views.
+- Then pandas is just `pd.read_sql('select * from v_sets', engine)`, outside the API too.
+
+**Done when these pytest cases pass**
+- [ ] `format=csv` returns a zip with exactly the 5 CSVs above, each with the listed header row.
+- [ ] `format=json` has the same 5 views and the same columns.
+- [ ] No column named `id`, `*_id`, `updated_at`, `deleted_at` or `server_updated_at` appears anywhere.
+- [ ] Soft-deleted rows and unfinished sessions (`ended_at IS NULL`) are left out.
+- [ ] A session at 21:30Z on 11-11 is dated `2026-11-12` with `tz=Europe/Istanbul` and `2026-11-11` with `tz=UTC`.
+- [ ] A quick workout shows `routine = "Quick workout"`; a swapped set has `swapped = true`.
+- [ ] Bad `format` or `tz` returns 400 with a readable `detail`.
+
+**App side (mine, built after B4 works)**
+- Settings → **Export data** calls `GET /api/export?format=csv&tz=<phone zone>` and hands the zip to the iOS share sheet (Save to Files).
+- Server not reachable (away from home) → "Export needs the server — connect to home Wi-Fi". A 4xx/5xx shows the `detail` text.
+- The app keeps no local export of its own.
 
 ## B5: Running at home
 - Run uvicorn on `127.0.0.1:8000`. Caddy (my Task 16, `frontend/Caddyfile`) serves the app and proxies `/api`.
