@@ -487,6 +487,33 @@ describe('syncService: session-earned Workout ticks survive a pulled untick', ()
     expect(Date.parse(row!.updated_at as string)).toBeGreaterThan(Date.parse(T3));
   });
 
+  it('re-asserting is quiet once settled: a later sync writes and pushes nothing', async () => {
+    await put(db, 'workout_sessions', session(new Date(Date.parse(morning) + 1_800_000).toISOString()));
+    server.use(syncOk({ habit_logs: [pulledUntick] as never }));
+    await make().syncNow();
+    server.use(syncOk({}));
+    await make().syncNow();
+    const settled = await get(db, 'habit_logs', habitLogId(W, DAY));
+    expect(settled).toMatchObject({ done: true, _dirty: 0 });
+
+    const res = await make().syncNow();
+
+    expect(res.pushed).toBe(0);
+    expect(await get(db, 'habit_logs', habitLogId(W, DAY))).toEqual(settled);
+  });
+
+  it('with duplicate Workout habits the re-asserted tick lands on the kept (lowest id) habit', async () => {
+    const KEPT = 'a-dup';
+    await put(db, 'habits', { id: KEPT, name: 'Workout', kind: 'workout', archived: false, position: 0, updated_at: T1, deleted_at: null, _dirty: 0 });
+    await put(db, 'workout_sessions', session(new Date(Date.parse(morning) + 1_800_000).toISOString()));
+    server.use(syncOk({ habit_logs: [pulledUntick] as never }));
+
+    await make().syncNow();
+
+    expect(await get(db, 'habits', W)).toMatchObject({ deleted_at: expect.any(String) });
+    expect(await get(db, 'habit_logs', habitLogId(KEPT, DAY))).toMatchObject({ done: true, deleted_at: null, _dirty: 1 });
+  });
+
   it('does not re-assert for unfinished or deleted sessions', async () => {
     await put(db, 'workout_sessions', session(null));
     await put(db, 'workout_sessions', { ...session(morning, T1), id: 's2' });
