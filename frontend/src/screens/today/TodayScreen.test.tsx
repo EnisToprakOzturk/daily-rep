@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -90,120 +90,19 @@ describe('TodayScreen', () => {
     expect(screen.getByRole('checkbox', { name: /Workout/ })).toBeDisabled();
   });
 
-  it('starts the next routine in rotation and navigates to /session', async () => {
-    const services = createAppServices(makeTestDb());
-    const a = await services.routines.create('Push');
-    services.session.setState({ startRoutine: vi.fn().mockResolvedValue(undefined), startQuick: vi.fn() });
-    const startRoutine = services.session.getState().startRoutine as ReturnType<typeof vi.fn>;
-    render(
-      <ServicesProvider services={services}>
-        <MemoryRouter>
-          <Routes>
-            <Route path="/" element={<TodayScreen />} />
-            <Route path="/session" element={<div>session page</div>} />
-          </Routes>
-        </MemoryRouter>
-      </ServicesProvider>,
-    );
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Start: Push' }));
-    expect(startRoutine).toHaveBeenCalledWith(a.id);
-    expect(await screen.findByText('session page')).toBeInTheDocument();
-  });
-
-  it('ignores quick workouts when picking the next routine in rotation', async () => {
-    const services = createAppServices(makeTestDb());
-    const push = await services.routines.create('Push');
-    await services.routines.create('Pull');
-    await services.sessions.create(push.id, '2026-11-10T10:00:00.000Z');
-    await services.sessions.create(null, '2026-11-11T10:00:00.000Z');
-    services.session.setState({ startRoutine: vi.fn(), startQuick: vi.fn() });
-    render(
-      <ServicesProvider services={services}>
-        <MemoryRouter><TodayScreen /></MemoryRouter>
-      </ServicesProvider>,
-    );
-    expect(await screen.findByRole('button', { name: 'Start: Pull' })).toBeInTheDocument();
-  });
-
-  describe('when a routine cannot be started', () => {
-    beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
-    afterEach(() => vi.restoreAllMocks());
-
-    function renderToday(services: ReturnType<typeof createAppServices>) {
-      render(
-        <ServicesProvider services={services}>
-          <MemoryRouter>
-            <Routes>
-              <Route path="/" element={<TodayScreen />} />
-              <Route path="/session" element={<div>session page</div>} />
-            </Routes>
-          </MemoryRouter>
-        </ServicesProvider>,
-      );
-    }
-
-    it('explains that an empty routine needs editing', async () => {
-      const services = createAppServices(makeTestDb());
-      await services.routines.create('Push');
-      renderToday(services);
-      await userEvent.setup().click(await screen.findByRole('button', { name: 'Start: Push' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('This routine has no exercises — edit it in Routines');
-      expect(screen.queryByText('session page')).toBeNull();
-      expect(services.session.getState().mode).toBe('idle');
-    });
-
-    it('explains that a routine using a deleted exercise needs editing', async () => {
-      const services = createAppServices(makeTestDb());
-      const dips = await services.exercises.create({ name: 'Dips', kind: 'reps', notes: '', has_photo: false });
-      const push = await services.routines.create('Push');
-      await services.routines.addItem(push.id, {
-        exercise_id: dips.id, target_sets: 2, target_reps: 10, target_seconds: null, rest_seconds: 90, superset_group: null,
-      });
-      await services.exercises.remove(dips.id);
-      renderToday(services);
-      await userEvent.setup().click(await screen.findByRole('button', { name: 'Start: Push' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('This routine uses a deleted exercise — edit it in Routines');
-      expect(screen.queryByText('session page')).toBeNull();
-    });
-
-    it('shows a generic message for unexpected failures', async () => {
-      const services = createAppServices(makeTestDb());
-      await services.routines.create('Push');
-      services.session.setState({ startRoutine: vi.fn().mockRejectedValue(new Error('disk full')), startQuick: vi.fn() });
-      renderToday(services);
-      await userEvent.setup().click(await screen.findByRole('button', { name: 'Start: Push' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('Could not start the workout. Try again.');
-      expect(console.error).toHaveBeenCalledWith(expect.stringContaining('disk full'), expect.anything());
-    });
-  });
-
-  it('lists routines under "Choose another routine" and starts quick workouts', async () => {
+  it('has no start buttons: starting a workout lives on Routines', async () => {
     const services = createAppServices(makeTestDb());
     await services.routines.create('Push');
-    const b = await services.routines.create('Pull');
-    const startRoutine = vi.fn().mockResolvedValue(undefined);
-    const startQuick = vi.fn().mockResolvedValue(undefined);
-    services.session.setState({ startRoutine, startQuick });
     render(
       <ServicesProvider services={services}>
         <MemoryRouter><TodayScreen /></MemoryRouter>
       </ServicesProvider>,
     );
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Choose another routine' }));
-    expect(screen.getByRole('button', { name: 'Pull' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Pull' }));
-    expect(startRoutine).toHaveBeenCalledWith(b.id);
-    await user.click(screen.getByRole('button', { name: 'Quick workout' }));
-    expect(startQuick).toHaveBeenCalled();
-  });
-
-  it('offers "Create your first routine" when there are no routines', async () => {
-    setup();
-    const link = await screen.findByRole('link', { name: 'Create your first routine' });
-    expect(link).toHaveAttribute('href', '/routines');
-    expect(screen.queryByRole('button', { name: /^Start:/ })).toBeNull();
+    await screen.findByRole('button', { name: 'Previous day' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Quick workout' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Choose another routine' })).toBeNull();
   });
 
   it('clamps out-of-range sleep, saves 1439 and re-syncs the inputs', async () => {
@@ -470,11 +369,9 @@ describe('TodayScreen', () => {
       expect(screen.getByRole('button', { name: 'Next day' })).toBeEnabled();
     });
 
-    it('a past day hides Start/Quick workout but still shows Resume workout when a session is active', async () => {
+    it('a past day still shows Resume workout when a session is active', async () => {
       const { services, user } = await renderDays();
-      expect(await screen.findByRole('button', { name: 'Quick workout' })).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Previous day' }));
-      expect(screen.queryByRole('button', { name: 'Quick workout' })).toBeNull();
       await act(() => services.session.getState().startQuick());
       expect(await screen.findByRole('link', { name: 'Resume workout' })).toBeInTheDocument();
     });

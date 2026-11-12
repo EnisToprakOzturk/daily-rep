@@ -108,7 +108,7 @@ Server (handoff doc, B1): add the columns with these defaults. Extend the `habit
 - **‹** (`Previous day`) is disabled at 6 days back. **›** (`Next day`) is disabled on today. Both are ≥ 44px.
 - On a past day, a **Back to today** button sits under the header, and the header title uses the accent color, so a past day never looks like today.
 - `SleepNoteCard` and `HabitChecklist` (with the Activity editor) receive the viewed date. They already take `date` as a prop and key their state by it.
-- On a past day, the routine actions (Start / Choose another routine / Quick workout) are hidden. **Resume workout** still shows whenever a session is active. The Workout row stays automatic (disabled) on every day.
+- Starting a workout (Start / Quick workout) lives on the **Routines** screen, not Today (owner request, 2026-11-12). Today shows only **Resume workout**, whenever a session is active, on any day. The Workout row stays automatic (disabled) on every day.
 - **Midnight:** the screen state is "follow today" or "a picked date". While following today, it moves to the new day at midnight, as it does now. A picked past date stays put, unless it falls out of the 7-day window, in which case it clamps to the oldest allowed day. *(Builder's call.)*
 - The picked day isn't remembered across app launches. The app always opens on today.
 

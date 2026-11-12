@@ -23,6 +23,12 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: 'History' })).toBeTruthy();
   });
 
+  it('orders the tabs Today, History, Routines, Exercises', () => {
+    renderApp();
+    const nav = screen.getByRole('navigation', { name: 'Primary' });
+    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Today', 'History', 'Routines', 'Exercises']);
+  });
+
   it('hides the tab bar on /session', async () => {
     // An idle store redirects /session to Today, so start a workout first.
     const services = createAppServices(makeTestDb());

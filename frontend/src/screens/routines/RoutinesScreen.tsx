@@ -1,26 +1,33 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useServices } from '../../services/container';
+import { nextRoutine } from '../../services/rotation';
 import { logger } from '../../lib/logger';
 import type { Local, Routine } from '../../db/types';
 import RoutineEditor from './RoutineEditor';
+import { useStartWorkout } from './useStartWorkout';
 import './RoutinesScreen.css';
 
 export default function RoutinesScreen() {
-  const { routines } = useServices();
+  const { routines, sessions } = useServices();
   const [list, setList] = useState<Local<Routine>[]>([]);
+  const [next, setNext] = useState<Routine | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const { busy, error: startError, start } = useStartWorkout();
 
   const reload = useCallback(async (isStale: () => boolean = () => false) => {
     try {
-      const rows = await routines.list();
-      if (!isStale()) setList(rows);
+      const [rows, last] = await Promise.all([routines.list(), sessions.lastRoutineSession()]);
+      if (isStale()) return;
+      setList(rows);
+      setNext(nextRoutine(rows, last?.routine_id ?? null));
     } catch (err) {
       logger.error('RoutinesScreen.reload', err);
       if (!isStale()) setError('Could not load routines');
     }
-  }, [routines]);
+  }, [routines, sessions]);
 
   useEffect(() => {
     let stale = false;
@@ -61,6 +68,22 @@ export default function RoutinesScreen() {
   return (
     <section className="routines">
       <h1>Routines</h1>
+
+      <div className="start-card">
+        {busy && (
+          // WHY: after iOS kills the app the session is restored at boot; this is the way back to it.
+          <Link to="/session" className="primary start-main">Resume workout</Link>
+        )}
+        {next && (
+          <button type="button" className={busy ? 'start-main' : 'primary start-main'} disabled={busy}
+            onClick={() => void start(next.id)}>
+            Start: {next.name}
+          </button>
+        )}
+        <button type="button" disabled={busy} onClick={() => void start(null)}>Quick workout</button>
+        {startError && <p role="alert" className="form-error">{startError}</p>}
+      </div>
+
       <form className="routines-new" onSubmit={(e) => void create(e)}>
         <input aria-label="New routine name" placeholder="New routine" value={newName}
           onChange={(e) => setNewName(e.target.value)} />
@@ -69,8 +92,10 @@ export default function RoutinesScreen() {
       {error && <p className="form-error" role="alert">{error}</p>}
       <ul className="routine-list">
         {list.map((r) => (
-          <li key={r.id}>
+          <li key={r.id} className="routine-item">
             <button type="button" className="routine-row" onClick={() => setOpenId(r.id)}>{r.name}</button>
+            <button type="button" className="routine-start" aria-label={`Start ${r.name}`} disabled={busy}
+              onClick={() => void start(r.id)}>▶ Start</button>
           </li>
         ))}
       </ul>

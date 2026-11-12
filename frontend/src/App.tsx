@@ -10,8 +10,8 @@ import { useServices } from './services/container';
 
 const TABS = [
   { to: '/', label: 'Today', end: true },
-  { to: '/routines', label: 'Routines', end: false },
   { to: '/history', label: 'History', end: false },
+  { to: '/routines', label: 'Routines', end: false },
   { to: '/exercises', label: 'Exercises', end: false },
 ] as const;
 

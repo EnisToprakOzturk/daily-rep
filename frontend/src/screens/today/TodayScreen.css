@@ -1,4 +1,6 @@
-.today-header { display: flex; justify-content: space-between; align-items: center; }
+.today-header { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; }
+.today-header .day-nav { grid-column: 2; justify-content: center; }
+.today-header .gear { grid-column: 3; justify-self: end; }
 .today-header h1 { font-size: 1.2rem; margin: 0; }
 .today .muted { color: var(--muted); font-size: 0.85rem; font-weight: normal; }
 .gear { color: var(--muted); font-size: 1.4rem; text-decoration: none; padding: 8px; }
@@ -14,7 +16,6 @@
 .today-actions button, .today-actions a { background: var(--surface); color: var(--text); border: 0; border-radius: 12px; padding: 14px; font: inherit; text-align: center; text-decoration: none; min-height: 48px; }
 .today-actions .primary { background: var(--accent); color: #000; font-weight: 600; }
 .today-actions button:disabled { opacity: 0.5; }
-.today-error { color: var(--warn); margin: 0; }
 .activity-editor { display: flex; flex-direction: column; gap: 8px; padding: 0 0 8px 32px; }
 .activity-editor > input { width: 100%; min-height: 44px; }
 .activity-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -26,7 +27,7 @@
 .activity-unit button.on { background: var(--accent); color: #000; font-weight: 600; }
 .activity-error { color: var(--warn); margin: 0; font-size: 0.85rem; }
 .day-nav { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.day-nav h1 { margin: 0; }
+.day-nav h1 { margin: 0; text-align: center; }
 .day-arrow { min-width: 44px; min-height: 44px; border: 0; border-radius: 10px; background: var(--surface); color: var(--text); font-size: 1.4rem; line-height: 1; }
 .day-arrow:disabled { opacity: 0.3; }
 .today-header { margin-bottom: 12px; }

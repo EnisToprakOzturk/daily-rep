@@ -26,3 +26,10 @@
 .picker input { width: 100%; }
 .muted { color: var(--muted); font-size: 0.8rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.start-card { background: var(--surface); border-radius: 12px; padding: 12px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
+.start-card button, .start-card a { background: var(--bg); color: var(--text); border: 0; border-radius: 12px; padding: 14px; font: inherit; text-align: center; text-decoration: none; min-height: 48px; }
+.start-card .primary { background: var(--accent); color: #000; font-weight: 600; }
+.start-card button:disabled { opacity: 0.4; }
+.routine-item { display: flex; gap: 8px; }
+.routine-item .routine-row { flex: 1; min-width: 0; }
+.routines .routine-start { color: var(--accent); font-weight: 600; white-space: nowrap; }
