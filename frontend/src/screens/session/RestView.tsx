@@ -40,7 +40,8 @@ export default function RestView() {
   // (another action still running), the next tick tries again instead of leaving the rest stuck at 0.
   useCountdownBeeps(done ? null : Math.ceil(remaining / 1000), pausedAt === null);
 
-  const autoAdvance = !quick && done && rest !== null && pausedAt === null;
+  // Never while the swap sheet is open: switching screens would throw away a half-made choice.
+  const autoAdvance = !quick && done && rest !== null && pausedAt === null && !swapping;
   useEffect(() => {
     if (autoAdvance) void run('finishRest', () => session.getState().finishRest());
   }, [autoAdvance, now, run, session]);

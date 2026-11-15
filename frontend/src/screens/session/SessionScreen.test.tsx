@@ -254,6 +254,22 @@ describe('SessionScreen — RestView', () => {
     expect(screen.queryByRole('button', { name: /Show remaining/ })).not.toBeInTheDocument();
   });
 
+  it('waits while the swap sheet is open at the end of rest, then moves on once it closes', async () => {
+    const { s } = await seedDips();
+    await state(s).completeReps(10);
+    renderSession(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Swap exercise' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Swap exercise' });
+    now += 95_000;
+    await new Promise((r) => setTimeout(r, 600));
+    expect(state(s).mode).toBe('rest');
+    expect(sheet).toBeInTheDocument();
+    await user.click(within(sheet).getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText('Set 2 of 4')).toBeInTheDocument();
+    expect(state(s).mode).toBe('set');
+  });
+
   it('Skip calls nextSet before the rest is over', async () => {
     const { s } = await seedDips();
     await state(s).completeReps(10);
