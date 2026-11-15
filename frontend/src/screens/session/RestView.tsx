@@ -6,6 +6,7 @@ import SessionHeader from './SessionHeader';
 import ExercisePhoto from './ExercisePhoto';
 import ErrorLine from './ErrorLine';
 import SwapSheet from './SwapSheet';
+import ComingUp from './ComingUp';
 import { exerciseName, useExercise } from './exerciseHooks';
 import { formatClock, setLabel, targetText } from './format';
 import { useNow } from './useNow';
@@ -18,6 +19,8 @@ export default function RestView() {
   const quick = useStore(session, (s) => s.quick);
   // steps[index] is the upcoming step during rest (store invariant); absent in a quick workout.
   const upcoming = useStore(session, (s) => s.steps[s.index]);
+  const steps = useStore(session, (s) => s.steps);
+  const index = useStore(session, (s) => s.index);
   // While paused the timer shows the moment the pause began, so it never visibly runs on.
   const now = useNow(clock, rest !== null && pausedAt === null);
   const ex = useExercise(upcoming?.exerciseId);
@@ -76,6 +79,7 @@ export default function RestView() {
           <button type="button" className="session-btn rest-btn" disabled={pending} onClick={() => setSwapping(true)}>
             Swap exercise
           </button>
+          <ComingUp after={steps.slice(index + 1)} />
         </section>
       ) : null}
       {swapping && upcoming && <SwapSheet step={upcoming} onClose={() => setSwapping(false)} />}

@@ -226,6 +226,34 @@ describe('SessionScreen — RestView', () => {
     expect(state(s).mode).toBe('hold');
   });
 
+  it('Show remaining reveals every set after the next one, grouped by exercise; tapping again hides it', async () => {
+    const { s } = await seedDips();
+    await state(s).completeReps(10);
+    renderSession(s);
+    const user = userEvent.setup();
+    // Up next is Dips set 2; after it: Dips 3–4 and Pike 1–3 = 5 sets.
+    const toggle = await screen.findByRole('button', { name: 'Show remaining (5 sets)' });
+    expect(screen.queryByTestId('coming-up')).not.toBeInTheDocument();
+    await user.click(toggle);
+    const list = screen.getByTestId('coming-up');
+    await vi.waitFor(() => expect(list).toHaveTextContent('Dips · sets 3–4 of 4 · 10 reps'));
+    expect(list).toHaveTextContent('Pike push-ups · sets 1–3 of 3 · 8 reps');
+    await user.click(screen.getByRole('button', { name: 'Hide remaining' }));
+    expect(screen.queryByTestId('coming-up')).not.toBeInTheDocument();
+  });
+
+  it('no Show remaining when the next set is the last one', async () => {
+    const s = newServices();
+    const dips = await mkExercise(s, 'Dips', 'reps');
+    const routine = await s.routines.create('Two');
+    await s.routines.addItem(routine.id, repsItem(dips.id, 2, 10, 90));
+    await state(s).startRoutine(routine.id);
+    await state(s).completeReps(10);
+    renderSession(s);
+    expect(await screen.findByText('UP NEXT')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Show remaining/ })).not.toBeInTheDocument();
+  });
+
   it('Skip calls nextSet before the rest is over', async () => {
     const { s } = await seedDips();
     await state(s).completeReps(10);

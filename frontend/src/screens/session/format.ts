@@ -29,3 +29,20 @@ export function targetLine(step: SessionStep, isFinal: boolean): string {
   else if (!isFinal && step.supersetGroup !== null) parts.push('Superset');
   return parts.join(' · ');
 }
+
+export interface RemainingGroup { step: SessionStep; fromSet: number; toSet: number }
+
+// Consecutive sets of the same routine slot read as one row ("sets 2–4"); superset partners alternate,
+// so they stay separate rows in the order they will be done.
+export function groupRemaining(steps: SessionStep[]): RemainingGroup[] {
+  const groups: RemainingGroup[] = [];
+  for (const step of steps) {
+    const last = groups[groups.length - 1];
+    if (last && last.step.exerciseId === step.exerciseId && last.step.routineExerciseId === step.routineExerciseId) {
+      last.toSet = step.setNumber;
+    } else {
+      groups.push({ step, fromSet: step.setNumber, toSet: step.setNumber });
+    }
+  }
+  return groups;
+}
