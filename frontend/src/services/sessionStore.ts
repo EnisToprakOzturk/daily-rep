@@ -6,7 +6,7 @@ import type { createHabitRepo } from '../db/repos/habitRepo';
 import type { createMetaRepo, Settings } from '../db/repos/metaRepo';
 import type { Exercise, ISO } from '../db/types';
 import { buildSteps, type SessionStep } from './sequencer';
-import { extendRest as extendRestBy, holdPhase, type Clock, type Hold, type Rest } from './timer';
+import { extendRest as extendRestBy, holdPhase, restRemainingMs, type Clock, type Hold, type Rest } from './timer';
 import { toLocalDate } from '../lib/dates';
 import { EmptyRoutineError, MissingExerciseError, NotFoundError, SwapTargetRequiredError, ValidationError } from '../lib/errors';
 import { logger } from '../lib/logger';
@@ -65,6 +65,8 @@ export interface SessionActions {
   pause(): Promise<void>;
   unpause(): Promise<void>;
   nextSet(): Promise<void>;
+  // Called when the rest countdown reaches 0: moves on without a tap (routine workouts only).
+  finishRest(): Promise<void>;
   swap(exerciseId: string, scope: SwapScope, target?: SwapTarget): Promise<void>;
   requestEnd(): void;
   cancelEnd(): void;
@@ -358,6 +360,24 @@ export function createSessionStore(deps: SessionDeps) {
         }
         landMode('set', { rest: null });
         logger.debug('sessionStore.nextSet', 'next set ready', { index: get().index });
+        await persist();
+      }),
+
+      finishRest: () => exclusive('finishRest', async () => {
+        requireMode('finishRest', ['rest']);
+        // A quick rest ends in a choice (next set, next exercise, finish), so there is nothing to start.
+        if (get().quick) return;
+        const { rest } = get();
+        if (rest && restRemainingMs(rest, clock()) > 0) return;
+        await writeRestTaken();
+        const step = currentStep('finishRest');
+        if (step.kind === 'time') {
+          // The countdown starts now, never at the rest's end: after a locked phone it must still be 3-2-1.
+          landMode('hold', { rest: null, hold: { startedAt: clock(), countdownMs: settings.holdCountdown * 1000 } });
+        } else {
+          landMode('set', { rest: null });
+        }
+        logger.debug('sessionStore.finishRest', 'rest over, next set started', { index: get().index, kind: step.kind });
         await persist();
       }),
 

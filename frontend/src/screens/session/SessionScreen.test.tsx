@@ -182,36 +182,48 @@ describe('SessionScreen — HoldView', () => {
 });
 
 describe('SessionScreen — RestView', () => {
-  it('counts down, shows a large next photo, +15s extends, turns done at 0, Start next set', async () => {
+  it('counts down, shows a large next photo, +15s extends, and opens the next set by itself at 0', async () => {
     const { s } = await seedDips();
     await state(s).completeReps(10);
     await state(s).nextSet();
     await state(s).completeReps(10);
-    const nextSet = vi.fn(state(s).nextSet);
-    s.session.setState({ nextSet });
     renderSession(s);
 
-    const root = await screen.findByTestId('rest-view');
+    expect(await screen.findByTestId('rest-view')).toBeInTheDocument();
     expect(screen.getByText('REST')).toBeInTheDocument();
     expect(screen.getByRole('timer')).toHaveTextContent('1:30');
     expect(screen.getByText('UP NEXT')).toBeInTheDocument();
     const photo = await screen.findByAltText('Dips');
     expect(photo).toHaveClass('rest-photo');
     expect(screen.getByText('Set 3 of 4 · 10 reps')).toBeInTheDocument();
-    expect(root).not.toHaveClass('done');
+    expect(screen.queryByRole('button', { name: 'Start next set' })).not.toBeInTheDocument();
 
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: '+15s' }));
     await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('1:45'));
 
-    now += 105_000;
-    await vi.waitFor(() => expect(screen.getByTestId('rest-view')).toHaveClass('done'));
-    now += 7_000;
-    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('+0:07'));
-
-    await user.click(screen.getByRole('button', { name: 'Start next set' }));
-    expect(nextSet).toHaveBeenCalled();
+    now += 104_000;
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('0:01'));
+    now += 1_000;
     expect(await screen.findByText('Set 3 of 4')).toBeInTheDocument();
+    expect(screen.queryByTestId('rest-view')).not.toBeInTheDocument();
+    expect(state(s).mode).toBe('set');
+  });
+
+  it('a timed next exercise starts its 3-2-1 countdown when rest ends', async () => {
+    const s = newServices();
+    const plank = await mkExercise(s, 'Plank', 'time');
+    const routine = await s.routines.create('Core');
+    await s.routines.addItem(routine.id, { exercise_id: plank.id, target_sets: 2, target_reps: null, target_seconds: 20, rest_seconds: 30, superset_group: null });
+    await state(s).startRoutine(routine.id);
+    state(s).startHold();
+    now += 23_000;
+    await state(s).stopHold();
+    renderSession(s);
+    expect(await screen.findByTestId('rest-view')).toBeInTheDocument();
+    now += 30_000;
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent(/^3$/));
+    expect(state(s).mode).toBe('hold');
   });
 
   it('Skip calls nextSet before the rest is over', async () => {

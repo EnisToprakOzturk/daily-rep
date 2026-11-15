@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 import { useServices } from '../../services/container';
 import { restRemainingMs } from '../../services/timer';
@@ -27,10 +27,17 @@ export default function RestView() {
 
   const remaining = rest ? restRemainingMs(rest, pausedAt ?? now) : 0;
   const done = remaining <= 0;
-  // ceil while counting down so "0:00" only shows at the real end; overtime counts whole seconds up.
+  // ceil while counting down so "0:00" only shows at the real end; overtime (quick only) counts whole seconds up.
   const display = done ? `+${formatClock(Math.floor(-remaining / 1000))}` : formatClock(Math.ceil(remaining / 1000));
   const call = (action: string, fn: () => unknown) => void run(action, fn);
   const nextSet = () => call('nextSet', () => session.getState().nextSet());
+
+  // A routine rest moves on by itself. `now` is a dependency on purpose: if the call was refused
+  // (another action still running), the next tick tries again instead of leaving the rest stuck at 0.
+  const autoAdvance = !quick && done && rest !== null && pausedAt === null;
+  useEffect(() => {
+    if (autoAdvance) void run('finishRest', () => session.getState().finishRest());
+  }, [autoAdvance, now, run, session]);
 
   return (
     <div className={done ? 'session session-rest done' : 'session session-rest'} data-testid="rest-view">
@@ -47,11 +54,6 @@ export default function RestView() {
           </button>
         )}
       </div>
-      {!quick && done && (
-        <button type="button" className="session-btn primary" disabled={pending} onClick={nextSet}>
-          Start next set
-        </button>
-      )}
       <ErrorLine error={error} />
       {quick ? (
         <div className="rest-quick">

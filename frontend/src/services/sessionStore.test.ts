@@ -634,3 +634,69 @@ describe('sessionStore — pause', () => {
     expect(store.getState()).toMatchObject({ mode: 'confirm-end', prevMode: 'set', pausedAt: null, pausedMs: 40_000 });
   });
 });
+
+describe('sessionStore — rest ends by itself', () => {
+  async function holdRest(store: ReturnType<typeof createSessionStore>) {
+    await store.getState().startRoutine(holdRoutine);
+    store.getState().startHold();
+    now += 23_000; // 3 s countdown + 20 s hold
+    await store.getState().stopHold();
+    expect(store.getState().mode).toBe('rest');
+  }
+
+  it('finishRest at the end of rest opens the next set and records the rest taken', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().completeReps(10);
+    now += 90_000;
+    await store.getState().finishRest();
+    expect(store.getState()).toMatchObject({ mode: 'set', rest: null, index: 1 });
+    const [set] = await lastSets(store.getState().sessionId!);
+    expect(set.rest_taken_seconds).toBe(90);
+  });
+
+  it('finishRest before the rest is over does nothing', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().completeReps(10);
+    now += 89_000;
+    await store.getState().finishRest();
+    expect(store.getState().mode).toBe('rest');
+  });
+
+  it('a timed next set goes straight into its countdown, starting now', async () => {
+    const store = createSessionStore(deps);
+    await holdRest(store);
+    now += 60_000;
+    await store.getState().finishRest();
+    expect(store.getState().mode).toBe('hold');
+    expect(store.getState().hold).toEqual({ startedAt: now, countdownMs: 3_000 });
+  });
+
+  it('a countdown is never backdated when the rest ended long ago (phone locked)', async () => {
+    const store = createSessionStore(deps);
+    await holdRest(store);
+    now += 600_000;
+    await store.getState().finishRest();
+    expect(holdPhase(store.getState().hold!, now)).toEqual({ phase: 'countdown', secondsLeft: 3 });
+  });
+
+  it('finishRest does nothing in a quick workout', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startQuick();
+    await store.getState().pickQuickExercise(ids.pushups);
+    await store.getState().completeReps(10);
+    now += 600_000;
+    await store.getState().finishRest();
+    expect(store.getState().mode).toBe('rest');
+  });
+
+  it('finishRest is refused while paused', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().completeReps(10);
+    await store.getState().pause();
+    now += 600_000;
+    await expect(store.getState().finishRest()).rejects.toBeInstanceOf(ValidationError);
+  });
+});
