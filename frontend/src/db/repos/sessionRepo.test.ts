@@ -21,6 +21,12 @@ describe('sessionRepo', () => {
     expect(e.ended_at).toBe('2026-11-11T11:00:00.000Z');
     await expect(repo.end('nope', 'x')).rejects.toBeInstanceOf(NotFoundError);
   });
+  it('a new session has paused_seconds 0; end() stores the paused total', async () => {
+    const s = await repo.create(null, '2026-11-11T10:00:00.000Z');
+    expect(s.paused_seconds).toBe(0);
+    const e = await repo.end(s.id, '2026-11-11T11:00:00.000Z', 120);
+    expect(e.paused_seconds).toBe(120);
+  });
   it('addSet/updateSet/setsFor ordered by set_number', async () => {
     const s = await repo.create('r1', '2026-11-11T10:00:00.000Z');
     await repo.addSet(set(s.id, 2));

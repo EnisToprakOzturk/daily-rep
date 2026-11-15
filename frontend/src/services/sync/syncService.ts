@@ -40,10 +40,20 @@ function isRow(r: unknown): r is SyncMeta & Record<string, unknown> {
   return typeof o.id === 'string' && typeof o.updated_at === 'string';
 }
 
+// Columns added after rows already existed. The server rejects missing columns (422), so a row written
+// before a column existed (locally or by an older server) gains its default on the way in and out.
+function fillDefaults(table: TableName, row: Record<string, unknown>): void {
+  if (table === 'habit_logs') {
+    for (const [key, value] of Object.entries(EMPTY_ACTIVITY)) if (!(key in row)) row[key] = value;
+  }
+  if (table === 'workout_sessions' && !('paused_seconds' in row)) row.paused_seconds = 0;
+}
+
 // The server rejects unknown columns (422), so the local-only flag never leaves the device.
-function toWire(row: AnyRow): SyncMeta {
+function toWire(table: TableName, row: AnyRow): SyncMeta {
   const copy: Record<string, unknown> = { ...row };
   delete copy._dirty;
+  fillDefaults(table, copy);
   return copy as unknown as SyncMeta;
 }
 
@@ -52,10 +62,7 @@ function fromWire(table: TableName, raw: SyncMeta & Record<string, unknown>): Sy
   delete copy._dirty;
   // server_updated_at is server bookkeeping; storing it would make our next push fail with 422.
   delete copy.server_updated_at;
-  // The server rejects missing columns too, so a row from an older server must gain them before we store it.
-  if (table === 'habit_logs') {
-    for (const [key, value] of Object.entries(EMPTY_ACTIVITY)) if (!(key in copy)) copy[key] = value;
-  }
+  fillDefaults(table, copy);
   return copy;
 }
 
@@ -94,7 +101,7 @@ export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncServi
       for (const t of TABLES) {
         const rows = await tableOf(db, t).where('_dirty').equals(1).toArray();
         if (rows.length === 0) continue;
-        changes[t] = rows.map(toWire);
+        changes[t] = rows.map((r) => toWire(t, r));
         index.set(t, new Map(rows.map((r) => [r.id, r.updated_at])));
         count += rows.length;
       }

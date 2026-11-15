@@ -32,4 +32,17 @@ describe('database', () => {
     expect(row).toEqual({ ...old, note: '', duration_minutes: null, distance_m: null, distance_unit: null });
     db.close();
   });
+
+  it('v3 upgrade backfills paused_seconds 0 on existing workout_sessions without dirtying them', async () => {
+    const name = `test-upgrade-${crypto.randomUUID()}`;
+    const v1 = new Dexie(name);
+    v1.version(1).stores(V1_STORES);
+    const old = { id: 's1', routine_id: null, started_at: T, ended_at: T, updated_at: T, deleted_at: null, _dirty: 0 };
+    await v1.table('workout_sessions').put(old);
+    v1.close();
+
+    const db = createDb(name);
+    expect(await db.workout_sessions.get('s1')).toEqual({ ...old, paused_seconds: 0 });
+    db.close();
+  });
 });

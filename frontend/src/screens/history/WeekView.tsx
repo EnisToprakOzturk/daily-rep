@@ -66,7 +66,7 @@ export default function WeekView({ weekStart, onOpenSession }: Props) {
                   );
                 }
                 const s = item.session;
-                const mins = durationMinutes(s.started_at, s.ended_at);
+                const mins = durationMinutes(s.started_at, s.ended_at, s.paused_seconds ?? 0);
                 return (
                   <button key={s.id} type="button" data-testid="session-row" className="history-row" onClick={() => onOpenSession(s, nameOf(s))}>
                     <b>{nameOf(s)}</b>

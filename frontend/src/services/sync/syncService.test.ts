@@ -35,7 +35,7 @@ function rowFor(table: TableName, id: string, updated_at: string, dirty: 0 | 1):
     case 'exercises': return { ...b, name: `Ex ${id}`, kind: 'reps', notes: '', has_photo: false };
     case 'routines': return { ...b, name: 'R', position: 0 };
     case 'routine_exercises': return { ...b, routine_id: 'r', exercise_id: 'e', position: 0, target_sets: 3, target_reps: 10, target_seconds: null, rest_seconds: 90, superset_group: null };
-    case 'workout_sessions': return { ...b, routine_id: null, started_at: T1, ended_at: null };
+    case 'workout_sessions': return { ...b, routine_id: null, started_at: T1, ended_at: null, paused_seconds: 0 };
     case 'set_logs': return { ...b, session_id: 's', exercise_id: 'e', routine_exercise_id: null, set_number: 1, target_reps: 10, target_seconds: null, reps: 8, duration_seconds: null, rest_taken_seconds: null, completed_at: T1 };
     case 'habits': return { ...b, name: 'H', kind: 'check', archived: false, position: 0 };
     case 'habit_logs': return { ...b, habit_id: 'h', date: '2026-11-11', done: true, note: '', duration_minutes: null, distance_m: null, distance_unit: null };
@@ -108,6 +108,24 @@ describe('syncService: push/pull', () => {
     server.use(syncOk({ habit_logs: [legacy] as never }));
     await make().syncNow();
     expect(await get(db, 'habit_logs', 'l1')).toMatchObject({ note: '', duration_minutes: null, distance_m: null, distance_unit: null });
+  });
+
+  it('a pulled workout_session missing paused_seconds is stored with 0', async () => {
+    const legacy = withoutDirty(rowFor('workout_sessions', 's1', T1, 0));
+    delete legacy.paused_seconds;
+    server.use(syncOk({ workout_sessions: [legacy] as never }));
+    await make().syncNow();
+    expect(await get(db, 'workout_sessions', 's1')).toMatchObject({ paused_seconds: 0 });
+  });
+
+  it('a dirty local workout_session missing paused_seconds is pushed with 0', async () => {
+    const legacy = rowFor('workout_sessions', 's1', T1, 1);
+    delete legacy.paused_seconds;
+    await put(db, 'workout_sessions', legacy);
+    const seen: SyncRequest[] = [];
+    server.use(syncOk({}, seen));
+    await make().syncNow();
+    expect(seen[0].changes.workout_sessions![0]).toMatchObject({ paused_seconds: 0 });
   });
 
   it('first sync sends last_synced_at null and inserts pulled rows clean', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityDetail, formatDistance, formatDuration, formatKmTotal, formatSleep, formatSleepShort } from './format';
+import { activityDetail, durationMinutes, formatDistance, formatDuration, formatKmTotal, formatSleep, formatSleepShort } from './format';
 
 describe('formatSleep', () => {
   it('shows hours and zero-padded minutes', () => {
@@ -39,5 +39,14 @@ describe('activity formatting', () => {
     expect(activityDetail({ note: 'Run', duration_minutes: 32, distance_m: 5200, distance_unit: 'km' })).toBe('32 min · 5.2 km');
     expect(activityDetail({ note: 'Swim', duration_minutes: null, distance_m: 1500, distance_unit: 'm' })).toBe('1500 m');
     expect(activityDetail({ note: 'Tennis', duration_minutes: null, distance_m: null, distance_unit: null })).toBe('');
+  });
+});
+
+describe('durationMinutes', () => {
+  it('subtracts paused seconds from the workout length', () => {
+    expect(durationMinutes('2026-11-11T10:00:00.000Z', '2026-11-11T11:00:00.000Z', 600)).toBe(50);
+  });
+  it('without a pause it is the plain start-to-end length', () => {
+    expect(durationMinutes('2026-11-11T10:00:00.000Z', '2026-11-11T11:00:00.000Z')).toBe(60);
   });
 });

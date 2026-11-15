@@ -23,9 +23,9 @@ export function dayMonth(date: LocalDate): string {
 }
 
 // Unfinished sessions have no duration to show.
-export function durationMinutes(startedAt: ISO, endedAt: ISO | null): number | null {
+export function durationMinutes(startedAt: ISO, endedAt: ISO | null, pausedSeconds = 0): number | null {
   if (endedAt === null) return null;
-  return Math.max(0, Math.round((Date.parse(endedAt) - Date.parse(startedAt)) / 60_000));
+  return Math.max(0, Math.round((Date.parse(endedAt) - Date.parse(startedAt) - pausedSeconds * 1000) / 60_000));
 }
 
 export function formatDuration(minutes: number): string {

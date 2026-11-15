@@ -14,7 +14,7 @@ const dlog = (date: string, sleep_minutes: number | null, over: Partial<DailyLog
   id: `d-${date}`, date, sleep_minutes, note: '', updated_at: T, deleted_at: null, ...over,
 });
 const sess = (id: string, started_at: string, ended_at: string | null, over: Partial<WorkoutSession> = {}): WorkoutSession => ({
-  id, routine_id: null, started_at, ended_at, updated_at: T, deleted_at: null, ...over,
+  id, routine_id: null, started_at, ended_at, paused_seconds: 0, updated_at: T, deleted_at: null, ...over,
 });
 
 describe('weekGrid', () => {

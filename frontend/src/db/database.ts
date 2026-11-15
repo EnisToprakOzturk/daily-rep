@@ -41,6 +41,12 @@ export class DailyRepDB extends Dexie {
         for (const [key, value] of Object.entries(EMPTY_ACTIVITY)) if (!(key in row)) row[key] = value;
       }),
     );
+    // Same idea as v2 for sessions: 0 equals the server default, so the backfill needs no sync.
+    this.version(3).stores({}).upgrade((tx) =>
+      tx.table('workout_sessions').toCollection().modify((row: Record<string, unknown>) => {
+        if (!('paused_seconds' in row)) row.paused_seconds = 0;
+      }),
+    );
   }
 }
 

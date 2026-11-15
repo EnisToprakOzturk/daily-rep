@@ -27,13 +27,13 @@ export function createSessionRepo(db: DailyRepDB) {
 
   return {
     async create(routineId: string | null, startedAt: ISO): Promise<Local<WorkoutSession>> {
-      const row = newRow<WorkoutSession>({ routine_id: routineId, started_at: startedAt, ended_at: null });
+      const row = newRow<WorkoutSession>({ routine_id: routineId, started_at: startedAt, ended_at: null, paused_seconds: 0 });
       await db.workout_sessions.add(row);
       return row;
     },
 
-    async end(id: string, endedAt: ISO): Promise<Local<WorkoutSession>> {
-      const next = touch(await get(id), { ended_at: endedAt });
+    async end(id: string, endedAt: ISO, pausedSeconds = 0): Promise<Local<WorkoutSession>> {
+      const next = touch(await get(id), { ended_at: endedAt, paused_seconds: pausedSeconds });
       await db.workout_sessions.put(next);
       return next;
     },
