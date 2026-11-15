@@ -439,6 +439,72 @@ describe('SessionScreen — Skip set and Swap placement', () => {
   });
 });
 
+describe('SessionScreen — countdown beeps', () => {
+  function withBeeper() {
+    const beep = vi.fn();
+    const s = createAppServices(makeTestDb(), clock, { beeper: { unlock: vi.fn(), beep } });
+    return { s, beep };
+  }
+
+  async function restOn(s: AppServices) {
+    const dips = await mkExercise(s, 'Dips', 'reps');
+    const routine = await s.routines.create('Push');
+    await s.routines.addItem(routine.id, repsItem(dips.id, 3, 10, 10));
+    await state(s).startRoutine(routine.id);
+    await state(s).completeReps(10);
+  }
+
+  it('beeps once each at 3, 2 and 1 seconds left of rest', async () => {
+    const { s, beep } = withBeeper();
+    await restOn(s);
+    now += 6_000;
+    renderSession(s);
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('0:04'));
+    expect(beep).not.toHaveBeenCalled();
+    for (const left of [3, 2, 1]) {
+      now += 1_000;
+      await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent(`0:0${left}`));
+    }
+    await new Promise((r) => setTimeout(r, 600)); // several more ticks within the same second
+    expect(beep).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not beep while paused', async () => {
+    const { s, beep } = withBeeper();
+    await restOn(s);
+    now += 6_500;
+    await state(s).pause();
+    renderSession(s);
+    now += 10_000;
+    await new Promise((r) => setTimeout(r, 600));
+    expect(beep).not.toHaveBeenCalled();
+  });
+
+  it('beeps for the 3-2-1 before a hold', async () => {
+    const { s, beep } = withBeeper();
+    const plank = await mkExercise(s, 'Plank', 'time');
+    const routine = await s.routines.create('Core');
+    await s.routines.addItem(routine.id, { exercise_id: plank.id, target_sets: 1, target_reps: null, target_seconds: 20, rest_seconds: 0, superset_group: null });
+    await state(s).startRoutine(routine.id);
+    state(s).startHold();
+    renderSession(s);
+    for (const left of [2, 1]) {
+      now += 1_000;
+      await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent(new RegExp(`^${left}$`)));
+    }
+    expect(beep).toHaveBeenCalledTimes(3);
+  });
+
+  it('a tap in the workout unlocks audio', async () => {
+    const unlock = vi.fn();
+    const s = createAppServices(makeTestDb(), clock, { beeper: { unlock, beep: vi.fn() } });
+    await restOn(s);
+    renderSession(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: '+15s' }));
+    expect(unlock).toHaveBeenCalled();
+  });
+});
+
 describe('SessionScreen — pause', () => {
   it('Pause shows a Paused screen that freezes the rest timer; Resume continues from the same time', async () => {
     const { s } = await seedDips();

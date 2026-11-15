@@ -39,26 +39,28 @@ function ActiveView({ mode }: { mode: Mode | null }) {
 }
 
 export default function SessionScreen() {
-  const { session } = useServices();
+  const { session, beeper } = useServices();
   const mode = useStore(session, (s) => s.mode);
   const prevMode = useStore(session, (s) => s.prevMode);
   useWakeLock(mode !== 'idle' && mode !== 'summary');
 
   if (mode === 'idle') return <Navigate to="/" replace />;
   if (mode === 'summary') return <SummaryView />;
+  // Any tap during the workout unlocks audio, so the countdown beeps can play later without one.
+  const unlock = () => beeper.unlock();
   if (mode === 'confirm-end') {
     // The workout stays visible (and its timers keep running) behind the confirmation.
     return (
-      <>
+      <div onPointerDownCapture={unlock}>
         <ActiveView mode={prevMode} />
         <EndDialog />
-      </>
+      </div>
     );
   }
   return (
-    <>
+    <div onPointerDownCapture={unlock}>
       <ActiveView mode={mode} />
       <PausedOverlay />
-    </>
+    </div>
   );
 }

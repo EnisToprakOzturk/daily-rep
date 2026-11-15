@@ -11,6 +11,7 @@ import { exerciseName, useExercise } from './exerciseHooks';
 import { formatClock, setLabel, targetText } from './format';
 import { useNow } from './useNow';
 import { useSessionAction } from './useSessionAction';
+import { useCountdownBeeps } from './useCountdownBeeps';
 
 export default function RestView() {
   const { session, clock } = useServices();
@@ -37,6 +38,8 @@ export default function RestView() {
 
   // A routine rest moves on by itself. `now` is a dependency on purpose: if the call was refused
   // (another action still running), the next tick tries again instead of leaving the rest stuck at 0.
+  useCountdownBeeps(done ? null : Math.ceil(remaining / 1000), pausedAt === null);
+
   const autoAdvance = !quick && done && rest !== null && pausedAt === null;
   useEffect(() => {
     if (autoAdvance) void run('finishRest', () => session.getState().finishRest());

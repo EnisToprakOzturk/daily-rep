@@ -13,14 +13,16 @@ import { exerciseName, useExercise } from './exerciseHooks';
 import { formatClock, setLabel, targetLine } from './format';
 import { useNow } from './useNow';
 import { useSessionAction } from './useSessionAction';
+import { useCountdownBeeps } from './useCountdownBeeps';
 
 function HoldTimer({ target }: { target: number | null }) {
   const { session, clock } = useServices();
   const hold = useStore(session, (s) => s.hold);
   const pausedAt = useStore(session, (s) => s.pausedAt);
   const now = useNow(clock, hold !== null && pausedAt === null);
-  if (!hold) return null;
-  const phase = holdPhase(hold, pausedAt ?? now);
+  const phase = hold ? holdPhase(hold, pausedAt ?? now) : null;
+  useCountdownBeeps(phase?.phase === 'countdown' ? phase.secondsLeft : null, pausedAt === null);
+  if (!phase) return null;
 
   if (phase.phase === 'countdown') {
     return (
