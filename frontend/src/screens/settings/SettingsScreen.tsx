@@ -60,6 +60,7 @@ function HabitRow({ habit, onChanged }: { habit: Local<Habit>; onChanged: () => 
         onBlur={() => void saveName()}
       />
       {isWorkout && <span className="muted">(auto)</span>}
+      {habit.kind === 'bad' && <span className="bad-tag">bad</span>}
       {/* WHY: there is no unarchive, so archiving Activity would remove activity logging for good. */}
       {habit.kind !== 'activity' && (
         <button type="button" onClick={() => void archive()} aria-label={`Archive ${habit.name}`}>Archive</button>
@@ -76,6 +77,7 @@ export default function SettingsScreen() {
   const [restText, setRestText] = useState(String(DEFAULT_SETTINGS.quickRestSeconds));
   const [habitList, setHabitList] = useState<Local<Habit>[]>([]);
   const [newHabit, setNewHabit] = useState('');
+  const [newIsBad, setNewIsBad] = useState(false);
   const [habitError, setHabitError] = useState<string | null>(null);
   const [lastSynced, setLastSynced] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -161,8 +163,9 @@ export default function SettingsScreen() {
       return;
     }
     try {
-      await habits.create(trimmed);
+      await habits.create(trimmed, newIsBad ? 'bad' : 'check');
       setNewHabit('');
+      setNewIsBad(false);
       setHabitError(null);
       await reloadHabits();
     } catch (err) {
@@ -233,6 +236,10 @@ export default function SettingsScreen() {
             value={newHabit}
             onChange={(e) => setNewHabit(e.target.value)}
           />
+          <label className="bad-toggle">
+            <input type="checkbox" disabled={!loaded} checked={newIsBad} onChange={(e) => setNewIsBad(e.target.checked)} />
+            Bad habit
+          </label>
           <button type="button" disabled={!loaded} onClick={() => void addHabit()}>Add habit</button>
         </div>
         {habitError && <p className="form-error" role="alert">{habitError}</p>}

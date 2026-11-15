@@ -26,6 +26,15 @@ export function addDays(date: LocalDate, n: number): LocalDate {
   return todayLocal(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
 }
 
+// "last: …" under a bad habit. Rounded because a DST day is 23 or 25 hours long.
+export function lastSeenText(last: LocalDate | null, today: LocalDate): string {
+  if (last === null) return 'never';
+  const days = Math.round((parseLocalDate(today).getTime() - parseLocalDate(last).getTime()) / 86_400_000);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  return `${days} days ago`;
+}
+
 // WHY: sessionRepo.list takes ISO timestamp bounds, but History thinks in local days;
 // the upper bound is the next local midnight (exclusive-style) so late-evening sessions are included.
 export function localDayRangeToIso(from: LocalDate, to: LocalDate): { fromIso: ISO; toIso: ISO } {

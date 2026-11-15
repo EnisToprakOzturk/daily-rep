@@ -39,7 +39,7 @@ export function createHabitRepo(db: DailyRepDB) {
         .sort((a, b) => a.position - b.position);
     },
 
-    create: (name: string) => insert(name, 'check'),
+    create: (name: string, kind: 'check' | 'bad' = 'check') => insert(name, kind),
 
     async rename(id: string, name: string): Promise<Local<Habit>> {
       const next = touch(await get(id), { name });
@@ -81,6 +81,13 @@ export function createHabitRepo(db: DailyRepDB) {
         await db.habit_logs.put(row);
         return row;
       });
+    },
+
+    // For "last: N days ago" under a bad habit: the most recent day it happened, up to the day shown.
+    async lastDoneOnOrBefore(habitId: string, date: LocalDate): Promise<LocalDate | null> {
+      const rows = await db.habit_logs.where('habit_id').equals(habitId)
+        .filter((l) => isLive(l) && l.done && l.date <= date).toArray();
+      return rows.reduce<LocalDate | null>((max, l) => (max === null || l.date > max ? l.date : max), null);
     },
 
     async logsBetween(from: LocalDate, to: LocalDate): Promise<Local<HabitLog>[]> {

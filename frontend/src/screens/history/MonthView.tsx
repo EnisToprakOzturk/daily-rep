@@ -49,7 +49,7 @@ export default function MonthView({ month }: { month: string }) {
                 {days.map((d) => {
                   const done = stats.doneDates.has(d);
                   return (
-                    <i key={d} className={done ? 'cal-day done' : 'cal-day'} aria-label={`${d} ${done ? 'done' : 'not done'}`}>
+                    <i key={d} className={`cal-day${done ? ' done' : ''}${done && selected.kind === 'bad' ? ' bad' : ''}`} aria-label={`${d} ${done ? 'done' : 'not done'}`}>
                       {Number(d.slice(8))}
                     </i>
                   );

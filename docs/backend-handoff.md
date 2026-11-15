@@ -28,7 +28,7 @@ FastAPI · SQLAlchemy 2.x · Alembic · PostgreSQL · psycopg 3 · pytest + http
   - `updated_at TIMESTAMPTZ NOT NULL`, which the client sets and you use for last-writer-wins.
   - `deleted_at TIMESTAMPTZ NULL`
   - `server_updated_at TIMESTAMPTZ NOT NULL DEFAULT now()` plus an index. **Server-only. Never send it to the client.**
-- [ ] Constraints: `UNIQUE(habit_id, date)` on `habit_logs`. `UNIQUE(date)` on `daily_logs`. `CHECK kind IN (...)`; for `habits.kind` that is `('check','workout','activity')`.
+- [ ] Constraints: `UNIQUE(habit_id, date)` on `habit_logs`. `UNIQUE(date)` on `daily_logs`. `CHECK kind IN (...)`; for `habits.kind` that is `('check','workout','activity','bad')` (`'bad'` added 2026-11-15: a bad habit such as smoking; a done log means "it happened that day").
 - [ ] **Activity columns on `habit_logs`** (added 2026-11-12, see `docs/superpowers/specs/2026-11-12-activity-logging-design.md`). They only carry data on logs of the `activity` habit; every other log has the defaults. The client always sends all four keys.
 
   | Column | Type | Default |

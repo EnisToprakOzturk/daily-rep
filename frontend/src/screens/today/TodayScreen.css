@@ -12,6 +12,10 @@
 .today textarea { width: 100%; resize: vertical; }
 .habit-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .habit-row input { width: 22px; height: 22px; accent-color: var(--accent); }
+.habit-row.bad span:first-of-type { color: var(--warn); }
+.habit-row.bad input { accent-color: var(--warn); }
+.habit-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.habit-last { font-size: 0.85rem; white-space: nowrap; }
 .today-actions { display: flex; flex-direction: column; gap: 8px; }
 .today-actions button, .today-actions a { background: var(--surface); color: var(--text); border: 0; border-radius: 12px; padding: 14px; font: inherit; text-align: center; text-decoration: none; min-height: 48px; }
 .today-actions .primary { background: var(--accent); color: #000; font-weight: 600; }

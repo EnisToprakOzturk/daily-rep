@@ -216,6 +216,21 @@ describe('HistoryScreen', () => {
     expect(screen.getByLabelText('2026-11-05 done')).toBeInTheDocument();
   });
 
+  it('bad habit days are red in the week grid and the month calendar', async () => {
+    const { s } = await seed();
+    const smoking = await s.habits.create('Smoking', 'bad');
+    await s.habits.setDone(smoking.id, '2026-11-10', true);
+    renderScreen(s);
+    const user = userEvent.setup();
+    expect(await screen.findByLabelText('Smoking 2026-11-10 done')).toHaveClass('bad');
+    expect(screen.getByLabelText('Stretch 2026-11-10 done')).not.toHaveClass('bad');
+
+    await user.click(screen.getByRole('button', { name: 'Month' }));
+    await user.selectOptions(await screen.findByLabelText('Habit'), 'Smoking');
+    expect(await screen.findByLabelText('2026-11-10 done')).toHaveClass('bad');
+    expect(screen.getByText('Smoking: 1 / 11 days')).toBeInTheDocument();
+  });
+
   it('year view renders a strip per habit and the sleep chart', async () => {
     const { s } = await seed();
     renderScreen(s);

@@ -8,7 +8,7 @@ export interface RoutineExercise extends SyncMeta { routine_id: string; exercise
 // paused_seconds: time the workout was paused; the workout's length is ended_at - started_at - paused_seconds.
 export interface WorkoutSession extends SyncMeta { routine_id: string | null; started_at: ISO; ended_at: ISO | null; paused_seconds: number }
 export interface SetLog extends SyncMeta { session_id: string; exercise_id: string; routine_exercise_id: string | null; set_number: number; target_reps: number | null; target_seconds: number | null; reps: number | null; duration_seconds: number | null; rest_taken_seconds: number | null; completed_at: ISO }
-export interface Habit extends SyncMeta { name: string; kind: 'check' | 'workout' | 'activity'; archived: boolean; position: number }
+export interface Habit extends SyncMeta { name: string; kind: 'check' | 'workout' | 'activity' | 'bad'; archived: boolean; position: number }
 // note/duration/distance are only meaningful on logs of the 'activity' habit; every other log keeps the defaults.
 export interface HabitLog extends SyncMeta {
   habit_id: string; date: LocalDate; done: boolean;

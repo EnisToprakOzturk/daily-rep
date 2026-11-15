@@ -38,7 +38,7 @@ export default function WeekView({ weekStart, onOpenSession }: Props) {
                       <span
                         key={dates[i]}
                         role="gridcell"
-                        className={done ? 'week-cell done' : 'week-cell'}
+                        className={`week-cell${done ? ' done' : ''}${done && habit.kind === 'bad' ? ' bad' : ''}`}
                         aria-label={`${habit.name} ${dates[i]} ${done ? 'done' : 'not done'}`}
                       />
                     ))}

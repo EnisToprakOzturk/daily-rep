@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ServicesProvider, createAppServices } from '../../services/container';
 import { makeTestDb } from '../../../test/fixtures';
-import { todayLocal } from '../../lib/dates';
+import { addDays, todayLocal } from '../../lib/dates';
 import TodayScreen from './TodayScreen';
 import SleepNoteCard from './SleepNoteCard';
 import HabitChecklist from './HabitChecklist';
@@ -76,6 +76,33 @@ describe('TodayScreen', () => {
       expect(logs.find((l) => l.habit_id === h.id)?.done).toBe(true);
     });
     expect(box).toBeChecked();
+  });
+
+  it('lists bad habits in their own red group with when it last happened; ticking does not touch Workout', async () => {
+    const services = createAppServices(makeTestDb());
+    const workout = await services.habits.ensureWorkoutHabit();
+    await services.habits.create('Stretch');
+    const smoking = await services.habits.create('Smoking', 'bad');
+    await services.habits.create('Alcohol', 'bad');
+    await services.habits.setDone(smoking.id, addDays(todayLocal(), -2), true);
+    render(
+      <ServicesProvider services={services}>
+        <MemoryRouter><TodayScreen /></MemoryRouter>
+      </ServicesProvider>,
+    );
+    const bad = (await screen.findByRole('heading', { name: 'Bad habits' })).closest('section')!;
+    const good = screen.getByRole('heading', { name: 'Habits' }).closest('section')!;
+    expect(good).toHaveTextContent('Stretch');
+    expect(good).not.toHaveTextContent('Smoking');
+    expect(bad).toHaveTextContent('Smoking');
+    expect(bad).toHaveTextContent('last: 2 days ago');
+    expect(bad).toHaveTextContent('last: never');
+    expect(screen.getByLabelText('Smoking').closest('label')).toHaveClass('bad');
+
+    await userEvent.setup().click(screen.getByLabelText('Smoking'));
+    await vi.waitFor(async () => expect((await services.habits.getLog(smoking.id, todayLocal()))?.done).toBe(true));
+    await vi.waitFor(() => expect(bad).toHaveTextContent('last: today'));
+    expect(await services.habits.getLog(workout.id, todayLocal())).toBeNull();
   });
 
   it('shows the workout habit as (auto) and disabled', async () => {

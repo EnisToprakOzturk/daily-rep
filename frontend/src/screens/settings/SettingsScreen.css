@@ -11,5 +11,8 @@
 .settings .habit-row input { flex: 1; min-width: 0; }
 .settings .habit-add { display: flex; gap: 8px; }
 .settings .habit-add input { flex: 1; min-width: 0; }
+.settings .habit-add .bad-toggle { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.settings .habit-add .bad-toggle input { flex: none; width: 20px; height: 20px; }
+.settings .bad-tag { color: var(--warn); border: 1px solid var(--warn); border-radius: 999px; padding: 0 8px; font-size: 0.75rem; }
 .settings .muted { color: var(--muted); margin: 0; }
 .settings .form-error { color: var(--warn); margin: 0; flex-basis: 100%; }

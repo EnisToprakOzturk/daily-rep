@@ -109,3 +109,23 @@ describe('habitRepo', () => {
     expect(logs.map((l) => l.date).sort()).toEqual(['2026-11-10', '2026-11-11']);
   });
 });
+
+describe('habitRepo — bad habits', () => {
+  it('create with kind bad makes a bad habit; the default is still check', async () => {
+    expect((await repo.create('Smoking', 'bad')).kind).toBe('bad');
+    expect((await repo.create('Read')).kind).toBe('check');
+  });
+
+  it('lastDoneOnOrBefore finds the latest done day, ignoring later, undone and deleted logs', async () => {
+    const h = await repo.create('Smoking', 'bad');
+    await repo.setDone(h.id, '2026-11-01', true);
+    await repo.setDone(h.id, '2026-11-05', true);
+    await repo.setDone(h.id, '2026-11-07', false);
+    await repo.setDone(h.id, '2026-11-12', true);
+    const deleted = await repo.setDone(h.id, '2026-11-06', true);
+    await db.habit_logs.put(softDelete(deleted));
+    expect(await repo.lastDoneOnOrBefore(h.id, '2026-11-10')).toBe('2026-11-05');
+    expect(await repo.lastDoneOnOrBefore(h.id, '2026-11-12')).toBe('2026-11-12');
+    expect(await repo.lastDoneOnOrBefore(h.id, '2026-10-31')).toBeNull();
+  });
+});

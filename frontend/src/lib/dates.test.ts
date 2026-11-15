@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { localDayRangeToIso, todayLocal, toLocalDate } from './dates';
+import { lastSeenText, localDayRangeToIso, todayLocal, toLocalDate } from './dates';
 
 describe('dates', () => {
   it('todayLocal uses local timezone', () => {
@@ -18,5 +18,16 @@ describe('localDayRangeToIso', () => {
       fromIso: '2026-11-08T21:00:00.000Z',
       toIso: '2026-11-15T21:00:00.000Z',
     });
+  });
+});
+
+describe('lastSeenText', () => {
+  it('says never, today, yesterday or N days ago, counted from the day shown', () => {
+    expect(lastSeenText(null, '2026-11-15')).toBe('never');
+    expect(lastSeenText('2026-11-15', '2026-11-15')).toBe('today');
+    expect(lastSeenText('2026-11-14', '2026-11-15')).toBe('yesterday');
+    expect(lastSeenText('2026-11-05', '2026-11-15')).toBe('10 days ago');
+    // Across the DST change at the end of March, days are still whole calendar days.
+    expect(lastSeenText('2026-03-28', '2026-04-02')).toBe('5 days ago');
   });
 });

@@ -492,6 +492,9 @@ describe('SessionScreen — countdown beeps', () => {
       now += 1_000;
       await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent(new RegExp(`^${left}$`)));
     }
+    // The beep is a passive effect that can flush just after the "1" paints.
+    await vi.waitFor(() => expect(beep).toHaveBeenCalledTimes(3));
+    await new Promise((r) => setTimeout(r, 600));
     expect(beep).toHaveBeenCalledTimes(3);
   });
 

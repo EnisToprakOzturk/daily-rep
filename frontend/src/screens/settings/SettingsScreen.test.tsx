@@ -95,6 +95,20 @@ describe('SettingsScreen', () => {
     await waitFor(async () => expect((await s.habits.list({ includeArchived: false })).some((h) => h.id === stretch.id)).toBe(false));
   });
 
+  it('adds a bad habit with the Bad habit box and tags it bad', async () => {
+    const s = make();
+    renderScreen(s);
+    const add = await screen.findByLabelText('New habit name');
+    await waitFor(() => expect(add).toBeEnabled());
+    await userEvent.type(add, 'Smoking');
+    await userEvent.click(screen.getByLabelText('Bad habit'));
+    await userEvent.click(screen.getByRole('button', { name: 'Add habit' }));
+    await waitFor(async () => expect((await s.habits.list({ includeArchived: false })).find((h) => h.name === 'Smoking')?.kind).toBe('bad'));
+    const row = (await screen.findByDisplayValue('Smoking')).closest('li')!;
+    expect(row).toHaveTextContent('bad');
+    expect(screen.getByLabelText('Bad habit')).not.toBeChecked();
+  });
+
   it('does not archive when confirm is declined', async () => {
     const s = make();
     await s.habits.create('Stretch');

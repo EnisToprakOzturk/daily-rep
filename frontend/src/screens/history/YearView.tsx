@@ -25,9 +25,11 @@ export default function YearView({ year }: { year: number }) {
                   <div className="muted strip-name">{habit.name}</div>
                   {/* WHY: bucket count varies by year (53 or 54), so the strip is sized from the data. */}
                   <div className="strip">
-                    {weeks.map((count, i) => (
-                      <i key={i} className="strip-cell" style={{ backgroundImage: `linear-gradient(rgba(74, 222, 128, ${count / 7}), rgba(74, 222, 128, ${count / 7}))` }} />
-                    ))}
+                    {weeks.map((count, i) => {
+                      // Bad habits use the warning red so a dense strip reads as "often", not "good".
+                      const rgb = habit.kind === 'bad' ? '239, 68, 68' : '74, 222, 128';
+                      return <i key={i} className="strip-cell" style={{ backgroundImage: `linear-gradient(rgba(${rgb}, ${count / 7}), rgba(${rgb}, ${count / 7}))` }} />;
+                    })}
                   </div>
                 </div>
               ))}
