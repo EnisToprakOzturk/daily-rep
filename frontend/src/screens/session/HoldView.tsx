@@ -16,9 +16,10 @@ import { useSessionAction } from './useSessionAction';
 function HoldTimer({ target }: { target: number | null }) {
   const { session, clock } = useServices();
   const hold = useStore(session, (s) => s.hold);
-  const now = useNow(clock, hold !== null);
+  const pausedAt = useStore(session, (s) => s.pausedAt);
+  const now = useNow(clock, hold !== null && pausedAt === null);
   if (!hold) return null;
-  const phase = holdPhase(hold, now);
+  const phase = holdPhase(hold, pausedAt ?? now);
 
   if (phase.phase === 'countdown') {
     return (

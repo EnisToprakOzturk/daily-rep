@@ -9,6 +9,7 @@ import RestView from './RestView';
 import EndDialog from './EndDialog';
 import SummaryView from './SummaryView';
 import QuickPicker from './QuickPicker';
+import PausedOverlay from './PausedOverlay';
 import './SessionScreen.css';
 
 function ActiveView({ mode }: { mode: Mode | null }) {
@@ -54,5 +55,10 @@ export default function SessionScreen() {
       </>
     );
   }
-  return <ActiveView mode={mode} />;
+  return (
+    <>
+      <ActiveView mode={mode} />
+      <PausedOverlay />
+    </>
+  );
 }

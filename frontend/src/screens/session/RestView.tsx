@@ -14,16 +14,18 @@ import { useSessionAction } from './useSessionAction';
 export default function RestView() {
   const { session, clock } = useServices();
   const rest = useStore(session, (s) => s.rest);
+  const pausedAt = useStore(session, (s) => s.pausedAt);
   const quick = useStore(session, (s) => s.quick);
   // steps[index] is the upcoming step during rest (store invariant); absent in a quick workout.
   const upcoming = useStore(session, (s) => s.steps[s.index]);
-  const now = useNow(clock, rest !== null);
+  // While paused the timer shows the moment the pause began, so it never visibly runs on.
+  const now = useNow(clock, rest !== null && pausedAt === null);
   const ex = useExercise(upcoming?.exerciseId);
   const name = exerciseName(ex);
   const { pending, error, run } = useSessionAction('RestView');
   const [swapping, setSwapping] = useState(false);
 
-  const remaining = rest ? restRemainingMs(rest, now) : 0;
+  const remaining = rest ? restRemainingMs(rest, pausedAt ?? now) : 0;
   const done = remaining <= 0;
   // ceil while counting down so "0:00" only shows at the real end; overtime counts whole seconds up.
   const display = done ? `+${formatClock(Math.floor(-remaining / 1000))}` : formatClock(Math.ceil(remaining / 1000));

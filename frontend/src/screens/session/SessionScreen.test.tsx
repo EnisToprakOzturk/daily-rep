@@ -353,6 +353,38 @@ describe('SessionScreen — EndDialog', () => {
   });
 });
 
+describe('SessionScreen — pause', () => {
+  it('Pause shows a Paused screen that freezes the rest timer; Resume continues from the same time', async () => {
+    const { s } = await seedDips();
+    await state(s).completeReps(10);
+    now += 30_000;
+    renderSession(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Pause workout' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Paused' });
+    now += 120_000;
+    await vi.waitFor(() => expect(within(dialog).getByRole('timer')).toHaveTextContent('2:00'));
+    expect(screen.getByTestId('rest-view').querySelector('.rest-timer')).toHaveTextContent('1:00');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Resume' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Paused' })).not.toBeInTheDocument());
+    expect(state(s).pausedAt).toBeNull();
+    expect(screen.getByTestId('rest-view').querySelector('.rest-timer')).toHaveTextContent('1:00');
+  });
+
+  it('Pause works during a rep set, and End workout from the Paused screen opens the end dialog', async () => {
+    const { s } = await seedDips();
+    renderSession(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Pause workout' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Paused' });
+    await user.click(within(dialog).getByRole('button', { name: 'End workout' }));
+    expect(await screen.findByRole('dialog', { name: /End workout\?/ })).toBeInTheDocument();
+    expect(state(s).pausedAt).toBeNull();
+  });
+});
+
 describe('SessionScreen — SummaryView', () => {
   it('shows duration, sets done, planned vs actual reps; Save saves and navigates home', async () => {
     const s = newServices();
@@ -384,6 +416,21 @@ describe('SessionScreen — SummaryView', () => {
     const [session] = await s.sessions.list();
     expect(session.id).toBe(sessionId);
     expect(session.ended_at).toBe(new Date(T0 + 210_000).toISOString());
+  });
+
+  it('duration leaves out paused time', async () => {
+    const s = newServices();
+    const dips = await mkExercise(s, 'Dips', 'reps');
+    const routine = await s.routines.create('One');
+    await s.routines.addItem(routine.id, repsItem(dips.id, 1, 10, 90));
+    await state(s).startRoutine(routine.id);
+    await state(s).pause();
+    now += 120_000;
+    await state(s).unpause();
+    now += 60_000;
+    await state(s).completeReps(10);
+    renderSession(s);
+    expect(await screen.findByText('1:00')).toBeInTheDocument();
   });
 
   it('marks a set whose exercise was swapped from the routine slot', async () => {

@@ -6,6 +6,7 @@ import { createExerciseRepo } from '../db/repos/exerciseRepo';
 import { createHabitRepo } from '../db/repos/habitRepo';
 import { createMetaRepo } from '../db/repos/metaRepo';
 import { createSessionStore, type SessionDeps } from './sessionStore';
+import { holdPhase, restRemainingMs } from './timer';
 import { SwapTargetRequiredError, ValidationError } from '../lib/errors';
 import { toLocalDate } from '../lib/dates';
 
@@ -556,5 +557,80 @@ describe('sessionStore — quick mode', () => {
     const second = createSessionStore(makeDeps());
     expect(await second.getState().resume()).toBe(true);
     expect(second.getState()).toMatchObject({ mode: 'pick-exercise', quick: true, index: 1, loggedSetCount: 1 });
+  });
+});
+
+describe('sessionStore — pause', () => {
+  it('a pause freezes the rest countdown and adds to pausedMs', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().completeReps(10);
+    now += 30_000;
+    await store.getState().pause();
+    expect(store.getState().pausedAt).toBe(now);
+    now += 60_000;
+    await store.getState().unpause();
+    const s = store.getState();
+    expect(s.pausedAt).toBeNull();
+    expect(s.pausedMs).toBe(60_000);
+    expect(restRemainingMs(s.rest!, now)).toBe(60_000);
+  });
+
+  it('a pause during the hold countdown resumes it from the same number', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(holdRoutine);
+    store.getState().startHold();
+    now += 1_000;
+    await store.getState().pause();
+    now += 10_000;
+    await store.getState().unpause();
+    expect(holdPhase(store.getState().hold!, now)).toEqual({ phase: 'countdown', secondsLeft: 2 });
+  });
+
+  it('workout actions are refused while paused', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().pause();
+    await expect(store.getState().completeReps(10)).rejects.toBeInstanceOf(ValidationError);
+    await expect(store.getState().pause()).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('unpause without a pause is refused', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await expect(store.getState().unpause()).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('save stores the paused total as paused_seconds', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().completeReps(10);
+    await store.getState().pause();
+    now += 120_000;
+    store.getState().requestEnd();
+    await store.getState().confirmEnd();
+    await store.getState().save();
+    expect((await deps.sessions.list())[0].paused_seconds).toBe(120);
+  });
+
+  it('a relaunch while paused comes back paused and counts the whole gap as paused', async () => {
+    const first = createSessionStore(deps);
+    await first.getState().startRoutine(mainRoutine);
+    await first.getState().pause();
+    now += 300_000;
+    const second = createSessionStore(makeDeps());
+    expect(await second.getState().resume()).toBe(true);
+    expect(second.getState().pausedAt).toBe(T0);
+    await second.getState().unpause();
+    expect(second.getState().pausedMs).toBe(300_000);
+  });
+
+  it('End while paused closes the pause first, then asks to confirm', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().pause();
+    now += 40_000;
+    store.getState().requestEnd();
+    expect(store.getState()).toMatchObject({ mode: 'confirm-end', prevMode: 'set', pausedAt: null, pausedMs: 40_000 });
   });
 });

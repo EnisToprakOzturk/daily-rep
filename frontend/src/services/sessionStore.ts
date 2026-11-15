@@ -48,6 +48,9 @@ export interface SessionData {
   // When the workout actually ended (final set, End confirmed, or Finish). Save stamps this as ended_at
   // so time spent on the summary screen never counts as workout time.
   endedAt: ISO | null;
+  // Wall-clock ms when the current pause began (null = running), and the total of finished pauses.
+  pausedAt: number | null;
+  pausedMs: number;
 }
 
 export interface SessionActions {
@@ -58,6 +61,9 @@ export interface SessionActions {
   startHold(): void;
   stopHold(): Promise<void>;
   extendRest(): void;
+  // Async only so callers can await the snapshot write; the state changes immediately.
+  pause(): Promise<void>;
+  unpause(): Promise<void>;
   nextSet(): Promise<void>;
   swap(exerciseId: string, scope: SwapScope, target?: SwapTarget): Promise<void>;
   requestEnd(): void;
@@ -85,6 +91,8 @@ export interface ActiveSession {
   lastSetId: string | null;
   // Optional: snapshots written before this field existed lack it.
   endedAt?: ISO | null;
+  pausedAt?: number | null;
+  pausedMs?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = { holdCountdown: 3, quickRestSeconds: 90 };
@@ -92,6 +100,7 @@ export const DEFAULT_SETTINGS: Settings = { holdCountdown: 3, quickRestSeconds: 
 const IDLE: SessionData = {
   mode: 'idle', sessionId: null, steps: [], index: 0, rest: null, hold: null,
   lastSetId: null, quick: false, prevMode: null, loggedSetCount: 0, endedAt: null,
+  pausedAt: null, pausedMs: 0,
 };
 
 const ACTIVE_MODES: readonly Mode[] = ['set', 'hold', 'rest', 'pick-exercise'];
@@ -111,10 +120,26 @@ export function createSessionStore(deps: SessionDeps) {
 
   return createStore<SessionState>()((set, get) => {
     function requireMode(action: string, allowed: readonly Mode[]): void {
-      const { mode } = get();
+      const { mode, pausedAt } = get();
       if (!allowed.includes(mode)) {
         throw new ValidationError(`${action}() is not allowed in mode '${mode}' (allowed: ${allowed.join(', ')})`);
       }
+      if (pausedAt !== null) throw new ValidationError(`${action}() is not allowed while paused (mode '${mode}')`);
+    }
+
+    // Shifting the timers' start times by the pause keeps every timer derived from the wall clock while
+    // making the paused stretch invisible to them.
+    function closePause(): void {
+      const { pausedAt, rest, hold, pausedMs } = get();
+      if (pausedAt === null) return;
+      const len = Math.max(0, clock() - pausedAt);
+      set({
+        pausedAt: null,
+        pausedMs: pausedMs + len,
+        rest: rest ? { ...rest, startedAt: rest.startedAt + len } : null,
+        hold: hold ? { ...hold, startedAt: hold.startedAt + len } : null,
+      });
+      logger.debug('sessionStore.closePause', 'pause ended', { pausedForMs: len, totalPausedMs: pausedMs + len });
     }
 
     // Sync actions must not interleave with an in-flight write, or that write's final set() would clobber them.
@@ -146,6 +171,7 @@ export function createSessionStore(deps: SessionDeps) {
       const snapshot: ActiveSession = {
         sessionId: s.sessionId, steps: s.steps, index: s.index, quick: s.quick,
         rest: s.rest, mode: s.mode, lastSetId: s.lastSetId, endedAt: s.endedAt,
+        pausedAt: s.pausedAt, pausedMs: s.pausedMs,
       };
       writeChain = writeChain
         .then(() => meta.set('active_session', snapshot))
@@ -309,6 +335,20 @@ export function createSessionStore(deps: SessionDeps) {
         void persist();
       },
 
+      pause: async () => {
+        requireIdle('pause');
+        requireMode('pause', ACTIVE_MODES);
+        set({ pausedAt: clock() });
+        logger.debug('sessionStore.pause', 'workout paused', { mode: get().mode, index: get().index });
+        await persist();
+      },
+
+      unpause: async () => {
+        if (get().pausedAt === null) throw new ValidationError(`unpause() called while not paused (mode '${get().mode}')`);
+        closePause();
+        await persist();
+      },
+
       nextSet: () => exclusive('nextSet', async () => {
         requireMode('nextSet', ['rest']);
         await writeRestTaken();
@@ -355,6 +395,8 @@ export function createSessionStore(deps: SessionDeps) {
       requestEnd: () => {
         // Deliberately not guarded by requireIdle: an End tap must never be lost. If a write is in
         // flight, landMode() routes its resulting mode into prevMode when it resolves.
+        // Ending while paused counts the pause as paused, not as workout time.
+        if (ACTIVE_MODES.includes(get().mode)) closePause();
         requireMode('requestEnd', ACTIVE_MODES);
         endRequestedAt = get().mode === 'hold' ? clock() : null;
         set((s) => ({ prevMode: s.mode, mode: 'confirm-end' }));
@@ -423,7 +465,7 @@ export function createSessionStore(deps: SessionDeps) {
         const liveSets = await sessions.setsFor(sessionId);
         const kept = liveSets.length > 0;
         if (kept) {
-          const session = await sessions.end(sessionId, get().endedAt ?? nowIso());
+          const session = await sessions.end(sessionId, get().endedAt ?? nowIso(), Math.round(get().pausedMs / 1000));
           const habit = await habits.ensureWorkoutHabit();
           // The habit day is the day the workout started, even if it ran past midnight.
           await habits.setDone(habit.id, toLocalDate(session.started_at), true);
@@ -463,6 +505,8 @@ export function createSessionStore(deps: SessionDeps) {
         set({
           ...IDLE, mode, sessionId: saved.sessionId, steps: saved.steps, index: saved.index, quick: saved.quick,
           rest: saved.rest, lastSetId: saved.lastSetId ?? null, loggedSetCount, endedAt,
+          // Older snapshots predate pausing: not paused, nothing paused yet.
+          pausedAt: mode === 'summary' ? null : (saved.pausedAt ?? null), pausedMs: saved.pausedMs ?? 0,
         });
         logger.debug('sessionStore.resume', 'session resumed', { sessionId: saved.sessionId, mode, index: saved.index });
         return true;

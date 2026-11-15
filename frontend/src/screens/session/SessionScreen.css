@@ -17,6 +17,10 @@
 
 .session-header { display: flex; justify-content: space-between; align-items: center; min-height: 48px; }
 .session-progress { color: var(--muted); font-size: 1rem; font-variant-numeric: tabular-nums; }
+.session-header { gap: 8px; }
+.session-progress { margin-right: auto; }
+.paused { text-align: center; }
+.paused-timer { font-size: 3rem; font-weight: 800; font-variant-numeric: tabular-nums; margin: 8px 0 16px; }
 .session-close {
   width: 48px; height: 48px; border: 0; border-radius: 24px;
   background: var(--surface); color: var(--text); font-size: 1.3rem;

@@ -28,6 +28,7 @@ export default function SummaryView() {
   const { session, sessions, routines, exercises, clock } = services;
   const sessionId = useStore(session, (s) => s.sessionId);
   const endedAt = useStore(session, (s) => s.endedAt);
+  const pausedMs = useStore(session, (s) => s.pausedMs);
   const navigate = useNavigate();
   const { pending, error, run } = useSessionAction('SummaryView');
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -42,7 +43,8 @@ export default function SummaryView() {
         const row = (await sessions.list()).find((s) => s.id === sessionId) ?? null;
         // Same end instant that save() stamps as ended_at, so the summary and history agree.
         const end = endedAt ? Date.parse(endedAt) : clock();
-        const durationS = row ? (end - Date.parse(row.started_at)) / 1000 : null;
+        // Paused time is left out, matching paused_seconds that save() stores.
+        const durationS = row ? Math.max(0, end - Date.parse(row.started_at) - pausedMs) / 1000 : null;
 
         // Planned exercise per routine slot, to flag swaps. A deleted routine just loses the markers.
         const planned = new Map<string, string>();
@@ -77,7 +79,7 @@ export default function SummaryView() {
     return () => {
       cancelled = true;
     };
-  }, [sessionId, endedAt, sessions, routines, exercises, clock]);
+  }, [sessionId, endedAt, pausedMs, sessions, routines, exercises, clock]);
 
   async function save() {
     const ok = await run('save', () => session.getState().save());
