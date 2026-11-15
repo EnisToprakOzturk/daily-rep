@@ -8,6 +8,7 @@ import ExercisePhoto from './ExercisePhoto';
 import NextLine from './NextLine';
 import ErrorLine from './ErrorLine';
 import SwapSheet from './SwapSheet';
+import SetTools from './SetTools';
 import { exerciseName, useExercise } from './exerciseHooks';
 import { formatClock, setLabel, targetLine } from './format';
 import { useNow } from './useNow';
@@ -82,6 +83,7 @@ export default function HoldView({ step, running }: { step: SessionStep; running
         </>
       ) : (
         <>
+          <SetTools onSwap={() => setSwapping(true)} disabled={pending} />
           <button
             type="button"
             className="session-btn primary start"
@@ -90,9 +92,6 @@ export default function HoldView({ step, running }: { step: SessionStep; running
             onClick={() => void run('startHold', () => session.getState().startHold())}
           >
             Start
-          </button>
-          <button type="button" className="session-btn ghost" disabled={pending} onClick={() => setSwapping(true)}>
-            Swap exercise
           </button>
         </>
       )}

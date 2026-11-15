@@ -46,7 +46,12 @@ export default function SwapSheet({ step, onClose }: Props) {
   return (
     <div className="sheet-backdrop">
       <div className="sheet" role="dialog" aria-modal="true" aria-label="Swap exercise">
-        <h2 className="sheet-title">Swap exercise</h2>
+        <div className="sheet-head">
+          <button type="button" className="sheet-back" onClick={onClose}>
+            <span aria-hidden="true">‹ </span>Back
+          </button>
+          <h2 className="sheet-title">Swap exercise</h2>
+        </div>
         <ExerciseSearchList
           excludeId={step.exerciseId}
           selectedId={picked?.id ?? null}

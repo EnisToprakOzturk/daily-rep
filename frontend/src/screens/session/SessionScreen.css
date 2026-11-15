@@ -44,6 +44,10 @@
 .session-btn.danger { background: transparent; color: var(--warn); border: 1px solid var(--warn); }
 .session-btn.ghost { background: transparent; color: var(--muted); border: 0; text-decoration: underline; }
 .session-btn:disabled { opacity: 0.5; }
+.session-tools { display: flex; justify-content: space-between; gap: 12px; }
+.session-btn.tool { flex: 1; min-height: 44px; background: transparent; color: var(--muted); border: 1px solid #3a3a3a; font-size: 0.95rem; }
+.sheet-head { display: flex; align-items: center; gap: 8px; }
+.sheet-back { min-height: 44px; padding: 0 12px 0 0; border: 0; background: transparent; color: var(--accent); font-size: 1rem; }
 
 .rep-counter { display: flex; align-items: center; justify-content: center; gap: 24px; margin: 8px 0; }
 .counter-btn {

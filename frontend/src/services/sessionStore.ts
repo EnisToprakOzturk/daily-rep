@@ -67,6 +67,8 @@ export interface SessionActions {
   nextSet(): Promise<void>;
   // Called when the rest countdown reaches 0: moves on without a tap (routine workouts only).
   finishRest(): Promise<void>;
+  // Drops the current planned set without logging it (routine workouts only).
+  skipSet(): Promise<void>;
   swap(exerciseId: string, scope: SwapScope, target?: SwapTarget): Promise<void>;
   requestEnd(): void;
   cancelEnd(): void;
@@ -378,6 +380,19 @@ export function createSessionStore(deps: SessionDeps) {
           landMode('set', { rest: null });
         }
         logger.debug('sessionStore.finishRest', 'rest over, next set started', { index: get().index, kind: step.kind });
+        await persist();
+      }),
+
+      skipSet: () => exclusive('skipSet', async () => {
+        requireMode('skipSet', ['set']);
+        // A quick workout has no planned sets; "Next exercise" is its way to move on.
+        if (get().quick) throw new ValidationError(`skipSet() is only allowed in a routine workout (mode '${get().mode}')`);
+        const { index, steps } = get();
+        currentStep('skipSet');
+        const next = index + 1;
+        if (next >= steps.length) landMode('summary', { index: next, rest: null, hold: null, endedAt: nowIso() });
+        else landMode('set', { index: next, rest: null, hold: null });
+        logger.debug('sessionStore.skipSet', 'set skipped', { skippedIndex: index, mode: get().mode });
         await persist();
       }),
 

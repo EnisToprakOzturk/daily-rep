@@ -700,3 +700,46 @@ describe('sessionStore — rest ends by itself', () => {
     await expect(store.getState().finishRest()).rejects.toBeInstanceOf(ValidationError);
   });
 });
+
+describe('sessionStore — skip set', () => {
+  it('skipSet logs nothing and opens the next set with no rest', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().skipSet();
+    expect(store.getState()).toMatchObject({ mode: 'set', index: 1, rest: null, loggedSetCount: 0 });
+    expect(await lastSets(store.getState().sessionId!)).toHaveLength(0);
+  });
+
+  it('skipping the last set ends the workout', async () => {
+    const r = await deps.routines.create('Two');
+    await deps.routines.addItem(r.id, { exercise_id: ids.pushups, target_sets: 2, target_reps: 10, target_seconds: null, rest_seconds: 0, superset_group: null });
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(r.id);
+    await store.getState().completeReps(10);
+    now += 30_000;
+    await store.getState().skipSet();
+    expect(store.getState()).toMatchObject({ mode: 'summary', endedAt: new Date(now).toISOString() });
+  });
+
+  it('skipping every set leaves nothing to save, so the empty session is discarded', async () => {
+    const r = await deps.routines.create('One');
+    await deps.routines.addItem(r.id, { exercise_id: ids.pushups, target_sets: 1, target_reps: 10, target_seconds: null, rest_seconds: 0, superset_group: null });
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(r.id);
+    await store.getState().skipSet();
+    await store.getState().save();
+    expect(await deps.sessions.list()).toHaveLength(0);
+  });
+
+  it('skipSet is refused in a quick workout and during rest', async () => {
+    const quick = createSessionStore(deps);
+    await quick.getState().startQuick();
+    await quick.getState().pickQuickExercise(ids.pushups);
+    await expect(quick.getState().skipSet()).rejects.toBeInstanceOf(ValidationError);
+
+    const routine = createSessionStore(makeDeps());
+    await routine.getState().startRoutine(mainRoutine);
+    await routine.getState().completeReps(10);
+    await expect(routine.getState().skipSet()).rejects.toBeInstanceOf(ValidationError);
+  });
+});

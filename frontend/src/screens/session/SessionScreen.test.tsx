@@ -365,6 +365,52 @@ describe('SessionScreen — EndDialog', () => {
   });
 });
 
+describe('SessionScreen — Skip set and Swap placement', () => {
+  const follows = (a: HTMLElement, b: HTMLElement) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it('Swap and Skip set sit above the rep counter, far from Done set', async () => {
+    const { s } = await seedDips();
+    renderSession(s);
+    const swap = await screen.findByRole('button', { name: 'Swap exercise' });
+    const skip = screen.getByRole('button', { name: 'Skip set' });
+    const minus = screen.getByRole('button', { name: 'Decrease reps' });
+    const done = screen.getByRole('button', { name: 'Done set' });
+    expect(follows(swap, minus)).toBe(true);
+    expect(follows(skip, minus)).toBe(true);
+    expect(follows(minus, done)).toBe(true);
+  });
+
+  it('Skip set moves to the next set without logging one', async () => {
+    const { s } = await seedDips();
+    renderSession(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Skip set' }));
+    expect(await screen.findByText('Set 2 of 4')).toBeInTheDocument();
+    expect(state(s).loggedSetCount).toBe(0);
+  });
+
+  it('a timed set shows Swap and Skip set above Start', async () => {
+    const s = newServices();
+    const plank = await mkExercise(s, 'Plank', 'time');
+    const routine = await s.routines.create('Core');
+    await s.routines.addItem(routine.id, { exercise_id: plank.id, target_sets: 2, target_reps: null, target_seconds: 20, rest_seconds: 30, superset_group: null });
+    await state(s).startRoutine(routine.id);
+    renderSession(s);
+    const start = await screen.findByRole('button', { name: 'Start hold' });
+    expect(follows(screen.getByRole('button', { name: 'Swap exercise' }), start)).toBe(true);
+    expect(follows(screen.getByRole('button', { name: 'Skip set' }), start)).toBe(true);
+  });
+
+  it('a quick workout has no Skip set', async () => {
+    const s = newServices();
+    const dips = await mkExercise(s, 'Dips', 'reps');
+    await state(s).startQuick();
+    await state(s).pickQuickExercise(dips.id);
+    renderSession(s);
+    expect(await screen.findByRole('button', { name: 'Done set' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Skip set' })).not.toBeInTheDocument();
+  });
+});
+
 describe('SessionScreen — pause', () => {
   it('Pause shows a Paused screen that freezes the rest timer; Resume continues from the same time', async () => {
     const { s } = await seedDips();
@@ -458,6 +504,18 @@ describe('SessionScreen — SummaryView', () => {
 });
 
 describe('SessionScreen — SwapSheet', () => {
+  it('has a Back button at the top that closes the sheet', async () => {
+    const { s } = await seedDips();
+    renderSession(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Swap exercise' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Swap exercise' });
+    const buttons = within(sheet).getAllByRole('button');
+    expect(buttons[0]).toHaveAccessibleName('Back');
+    await user.click(buttons[0]);
+    expect(screen.queryByRole('dialog', { name: 'Swap exercise' })).not.toBeInTheDocument();
+  });
+
   it('searches, picks a different-kind exercise, asks for target seconds and swaps', async () => {
     const { s, plank } = await seedDips();
     const realSwap = state(s).swap;
