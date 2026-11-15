@@ -30,19 +30,17 @@ export function targetLine(step: SessionStep, isFinal: boolean): string {
   return parts.join(' · ');
 }
 
-export interface RemainingGroup { step: SessionStep; fromSet: number; toSet: number }
+export interface RemainingGroup { step: SessionStep; sets: number }
 
-// Consecutive sets of the same routine slot read as one row ("sets 2–4"); superset partners alternate,
-// so they stay separate rows in the order they will be done.
+// One row per move ("Dips 2 × 10"): superset partners alternate set by set, but the owner wants the
+// totals left, not the order. Rows keep the order each move first comes up.
 export function groupRemaining(steps: SessionStep[]): RemainingGroup[] {
-  const groups: RemainingGroup[] = [];
+  const groups = new Map<string, RemainingGroup>();
   for (const step of steps) {
-    const last = groups[groups.length - 1];
-    if (last && last.step.exerciseId === step.exerciseId && last.step.routineExerciseId === step.routineExerciseId) {
-      last.toSet = step.setNumber;
-    } else {
-      groups.push({ step, fromSet: step.setNumber, toSet: step.setNumber });
-    }
+    const key = `${step.routineExerciseId ?? ''}|${step.exerciseId}`;
+    const g = groups.get(key);
+    if (g) g.sets += 1;
+    else groups.set(key, { step, sets: 1 });
   }
-  return groups;
+  return [...groups.values()];
 }

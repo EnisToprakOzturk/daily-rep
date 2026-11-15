@@ -8,14 +8,14 @@ const step = (exerciseId: string, setNumber: number, over: Partial<SessionStep> 
 });
 
 describe('groupRemaining', () => {
-  it('merges consecutive sets of the same exercise into one row', () => {
+  it('one row per move with how many sets are left', () => {
     const groups = groupRemaining([step('P', 2), step('P', 3), step('S', 1)]);
-    expect(groups.map((g) => [g.step.exerciseId, g.fromSet, g.toSet])).toEqual([['P', 2, 3], ['S', 1, 1]]);
+    expect(groups.map((g) => [g.step.exerciseId, g.sets])).toEqual([['P', 2], ['S', 1]]);
   });
 
-  it('keeps superset partners interleaved, one row each', () => {
-    const groups = groupRemaining([step('D', 1), step('S', 1), step('D', 2)]);
-    expect(groups.map((g) => g.step.exerciseId)).toEqual(['D', 'S', 'D']);
+  it('superset partners collapse to one row each, in the order they come up', () => {
+    const groups = groupRemaining([step('D', 1), step('S', 1), step('D', 2), step('S', 2)]);
+    expect(groups.map((g) => [g.step.exerciseId, g.sets])).toEqual([['D', 2], ['S', 2]]);
   });
 
   it('is empty when nothing remains', () => {

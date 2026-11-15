@@ -226,18 +226,17 @@ describe('SessionScreen — RestView', () => {
     expect(state(s).mode).toBe('hold');
   });
 
-  it('Show remaining reveals every set after the next one, grouped by exercise; tapping again hides it', async () => {
+  it('Show remaining lists each move left with sets × target; tapping again hides it', async () => {
     const { s } = await seedDips();
     await state(s).completeReps(10);
     renderSession(s);
     const user = userEvent.setup();
     // Up next is Dips set 2; after it: Dips 3–4 and Pike 1–3 = 5 sets.
-    const toggle = await screen.findByRole('button', { name: 'Show remaining (5 sets)' });
+    const toggle = await screen.findByRole('button', { name: 'Show remaining (2 moves · 5 sets)' });
     expect(screen.queryByTestId('coming-up')).not.toBeInTheDocument();
     await user.click(toggle);
-    const list = screen.getByTestId('coming-up');
-    await vi.waitFor(() => expect(list).toHaveTextContent('Dips · sets 3–4 of 4 · 10 reps'));
-    expect(list).toHaveTextContent('Pike push-ups · sets 1–3 of 3 · 8 reps');
+    const rows = () => within(screen.getByTestId('coming-up')).getAllByRole('listitem').map((li) => li.textContent);
+    await vi.waitFor(() => expect(rows()).toEqual(['Dips2 × 10', 'Pike push-ups3 × 8']));
     await user.click(screen.getByRole('button', { name: 'Hide remaining' }));
     expect(screen.queryByTestId('coming-up')).not.toBeInTheDocument();
   });
