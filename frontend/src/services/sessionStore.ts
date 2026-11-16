@@ -10,6 +10,7 @@ import { extendRest as extendRestBy, holdPhase, restRemainingMs, type Clock, typ
 import { toLocalDate } from '../lib/dates';
 import { EmptyRoutineError, MissingExerciseError, NotFoundError, SwapTargetRequiredError, ValidationError } from '../lib/errors';
 import { logger } from '../lib/logger';
+import { isValidKg, MAX_WEIGHT_KG } from '../lib/weight';
 
 export type SessionRepo = ReturnType<typeof createSessionRepo>;
 export type RoutineRepo = ReturnType<typeof createRoutineRepo>;
@@ -334,7 +335,7 @@ export function createSessionStore(deps: SessionDeps) {
       // Not exclusive(): it must work while a hold is running, and it touches only the exercise row.
       setWeight: async (kg) => {
         requireMode('setWeight', ['set', 'hold']);
-        if (!Number.isFinite(kg) || kg < 0) throw new ValidationError(`setWeight(): kg must be a finite number >= 0, got ${kg}`);
+        if (!isValidKg(kg)) throw new ValidationError(`setWeight(): kg must be between 0 and ${MAX_WEIGHT_KG}, got ${kg}`);
         const { exerciseId } = currentStep('setWeight');
         const write = weightWrites.then(async () => {
           await exercises.update(exerciseId, { weight_kg: kg });

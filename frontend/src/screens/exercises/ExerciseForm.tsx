@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useServices } from '../../services/container';
 import { resizeImage } from '../../lib/image';
-import { parseKg } from '../../lib/weight';
+import { MAX_WEIGHT_KG, parseKg } from '../../lib/weight';
 import { logger } from '../../lib/logger';
 import { ValidationError } from '../../lib/errors';
 import type { Exercise, Local } from '../../db/types';
@@ -85,7 +85,7 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
     }
     const weightKg = parseKg(weight);
     if (weightKg === 'invalid') {
-      setError('Weight must be 0 or more');
+      setError(`Weight must be between 0 and ${MAX_WEIGHT_KG} kg`);
       return;
     }
     setSaving(true);

@@ -791,6 +791,7 @@ describe('sessionStore — weight', () => {
     await store.getState().startRoutine(mainRoutine);
     await expect(store.getState().setWeight(-2.5)).rejects.toBeInstanceOf(ValidationError);
     await expect(store.getState().setWeight(Number.NaN)).rejects.toBeInstanceOf(ValidationError);
+    await expect(store.getState().setWeight(1000.5)).rejects.toBeInstanceOf(ValidationError);
     await store.getState().completeReps(8);
     expect(store.getState().mode).toBe('rest');
     await expect(store.getState().setWeight(12.5)).rejects.toThrow(/setWeight/);

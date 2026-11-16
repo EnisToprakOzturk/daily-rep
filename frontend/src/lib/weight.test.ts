@@ -31,6 +31,14 @@ describe('parseKg', () => {
     expect(parseKg(' 7.5 ')).toBe(7.5);
     expect(parseKg('0')).toBe(0);
   });
+  it('accepts a comma decimal (Turkish iOS keypad has no dot)', () => {
+    expect(parseKg('12,5')).toBe(12.5);
+  });
+  it('rejects values above 1000 kg so sync never overflows the server column', () => {
+    expect(parseKg('1000')).toBe(1000);
+    expect(parseKg('1000.5')).toBe('invalid');
+    expect(parseKg('1e5')).toBe('invalid');
+  });
   it('rejects negatives and junk', () => {
     expect(parseKg('-5')).toBe('invalid');
     expect(parseKg('abc')).toBe('invalid');

@@ -212,6 +212,16 @@ describe('ExercisesScreen', () => {
       await vi.waitFor(async () => expect((await services.exercises.list())[0]?.weight_kg).toBe(10));
     });
 
+    it('saves a comma-decimal weight', async () => {
+      const services = renderScreen();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+      await user.type(screen.getByLabelText('Name'), 'Dips');
+      await user.type(screen.getByLabelText('Weight (kg)'), '12,5');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(async () => expect((await services.exercises.list())[0]?.weight_kg).toBe(12.5));
+    });
+
     it('blank weight saves null', async () => {
       const services = renderScreen();
       const user = userEvent.setup();
@@ -242,7 +252,7 @@ describe('ExercisesScreen', () => {
       await user.type(screen.getByLabelText('Name'), 'Dips');
       await user.type(screen.getByLabelText('Weight (kg)'), '-5');
       await user.click(screen.getByRole('button', { name: 'Save' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('Weight must be 0 or more');
+      expect(await screen.findByRole('alert')).toHaveTextContent('Weight must be between 0 and 1000 kg');
       expect(await services.exercises.list()).toHaveLength(0);
     });
   });
