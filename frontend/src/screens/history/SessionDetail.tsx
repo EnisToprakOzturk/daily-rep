@@ -3,6 +3,7 @@ import { useServices } from '../../services/container';
 import { NotFoundError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import { toLocalDate } from '../../lib/dates';
+import { withWeight } from '../../lib/weight';
 import type { SetLog, WorkoutSession } from '../../db/types';
 import { dayMonth, durationMinutes } from './format';
 
@@ -16,8 +17,9 @@ interface Loaded {
 const DELETED = 'Deleted exercise';
 
 function valueText(s: SetLog): string {
-  if (s.duration_seconds !== null) return `${s.duration_seconds}s`;
-  return s.reps !== null ? `${s.reps} reps` : '—';
+  // ?? null: rows synced before weight_kg existed lack the field.
+  if (s.duration_seconds !== null) return withWeight(`${s.duration_seconds}s`, s.weight_kg ?? null);
+  return s.reps !== null ? withWeight(`${s.reps} reps`, s.weight_kg ?? null) : '—';
 }
 
 function targetText(s: SetLog): string {

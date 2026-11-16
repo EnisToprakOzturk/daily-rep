@@ -322,6 +322,16 @@ describe('SessionScreen — quick mode', () => {
     expect(state(s).mode).toBe('summary');
   });
 
+  it('summary shows the weight next to a weighted set', async () => {
+    const { s, push } = await seedQuick();
+    await s.exercises.update(push.id, { weight_kg: 10 });
+    await state(s).pickQuickExercise(push.id);
+    await state(s).completeReps(5);
+    renderSession(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Finish' }));
+    expect(await screen.findByText('5 reps @ 10 kg')).toBeInTheDocument();
+  });
+
   it('EndDialog in quick mode says "X sets done"', async () => {
     const { s, push } = await seedQuick();
     await state(s).pickQuickExercise(push.id);

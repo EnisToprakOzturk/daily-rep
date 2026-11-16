@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { withWeight } from '../../lib/weight';
 import { useStore } from 'zustand';
 import { useNavigate } from 'react-router-dom';
 import { useServices } from '../../services/container';
@@ -131,7 +132,7 @@ export default function SummaryView() {
               <li key={set.id}>
                 <span className="summary-ex">{name}</span>
                 {swapped && <span className="summary-swapped">swapped</span>}
-                <span className="summary-val">{set.reps !== null ? `${set.reps} reps` : `${set.duration_seconds ?? 0}s`}</span>
+                <span className="summary-val">{withWeight(set.reps !== null ? `${set.reps} reps` : `${set.duration_seconds ?? 0}s`, set.weight_kg ?? null)}</span>
               </li>
             ))}
           </ul>

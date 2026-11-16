@@ -50,8 +50,9 @@ async function seed() {
   const session = await s.sessions.create(routine.id, at(2026, 11, 9, 10, 0));
   await s.sessions.end(session.id, at(2026, 11, 9, 10, 42));
   const base = { session_id: session.id, routine_exercise_id: slot.id, target_reps: 10, target_seconds: null, duration_seconds: null, rest_taken_seconds: 90, weight_kg: null, completed_at: at(2026, 11, 9, 10, 5) };
-  await s.sessions.addSet({ ...base, exercise_id: dips.id, set_number: 1, reps: 10 });
-  await s.sessions.addSet({ ...base, exercise_id: pike.id, set_number: 2, reps: 8 });
+  // Dips mimics a row synced before weight_kg existed (field missing); Pike was done weighted.
+  await s.sessions.addSet({ ...base, exercise_id: dips.id, set_number: 1, reps: 10, weight_kg: undefined as unknown as null });
+  await s.sessions.addSet({ ...base, exercise_id: pike.id, set_number: 2, reps: 8, weight_kg: 12.5 });
 
   const quick = await s.sessions.create(null, at(2026, 11, 3, 18, 0));
   await s.sessions.end(quick.id, at(2026, 11, 3, 18, 20));
@@ -114,6 +115,7 @@ describe('HistoryScreen', () => {
     expect(within(sets[0]).queryByText(/swapped from/)).toBeNull();
     expect(within(sets[1]).getByText('Pike push-ups')).toBeInTheDocument();
     expect(within(sets[1]).getByText('swapped from Dips')).toBeInTheDocument();
+    expect(within(sets[1]).getByText('8 reps @ 12.5 kg')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByRole('grid', { name: 'Habits this week' })).toBeInTheDocument();
