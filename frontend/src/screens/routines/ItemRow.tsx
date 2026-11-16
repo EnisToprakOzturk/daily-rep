@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Exercise, Local, RoutineExercise } from '../../db/types';
+import { parseKg } from '../../lib/weight';
 
 interface NumberFieldProps {
   label: string;
@@ -37,6 +38,35 @@ export function NumberField({ label, value, min, disabled, onCommit }: NumberFie
   );
 }
 
+// Same draft-then-commit-on-blur pattern as NumberField, but decimal and comma-tolerant.
+// Blank or junk reverts: removing a weight is done by switching the exercise to Bodyweight.
+export function WeightField({ value, disabled, onCommit }: { value: number; disabled: boolean; onCommit: (kg: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    setDraft(String(value));
+  }
+
+  function commit() {
+    const parsed = parseKg(draft);
+    if (typeof parsed !== 'number') {
+      setDraft(String(value));
+      return;
+    }
+    setDraft(String(parsed));
+    if (parsed !== value) onCommit(parsed);
+  }
+
+  return (
+    <label className="item-field">
+      <span>Kg</span>
+      <input type="text" inputMode="decimal" aria-label="Weight (kg)" disabled={disabled} value={draft}
+        onChange={(e) => setDraft(e.target.value)} onBlur={commit} />
+    </label>
+  );
+}
+
 export interface ItemRowProps {
   item: Local<RoutineExercise>;
   exercise: Local<Exercise> | undefined;
@@ -48,6 +78,8 @@ export interface ItemRowProps {
   canMoveDown: boolean;
   onSelect: (selected: boolean) => void;
   onChange: (patch: Partial<RoutineExercise>) => void;
+  // The weight lives on the exercise, not the routine item: changing it here changes it everywhere.
+  onWeightChange: (kg: number) => void;
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
 }
@@ -88,6 +120,9 @@ export default function ItemRow(p: ItemRowProps) {
             onCommit={(v) => p.onChange({ rest_seconds: v })} />
         )}
         {p.inGroup && !p.isLastInGroup && <span className="muted">No rest (superset)</span>}
+        {p.exercise && p.exercise.weight_kg !== null && (
+          <WeightField value={p.exercise.weight_kg} disabled={p.disabled} onCommit={p.onWeightChange} />
+        )}
       </div>
     </li>
   );

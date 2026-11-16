@@ -210,4 +210,44 @@ describe('RoutinesScreen', () => {
     const { items } = await services.routines.get(routine.id);
     expect(items.every((i) => i.superset_group === null)).toBe(true);
   });
+
+  describe('weight', () => {
+    it("a weighted exercise's row edits that exercise's weight (comma decimals too)", async () => {
+      const { services, squat } = await seed();
+      await services.exercises.update(squat.id, { weight_kg: 10 });
+      renderScreen(services);
+      const user = await openRoutine();
+      const row = await screen.findByRole('listitem', { name: 'Squat' });
+      const kg = within(row).getByLabelText('Weight (kg)');
+      await vi.waitFor(() => expect(kg).toHaveValue('10'));
+      await user.clear(kg);
+      await user.type(kg, '12,5');
+      await user.tab();
+      await vi.waitFor(async () => expect((await services.exercises.get(squat.id)).weight_kg).toBe(12.5));
+      expect(within(rowOf('Squat')).getByLabelText('Weight (kg)')).toHaveValue('12.5');
+    });
+
+    it('unweighted exercises show no weight field', async () => {
+      const { services } = await seed();
+      renderScreen(services);
+      await openRoutine();
+      expect(within(await screen.findByRole('listitem', { name: 'Row' })).queryByLabelText('Weight (kg)')).toBeNull();
+    });
+
+    it('junk or blank weight reverts to the stored value and saves nothing', async () => {
+      const { services, squat } = await seed();
+      await services.exercises.update(squat.id, { weight_kg: 10 });
+      renderScreen(services);
+      const user = await openRoutine();
+      const kg = within(await screen.findByRole('listitem', { name: 'Squat' })).getByLabelText('Weight (kg)');
+      await user.clear(kg);
+      await user.type(kg, 'abc');
+      await user.tab();
+      expect(kg).toHaveValue('10');
+      await user.clear(kg);
+      await user.tab();
+      expect(kg).toHaveValue('10');
+      expect((await services.exercises.get(squat.id)).weight_kg).toBe(10);
+    });
+  });
 });
