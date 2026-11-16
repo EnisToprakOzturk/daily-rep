@@ -84,7 +84,7 @@ describe('SessionScreen — SetView', () => {
     expect(await screen.findByAltText('Dips')).toHaveAttribute('src', 'blob:fake');
 
     const next = screen.getByTestId('next-line');
-    await vi.waitFor(() => expect(next).toHaveTextContent('Dips 4 × 10'));
+    await vi.waitFor(() => expect(next).toHaveTextContent('Rest 90s → Dips 4 × 10'));
     expect(within(next).queryByRole('img')).toBeNull();
     expect(next.querySelector('img')).toBeNull();
 
@@ -109,6 +109,8 @@ describe('SessionScreen — SetView', () => {
     await state(s).startRoutine(routine.id);
     renderSession(s);
     expect(await screen.findByText('Target 6 reps · Superset')).toBeInTheDocument();
+    // No rest between superset partners, so NEXT goes straight to the partner.
+    await vi.waitFor(() => expect(screen.getByTestId('next-line')).toHaveTextContent(/NEXT\s*Rows 1 × 8$/));
     await userEvent.setup().click(screen.getByRole('button', { name: 'Done set' }));
     expect(await screen.findByText('Target 8 reps')).toBeInTheDocument();
     expect(screen.getByTestId('next-line')).toHaveTextContent('Last set');
@@ -145,6 +147,16 @@ describe('SessionScreen — SetView', () => {
 });
 
 describe('SessionScreen — HoldView', () => {
+  it('a timed set shows the rest before the next move too', async () => {
+    const s = newServices();
+    const plank = await mkExercise(s, 'Plank', 'time');
+    const routine = await s.routines.create('Holds');
+    await s.routines.addItem(routine.id, { exercise_id: plank.id, target_sets: 2, target_reps: null, target_seconds: 20, rest_seconds: 60, superset_group: null });
+    await state(s).startRoutine(routine.id);
+    renderSession(s);
+    await vi.waitFor(() => expect(screen.getByTestId('next-line')).toHaveTextContent('Rest 60s → Plank 2 × 20s'));
+  });
+
   it('counts 3-2-1, then up; bar goes over-target; Stop logs the hold', async () => {
     const s = newServices();
     const plank = await mkExercise(s, 'Plank', 'time');

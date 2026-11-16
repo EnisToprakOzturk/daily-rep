@@ -54,7 +54,7 @@ export default function SetView({ step }: { step: SessionStep }) {
         Done set
       </button>
       <ErrorLine error={error} />
-      <NextLine step={next} quick={quick} />
+      <NextLine step={next} quick={quick} restSeconds={step.restAfterSeconds} />
       {swapping && <SwapSheet step={step} onClose={() => setSwapping(false)} />}
     </div>
   );
