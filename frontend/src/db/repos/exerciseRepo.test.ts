@@ -10,6 +10,14 @@ beforeEach(() => { db = makeTestDb(); repo = createExerciseRepo(db); });
 const f = (name: string) => ({ name, kind: 'reps' as const, notes: '', has_photo: false });
 
 describe('exerciseRepo', () => {
+  it('create without weight_kg stores null', async () => {
+    const e = await repo.create(f('Dips'));
+    expect((await repo.get(e.id)).weight_kg).toBeNull();
+  });
+  it('create with weight_kg 10 stores 10', async () => {
+    const e = await repo.create({ ...f('Weighted pull-ups'), weight_kg: 10 });
+    expect((await repo.get(e.id)).weight_kg).toBe(10);
+  });
   it("list('pu') matches Pull-ups case-insensitively and skips soft-deleted", async () => {
     await repo.create(f('Pull-ups'));
     await repo.create(f('Squat'));

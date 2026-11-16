@@ -32,11 +32,11 @@ const base = (id: string, updated_at: string, dirty: 0 | 1) => ({ id, updated_at
 function rowFor(table: TableName, id: string, updated_at: string, dirty: 0 | 1): Record<string, unknown> {
   const b = base(id, updated_at, dirty);
   switch (table) {
-    case 'exercises': return { ...b, name: `Ex ${id}`, kind: 'reps', notes: '', has_photo: false };
+    case 'exercises': return { ...b, name: `Ex ${id}`, kind: 'reps', notes: '', has_photo: false, weight_kg: null };
     case 'routines': return { ...b, name: 'R', position: 0 };
     case 'routine_exercises': return { ...b, routine_id: 'r', exercise_id: 'e', position: 0, target_sets: 3, target_reps: 10, target_seconds: null, rest_seconds: 90, superset_group: null };
     case 'workout_sessions': return { ...b, routine_id: null, started_at: T1, ended_at: null, paused_seconds: 0 };
-    case 'set_logs': return { ...b, session_id: 's', exercise_id: 'e', routine_exercise_id: null, set_number: 1, target_reps: 10, target_seconds: null, reps: 8, duration_seconds: null, rest_taken_seconds: null, completed_at: T1 };
+    case 'set_logs': return { ...b, session_id: 's', exercise_id: 'e', routine_exercise_id: null, set_number: 1, target_reps: 10, target_seconds: null, reps: 8, duration_seconds: null, rest_taken_seconds: null, completed_at: T1, weight_kg: null };
     case 'habits': return { ...b, name: 'H', kind: 'check', archived: false, position: 0 };
     case 'habit_logs': return { ...b, habit_id: 'h', date: '2026-11-11', done: true, note: '', duration_minutes: null, distance_m: null, distance_unit: null };
     case 'daily_logs': return { ...b, date: '2026-11-11', sleep_minutes: 420, note: '' };

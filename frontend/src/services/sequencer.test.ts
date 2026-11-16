@@ -7,7 +7,7 @@ const DIPS = 'ex-dips', PIKE = 'ex-pike', PULL = 'ex-pull', LSIT = 'ex-lsit';
 const meta = { updated_at: '2026-01-01T00:00:00Z', deleted_at: null };
 
 const ex = (id: string, kind: 'reps' | 'time'): Exercise =>
-  ({ id, name: id, kind, notes: '', has_photo: false, ...meta });
+  ({ id, name: id, kind, notes: '', has_photo: false, weight_kg: null, ...meta });
 const exMap = new Map<string, Exercise>([
   [DIPS, ex(DIPS, 'reps')], [PIKE, ex(PIKE, 'reps')], [PULL, ex(PULL, 'reps')], [LSIT, ex(LSIT, 'time')],
 ]);

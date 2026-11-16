@@ -232,6 +232,7 @@ export function createSessionStore(deps: SessionDeps) {
         duration_seconds: performed.duration_seconds,
         rest_taken_seconds: skipsRest ? 0 : null,
         completed_at: new Date(completedAt).toISOString(),
+        weight_kg: null,
       };
       const row = await sessions.addSet(fields);
 

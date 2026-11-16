@@ -47,6 +47,14 @@ export class DailyRepDB extends Dexie {
         if (!('paused_seconds' in row)) row.paused_seconds = 0;
       }),
     );
+    // weight_kg null equals the server default (unweighted), so this backfill needs no sync either.
+    this.version(4).stores({}).upgrade(async (tx) => {
+      for (const table of ['exercises', 'set_logs']) {
+        await tx.table(table).toCollection().modify((row: Record<string, unknown>) => {
+          if (!('weight_kg' in row)) row.weight_kg = null;
+        });
+      }
+    });
   }
 }
 

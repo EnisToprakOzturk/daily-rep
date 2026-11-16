@@ -9,7 +9,7 @@ beforeEach(() => { db = makeTestDb(); repo = createSessionRepo(db); });
 
 const set = (session_id: string, n: number) => ({
   session_id, exercise_id: 'e', routine_exercise_id: null, set_number: n, target_reps: 10,
-  target_seconds: null, reps: 10, duration_seconds: null, rest_taken_seconds: null, completed_at: '2026-11-11T10:00:00.000Z',
+  target_seconds: null, reps: 10, duration_seconds: null, rest_taken_seconds: null, weight_kg: null, completed_at: '2026-11-11T10:00:00.000Z',
 });
 
 describe('sessionRepo', () => {

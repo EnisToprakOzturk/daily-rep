@@ -41,6 +41,7 @@ FastAPI · SQLAlchemy 2.x · Alembic · PostgreSQL · psycopg 3 · pytest + http
   Add `CHECK (distance_unit IN ('km','m'))` and `CHECK ((distance_m IS NULL) = (distance_unit IS NULL))`.
   - **Deterministic ids (no server change needed):** `habit_logs.id` is a UUIDv5 derived from `(habit_id, date)` and `daily_logs.id` is a UUIDv5 derived from `date` (`frontend/src/db/ids.ts`). Two offline devices that log the same habit and day, or the same day's sleep/note, therefore send the *same* id, and the normal upsert by `id` with last-write-wins resolves them. They are ordinary UUIDs, so the column type and upsert are unchanged. Keep both unique constraints as a safety net: a violation still means a real bug (e.g. a legacy random-id row), and the client reuses such rows rather than creating a second one.
 - [ ] **`workout_sessions.paused_seconds INTEGER NOT NULL DEFAULT 0`** (added 2026-11-15, see `docs/superpowers/specs/2026-11-15-workout-tweaks-and-bad-habits-design.md`). Total seconds the workout was paused, `CHECK (paused_seconds >= 0)`. The client always sends it. A workout's length is `ended_at - started_at - paused_seconds`.
+- [ ] **`exercises.weight_kg NUMERIC(6,2) NULL` and `set_logs.weight_kg NUMERIC(6,2) NULL`**, both `DEFAULT NULL` (added 2026-11-16, see `docs/superpowers/specs/2026-11-16-weighted-exercises-design.md`). `CHECK (weight_kg >= 0)`. On `exercises` it's the current/default weight, and `NULL` means an unweighted exercise. On `set_logs` it's the weight used for that set. `0` is a real value (a bodyweight set), not the same as `NULL`. Return it as a JSON number, not a string: Pydantic serializes `Decimal` as a string by default, so use `float`.
 - [ ] My advice: **no FK constraints**, or at least `DEFERRABLE INITIALLY DEFERRED`. A sync batch can arrive in any order (a `set_log` before its `workout_session`), and the parent can be soft-deleted.
 - [ ] Pydantic models mirror `types.ts` one-to-one.
 
@@ -54,7 +55,7 @@ Request:
   "changes": {
     "set_logs": [{"id":"7c1…","session_id":"a3…","exercise_id":"e9…","routine_exercise_id":"r2…",
                   "set_number":2,"target_reps":10,"target_seconds":null,"reps":8,
-                  "duration_seconds":null,"rest_taken_seconds":95,
+                  "duration_seconds":null,"rest_taken_seconds":95,"weight_kg":12.5,
                   "completed_at":"2026-11-11T17:42:10.000Z",
                   "updated_at":"2026-11-11T17:42:10.000Z","deleted_at":null}],
     "habit_logs": [ … ]

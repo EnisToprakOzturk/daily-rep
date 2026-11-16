@@ -45,4 +45,20 @@ describe('database', () => {
     expect(await db.workout_sessions.get('s1')).toEqual({ ...old, paused_seconds: 0 });
     db.close();
   });
+
+  it('v4 upgrade backfills weight_kg null on existing exercises and set_logs without dirtying them', async () => {
+    const name = `test-upgrade-${crypto.randomUUID()}`;
+    const v1 = new Dexie(name);
+    v1.version(1).stores(V1_STORES);
+    const ex = { id: 'e1', name: 'Dips', kind: 'reps', notes: '', has_photo: false, updated_at: T, deleted_at: null, _dirty: 0 };
+    const set = { id: 'x1', session_id: 's1', exercise_id: 'e1', reps: 8, updated_at: T, deleted_at: null, _dirty: 0 };
+    await v1.table('exercises').put(ex);
+    await v1.table('set_logs').put(set);
+    v1.close();
+
+    const db = createDb(name);
+    expect(await db.exercises.get('e1')).toEqual({ ...ex, weight_kg: null });
+    expect(await db.set_logs.get('x1')).toEqual({ ...set, weight_kg: null });
+    db.close();
+  });
 });
