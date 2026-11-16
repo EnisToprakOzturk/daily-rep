@@ -9,6 +9,7 @@ import NextLine from './NextLine';
 import ErrorLine from './ErrorLine';
 import SwapSheet from './SwapSheet';
 import SetTools from './SetTools';
+import WeightControl from './WeightControl';
 import { exerciseName, useExercise } from './exerciseHooks';
 import { formatClock, setLabel, targetLine } from './format';
 import { useNow } from './useNow';
@@ -71,6 +72,7 @@ export default function HoldView({ step, running }: { step: SessionStep; running
       <h1 className="session-name">{name}</h1>
       <p className="session-set">{setLabel(step)}</p>
       {line && <p className="session-target">{line}</p>}
+      <WeightControl exerciseId={step.exerciseId} disabled={pending} />
       {running ? (
         <>
           <HoldTimer target={step.targetSeconds} />

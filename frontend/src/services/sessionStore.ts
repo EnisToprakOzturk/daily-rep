@@ -212,8 +212,13 @@ export function createSessionStore(deps: SessionDeps) {
       logger.debug('sessionStore.writeRestTaken', 'rest ended', { lastSetId, restTaken });
     }
 
+    // WHY: weight writes are chained so fast +/+ taps land in order, and logSet waits for the
+    // chain so a Done set right after a tap logs the weight on screen, not the previous one.
+    let weightWrites: Promise<void> = Promise.resolve();
+
     // The exercise row holds the current weight (setWeight writes it there).
     async function currentWeight(exerciseId: string): Promise<number | null> {
+      await weightWrites;
       try {
         return (await exercises.get(exerciseId)).weight_kg ?? null;
       } catch (err) {
@@ -330,9 +335,14 @@ export function createSessionStore(deps: SessionDeps) {
       setWeight: async (kg) => {
         requireMode('setWeight', ['set', 'hold']);
         if (!Number.isFinite(kg) || kg < 0) throw new ValidationError(`setWeight(): kg must be a finite number >= 0, got ${kg}`);
-        const step = currentStep('setWeight');
-        await exercises.update(step.exerciseId, { weight_kg: kg });
-        logger.debug('sessionStore.setWeight', 'weight changed', { exerciseId: step.exerciseId, kg });
+        const { exerciseId } = currentStep('setWeight');
+        const write = weightWrites.then(async () => {
+          await exercises.update(exerciseId, { weight_kg: kg });
+          logger.debug('sessionStore.setWeight', 'weight changed', { exerciseId, kg });
+        });
+        // The chain swallows failures so one bad write can't block every later set; the caller still sees it.
+        weightWrites = write.catch(() => {});
+        await write;
       },
 
       startHold: () => {

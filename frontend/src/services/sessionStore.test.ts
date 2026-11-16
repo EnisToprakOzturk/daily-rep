@@ -797,6 +797,18 @@ describe('sessionStore — weight', () => {
     expect((await deps.exercises.get(ids.pushups)).weight_kg).toBe(10);
   });
 
+  it('a set logged right after an un-awaited setWeight uses the new weight (fast taps)', async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 10 });
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    void store.getState().setWeight(12.5);
+    void store.getState().setWeight(15);
+    await store.getState().completeReps(8);
+    const [set] = await lastSets(store.getState().sessionId!);
+    expect(set.weight_kg).toBe(15);
+    expect((await deps.exercises.get(ids.pushups)).weight_kg).toBe(15);
+  });
+
   it('logs weight_kg null when the exercise was deleted mid-workout', async () => {
     await deps.exercises.update(ids.pushups, { weight_kg: 10 });
     const store = createSessionStore(deps);

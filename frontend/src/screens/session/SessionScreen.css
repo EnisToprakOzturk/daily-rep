@@ -136,3 +136,17 @@
 .summary-ex { flex: 1; }
 .summary-swapped { color: #facc15; font-size: 0.75rem; border: 1px solid #facc15; border-radius: 999px; padding: 1px 8px; }
 .summary-save { margin-top: auto; }
+
+/* Smaller than the rep counter on purpose: weight changes now and then, reps change every set. */
+.weight-control { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.weight-btn {
+  width: 44px; height: 44px; border: 0; border-radius: 12px;
+  background: var(--surface); color: var(--text); font-size: 1.4rem; font-weight: 700;
+}
+.weight-btn:disabled { opacity: 0.4; }
+.weight-value, .weight-input {
+  min-width: 7ch; min-height: 44px; text-align: center; font-size: 1.3rem; font-weight: 700;
+  font-variant-numeric: tabular-nums; color: var(--text);
+}
+.weight-value { border: 0; background: transparent; text-decoration: underline dotted var(--muted); text-underline-offset: 4px; }
+.weight-input { width: 7ch; border: 1px solid var(--accent); border-radius: 10px; background: var(--surface); }

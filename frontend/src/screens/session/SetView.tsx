@@ -8,6 +8,7 @@ import NextLine from './NextLine';
 import ErrorLine from './ErrorLine';
 import SwapSheet from './SwapSheet';
 import SetTools from './SetTools';
+import WeightControl from './WeightControl';
 import { exerciseName, useExercise } from './exerciseHooks';
 import { setLabel, targetLine } from './format';
 import { useSessionAction } from './useSessionAction';
@@ -33,6 +34,7 @@ export default function SetView({ step }: { step: SessionStep }) {
       <h1 className="session-name">{name}</h1>
       <p className="session-set">{setLabel(step)}</p>
       {line && <p className="session-target">{line}</p>}
+      <WeightControl exerciseId={step.exerciseId} disabled={pending} />
       <SetTools onSwap={() => setSwapping(true)} disabled={pending} />
       <div className="rep-counter">
         <button type="button" className="counter-btn" aria-label="Decrease reps" disabled={count <= 0} onClick={() => setCount(count - 1)}>
