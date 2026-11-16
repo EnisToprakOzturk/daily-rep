@@ -202,55 +202,73 @@ describe('ExercisesScreen', () => {
   });
 
   describe('weight', () => {
-    it('saves a typed weight', async () => {
-      const services = renderScreen();
+    async function openNew(name: string) {
       const user = userEvent.setup();
       await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
-      await user.type(screen.getByLabelText('Name'), 'Weighted pull-ups');
-      await user.type(screen.getByLabelText('Weight (kg)'), '10');
-      await user.click(screen.getByRole('button', { name: 'Save' }));
-      await vi.waitFor(async () => expect((await services.exercises.list())[0]?.weight_kg).toBe(10));
-    });
+      await user.type(screen.getByLabelText('Name'), name);
+      return user;
+    }
 
-    it('saves a comma-decimal weight', async () => {
+    it('defaults to Bodyweight with no weight field, and saves null', async () => {
       const services = renderScreen();
-      const user = userEvent.setup();
-      await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
-      await user.type(screen.getByLabelText('Name'), 'Dips');
-      await user.type(screen.getByLabelText('Weight (kg)'), '12,5');
-      await user.click(screen.getByRole('button', { name: 'Save' }));
-      await vi.waitFor(async () => expect((await services.exercises.list())[0]?.weight_kg).toBe(12.5));
-    });
-
-    it('blank weight saves null', async () => {
-      const services = renderScreen();
-      const user = userEvent.setup();
-      await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
-      await user.type(screen.getByLabelText('Name'), 'Pull-ups');
+      const user = await openNew('Pull-ups');
+      expect(screen.getByLabelText('Bodyweight')).toBeChecked();
+      expect(screen.queryByLabelText('Weight (kg)')).toBeNull();
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await vi.waitFor(async () => expect(await services.exercises.list()).toHaveLength(1));
       expect((await services.exercises.list())[0].weight_kg).toBeNull();
     });
 
-    it('editing shows the stored weight and clearing it saves null', async () => {
+    it('choosing Weighted shows the weight field starting at 0', async () => {
+      const services = renderScreen();
+      const user = await openNew('Weighted pull-ups');
+      await user.click(screen.getByLabelText('Weighted'));
+      expect(screen.getByLabelText('Weight (kg)')).toHaveValue('0');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(async () => expect((await services.exercises.list())[0]?.weight_kg).toBe(0));
+    });
+
+    it('saves a typed weight, comma decimals included', async () => {
+      const services = renderScreen();
+      const user = await openNew('Dips');
+      await user.click(screen.getByLabelText('Weighted'));
+      const field = screen.getByLabelText('Weight (kg)');
+      await user.clear(field);
+      await user.type(field, '12,5');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(async () => expect((await services.exercises.list())[0]?.weight_kg).toBe(12.5));
+    });
+
+    it('a blank weight on a Weighted exercise saves 0', async () => {
+      const services = renderScreen();
+      const user = await openNew('Dips');
+      await user.click(screen.getByLabelText('Weighted'));
+      await user.clear(screen.getByLabelText('Weight (kg)'));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(async () => expect((await services.exercises.list())[0]?.weight_kg).toBe(0));
+    });
+
+    it('editing a weighted exercise shows Weighted and its weight; switching to Bodyweight saves null', async () => {
       const services = createAppServices(makeTestDb());
       const ex = await services.exercises.create({ name: 'Dips', kind: 'reps', notes: '', has_photo: false, weight_kg: 12.5 });
       renderScreen(services);
       const user = userEvent.setup();
       await user.click(await screen.findByText('Dips'));
-      const field = await screen.findByLabelText('Weight (kg)');
-      expect(field).toHaveValue('12.5');
-      await user.clear(field);
+      expect(await screen.findByLabelText('Weighted')).toBeChecked();
+      expect(screen.getByLabelText('Weight (kg)')).toHaveValue('12.5');
+      await user.click(screen.getByLabelText('Bodyweight'));
+      expect(screen.queryByLabelText('Weight (kg)')).toBeNull();
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await vi.waitFor(async () => expect((await services.exercises.get(ex.id)).weight_kg).toBeNull());
     });
 
     it('rejects a negative weight', async () => {
       const services = renderScreen();
-      const user = userEvent.setup();
-      await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
-      await user.type(screen.getByLabelText('Name'), 'Dips');
-      await user.type(screen.getByLabelText('Weight (kg)'), '-5');
+      const user = await openNew('Dips');
+      await user.click(screen.getByLabelText('Weighted'));
+      const field = screen.getByLabelText('Weight (kg)');
+      await user.clear(field);
+      await user.type(field, '-5');
       await user.click(screen.getByRole('button', { name: 'Save' }));
       expect(await screen.findByRole('alert')).toHaveTextContent('Weight must be between 0 and 1000 kg');
       expect(await services.exercises.list()).toHaveLength(0);

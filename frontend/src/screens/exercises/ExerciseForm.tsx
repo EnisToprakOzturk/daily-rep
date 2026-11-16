@@ -18,8 +18,9 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
   const [name, setName] = useState(exercise?.name ?? '');
   const [kind, setKind] = useState<Exercise['kind']>(exercise?.kind ?? 'reps');
   const [notes, setNotes] = useState(exercise?.notes ?? '');
-  // A string draft so the field can be blank (= unweighted) while typing.
-  const [weight, setWeight] = useState(exercise?.weight_kg == null ? '' : String(exercise.weight_kg));
+  const [weighted, setWeighted] = useState(exercise?.weight_kg != null);
+  // A string draft so the field can be cleared while typing.
+  const [weight, setWeight] = useState(exercise?.weight_kg == null ? '0' : String(exercise.weight_kg));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // Saving mid-resize would store the exercise without the photo the user just picked.
@@ -83,7 +84,8 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
       setError('Name is required');
       return;
     }
-    const weightKg = parseKg(weight);
+    // Blank on a Weighted exercise means 0, not unweighted: Bodyweight is the way to say "no weight".
+    const weightKg = weighted ? (parseKg(weight) ?? 0) : null;
     if (weightKg === 'invalid') {
       setError(`Weight must be between 0 and ${MAX_WEIGHT_KG} kg`);
       return;
@@ -142,12 +144,25 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
           Time
         </label>
       </fieldset>
-      <label>
-        Weight (kg)
-        <input type="text" inputMode="decimal" value={weight} aria-describedby="weight-hint"
-          onChange={(e) => setWeight(e.target.value)} />
-      </label>
-      <small id="weight-hint" className="form-hint">Leave blank if unweighted</small>
+      <fieldset>
+        <legend>Load</legend>
+        <label>
+          <input type="radio" name="load" checked={!weighted} onChange={() => setWeighted(false)} />
+          Bodyweight
+        </label>
+        <label>
+          <input type="radio" name="load" checked={weighted} onChange={() => setWeighted(true)} />
+          Weighted
+        </label>
+      </fieldset>
+      {weighted && (
+        <div className="weight-row">
+          <span aria-hidden="true">Weight</span>
+          <input type="text" inputMode="decimal" aria-label="Weight (kg)" value={weight}
+            onChange={(e) => setWeight(e.target.value)} onFocus={(e) => e.target.select()} />
+          <span className="muted">kg</span>
+        </div>
+      )}
       <label>
         Notes
         <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />

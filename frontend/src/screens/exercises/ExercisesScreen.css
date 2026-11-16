@@ -20,5 +20,8 @@
 .exercise-preview { display: flex; align-items: center; gap: 12px; }
 .exercise-preview img { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; }
 .form-error { color: var(--warn); margin: 0; }
-.form-hint { color: var(--muted); margin: -0.5rem 0 0; font-size: 0.85rem; }
+/* Same compact inline look as the Sleep [ ]h [ ]m row on Today. */
+.weight-row { display: flex; align-items: center; gap: 6px; }
+.weight-row .muted { color: var(--muted); }
+.weight-row input { width: 72px; background: var(--bg); color: var(--text); border: 1px solid #333; border-radius: 8px; padding: 8px; font: inherit; text-align: right; }
 .exercise-form-actions { display: flex; gap: 8px; }
