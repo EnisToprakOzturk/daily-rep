@@ -200,4 +200,50 @@ describe('ExercisesScreen', () => {
       confirm.mockRestore();
     });
   });
+
+  describe('weight', () => {
+    it('saves a typed weight', async () => {
+      const services = renderScreen();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+      await user.type(screen.getByLabelText('Name'), 'Weighted pull-ups');
+      await user.type(screen.getByLabelText('Weight (kg)'), '10');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(async () => expect((await services.exercises.list())[0]?.weight_kg).toBe(10));
+    });
+
+    it('blank weight saves null', async () => {
+      const services = renderScreen();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+      await user.type(screen.getByLabelText('Name'), 'Pull-ups');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(async () => expect(await services.exercises.list()).toHaveLength(1));
+      expect((await services.exercises.list())[0].weight_kg).toBeNull();
+    });
+
+    it('editing shows the stored weight and clearing it saves null', async () => {
+      const services = createAppServices(makeTestDb());
+      const ex = await services.exercises.create({ name: 'Dips', kind: 'reps', notes: '', has_photo: false, weight_kg: 12.5 });
+      renderScreen(services);
+      const user = userEvent.setup();
+      await user.click(await screen.findByText('Dips'));
+      const field = await screen.findByLabelText('Weight (kg)');
+      expect(field).toHaveValue('12.5');
+      await user.clear(field);
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(async () => expect((await services.exercises.get(ex.id)).weight_kg).toBeNull());
+    });
+
+    it('rejects a negative weight', async () => {
+      const services = renderScreen();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+      await user.type(screen.getByLabelText('Name'), 'Dips');
+      await user.type(screen.getByLabelText('Weight (kg)'), '-5');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Weight must be 0 or more');
+      expect(await services.exercises.list()).toHaveLength(0);
+    });
+  });
 });

@@ -20,4 +20,5 @@
 .exercise-preview { display: flex; align-items: center; gap: 12px; }
 .exercise-preview img { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; }
 .form-error { color: var(--warn); margin: 0; }
+.form-hint { color: var(--muted); margin: -0.5rem 0 0; font-size: 0.85rem; }
 .exercise-form-actions { display: flex; gap: 8px; }

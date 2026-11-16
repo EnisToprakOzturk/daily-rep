@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useServices } from '../../services/container';
 import { resizeImage } from '../../lib/image';
+import { parseKg } from '../../lib/weight';
 import { logger } from '../../lib/logger';
 import { ValidationError } from '../../lib/errors';
 import type { Exercise, Local } from '../../db/types';
@@ -17,6 +18,8 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
   const [name, setName] = useState(exercise?.name ?? '');
   const [kind, setKind] = useState<Exercise['kind']>(exercise?.kind ?? 'reps');
   const [notes, setNotes] = useState(exercise?.notes ?? '');
+  // A string draft so the field can be blank (= unweighted) while typing.
+  const [weight, setWeight] = useState(exercise?.weight_kg == null ? '' : String(exercise.weight_kg));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // Saving mid-resize would store the exercise without the photo the user just picked.
@@ -80,9 +83,14 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
       setError('Name is required');
       return;
     }
+    const weightKg = parseKg(weight);
+    if (weightKg === 'invalid') {
+      setError('Weight must be 0 or more');
+      return;
+    }
     setSaving(true);
     try {
-      const fields = { name: name.trim(), kind, notes };
+      const fields = { name: name.trim(), kind, notes, weight_kg: weightKg };
       let id = exerciseId ?? createdId.current;
       if (id) await exercises.update(id, fields);
       else {
@@ -134,6 +142,12 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
           Time
         </label>
       </fieldset>
+      <label>
+        Weight (kg)
+        <input type="text" inputMode="decimal" value={weight} aria-describedby="weight-hint"
+          onChange={(e) => setWeight(e.target.value)} />
+      </label>
+      <small id="weight-hint" className="form-hint">Leave blank if unweighted</small>
       <label>
         Notes
         <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
