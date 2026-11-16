@@ -743,3 +743,67 @@ describe('sessionStore — skip set', () => {
     await expect(routine.getState().skipSet()).rejects.toBeInstanceOf(ValidationError);
   });
 });
+
+describe('sessionStore — weight', () => {
+  it("completeReps logs the exercise's weight_kg", async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 10 });
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().completeReps(8);
+    const [set] = await lastSets(store.getState().sessionId!);
+    expect(set.weight_kg).toBe(10);
+  });
+
+  it('unweighted exercise logs weight_kg null', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().completeReps(8);
+    const [set] = await lastSets(store.getState().sessionId!);
+    expect(set.weight_kg).toBeNull();
+  });
+
+  it('setWeight updates the exercise default and the next set logs it', async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 10 });
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().setWeight(12.5);
+    await store.getState().completeReps(8);
+    const [set] = await lastSets(store.getState().sessionId!);
+    expect(set.weight_kg).toBe(12.5);
+    expect((await deps.exercises.get(ids.pushups)).weight_kg).toBe(12.5);
+  });
+
+  it('setWeight during a hold is logged by stopHold', async () => {
+    await deps.exercises.update(ids.plank, { weight_kg: 5 });
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(holdRoutine);
+    store.getState().startHold();
+    now += 3000 + 10_000;
+    await store.getState().setWeight(10);
+    await store.getState().stopHold();
+    const [set] = await lastSets(store.getState().sessionId!);
+    expect(set).toMatchObject({ duration_seconds: 10, weight_kg: 10 });
+  });
+
+  it('setWeight rejects negative and NaN, and is not allowed during rest', async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 10 });
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await expect(store.getState().setWeight(-2.5)).rejects.toBeInstanceOf(ValidationError);
+    await expect(store.getState().setWeight(Number.NaN)).rejects.toBeInstanceOf(ValidationError);
+    await store.getState().completeReps(8);
+    expect(store.getState().mode).toBe('rest');
+    await expect(store.getState().setWeight(12.5)).rejects.toThrow(/setWeight/);
+    expect((await deps.exercises.get(ids.pushups)).weight_kg).toBe(10);
+  });
+
+  it('logs weight_kg null when the exercise was deleted mid-workout', async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 10 });
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await deps.exercises.remove(ids.pushups);
+    await store.getState().completeReps(8);
+    const [set] = await lastSets(store.getState().sessionId!);
+    expect(set).toMatchObject({ reps: 8, weight_kg: null });
+  });
+});

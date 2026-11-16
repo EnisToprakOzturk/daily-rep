@@ -58,6 +58,8 @@ export interface SessionActions {
   startQuick(): Promise<void>;
   pickQuickExercise(exerciseId: string): Promise<void>;
   completeReps(reps: number): Promise<void>;
+  // Writes straight to the exercise row: a mid-workout change carries to later sets and the next workout.
+  setWeight(kg: number): Promise<void>;
   startHold(): void;
   stopHold(): Promise<void>;
   extendRest(): void;
@@ -210,6 +212,17 @@ export function createSessionStore(deps: SessionDeps) {
       logger.debug('sessionStore.writeRestTaken', 'rest ended', { lastSetId, restTaken });
     }
 
+    // The exercise row holds the current weight (setWeight writes it there).
+    async function currentWeight(exerciseId: string): Promise<number | null> {
+      try {
+        return (await exercises.get(exerciseId)).weight_kg ?? null;
+      } catch (err) {
+        // An exercise deleted mid-workout must not lose the set; it just has no weight to record.
+        if (err instanceof NotFoundError) return null;
+        throw err;
+      }
+    }
+
     async function logSet(
       performed: { reps: number | null; duration_seconds: number | null },
       { ending = false }: { ending?: boolean } = {},
@@ -220,6 +233,7 @@ export function createSessionStore(deps: SessionDeps) {
       const isFinal = ending || (!quick && index === steps.length - 1);
       // Superset partners (rest 0) are back to back: record an explicit 0 rather than "unknown".
       const skipsRest = !quick && !isFinal && step.restAfterSeconds === 0;
+      const weightKg = await currentWeight(step.exerciseId);
       const completedAt = clock();
       const fields: SetFields = {
         session_id: sessionId!,
@@ -232,7 +246,7 @@ export function createSessionStore(deps: SessionDeps) {
         duration_seconds: performed.duration_seconds,
         rest_taken_seconds: skipsRest ? 0 : null,
         completed_at: new Date(completedAt).toISOString(),
-        weight_kg: null,
+        weight_kg: weightKg,
       };
       const row = await sessions.addSet(fields);
 
@@ -248,7 +262,7 @@ export function createSessionStore(deps: SessionDeps) {
         rest, hold: null, lastSetId: row.id, index: index + 1, loggedSetCount: get().loggedSetCount + 1,
         endedAt: isFinal ? fields.completed_at : null,
       });
-      logger.debug('sessionStore.logSet', 'set logged', { setId: row.id, index, mode, ...performed });
+      logger.debug('sessionStore.logSet', 'set logged', { setId: row.id, index, mode, ...performed, weightKg });
       await persist();
     }
 
@@ -311,6 +325,15 @@ export function createSessionStore(deps: SessionDeps) {
         if (!Number.isInteger(reps) || reps < 0) throw new ValidationError(`completeReps(): reps must be a non-negative integer, got ${reps}`);
         await logSet({ reps, duration_seconds: null });
       }),
+
+      // Not exclusive(): it must work while a hold is running, and it touches only the exercise row.
+      setWeight: async (kg) => {
+        requireMode('setWeight', ['set', 'hold']);
+        if (!Number.isFinite(kg) || kg < 0) throw new ValidationError(`setWeight(): kg must be a finite number >= 0, got ${kg}`);
+        const step = currentStep('setWeight');
+        await exercises.update(step.exerciseId, { weight_kg: kg });
+        logger.debug('sessionStore.setWeight', 'weight changed', { exerciseId: step.exerciseId, kg });
+      },
 
       startHold: () => {
         requireIdle('startHold');
