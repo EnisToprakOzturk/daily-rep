@@ -83,7 +83,7 @@ export default function RestView() {
           <button type="button" className="session-btn rest-btn" disabled={pending} onClick={() => setSwapping(true)}>
             Swap exercise
           </button>
-          <ComingUp after={steps.slice(index + 1)} />
+          <ComingUp left={steps.slice(index)} />
         </section>
       ) : null}
       {swapping && upcoming && <SwapSheet step={upcoming} onClose={() => setSwapping(false)} />}

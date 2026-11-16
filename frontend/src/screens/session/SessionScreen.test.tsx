@@ -231,14 +231,32 @@ describe('SessionScreen — RestView', () => {
     await state(s).completeReps(10);
     renderSession(s);
     const user = userEvent.setup();
-    // Up next is Dips set 2; after it: Dips 3–4 and Pike 1–3 = 5 sets.
-    const toggle = await screen.findByRole('button', { name: 'Show remaining (2 moves · 5 sets)' });
+    // Everything left, up-next set included: Dips 2–4 and Pike 1–3 = 6 sets.
+    const toggle = await screen.findByRole('button', { name: 'Show remaining (2 moves · 6 sets)' });
     expect(screen.queryByTestId('coming-up')).not.toBeInTheDocument();
     await user.click(toggle);
     const rows = () => within(screen.getByTestId('coming-up')).getAllByRole('listitem').map((li) => li.textContent);
-    await vi.waitFor(() => expect(rows()).toEqual(['Dips2 × 10', 'Pike push-ups3 × 8']));
+    await vi.waitFor(() => expect(rows()).toEqual(['Dips3 × 10', 'Pike push-ups3 × 8']));
     await user.click(screen.getByRole('button', { name: 'Hide remaining' }));
     expect(screen.queryByTestId('coming-up')).not.toBeInTheDocument();
+  });
+
+  it('a superset shows the same sets left for both moves after a round', async () => {
+    const s = newServices();
+    const a = await mkExercise(s, 'Pull-ups', 'reps');
+    const b = await mkExercise(s, 'Squat', 'reps');
+    const routine = await s.routines.create('Pull and squat');
+    const i1 = await s.routines.addItem(routine.id, repsItem(a.id, 3, 8, 0));
+    const i2 = await s.routines.addItem(routine.id, repsItem(b.id, 3, 10, 90));
+    await s.routines.groupSuperset([i1.id, i2.id], 3);
+    await state(s).startRoutine(routine.id);
+    await state(s).completeReps(8);
+    await state(s).completeReps(10); // round 1 done → rest
+    renderSession(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Show remaining (2 moves · 4 sets)' }));
+    const rows = within(screen.getByTestId('coming-up')).getAllByRole('listitem').map((li) => li.textContent);
+    await vi.waitFor(() => expect(rows).toEqual(['Pull-ups2 × 8', 'Squat2 × 10']));
   });
 
   it('no Show remaining when the next set is the last one', async () => {

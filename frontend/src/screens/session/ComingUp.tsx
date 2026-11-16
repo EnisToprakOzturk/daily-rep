@@ -16,12 +16,15 @@ function Row({ group }: { group: RemainingGroup }) {
 }
 
 // Collapsed by default: the rest screen's job is the next exercise; the full list is on request.
-export default function ComingUp({ after }: { after: SessionStep[] }) {
+// WHY the up-next set is counted: in a superset the next round is both moves back to back, so
+// leaving it out made the first move look one set short of its partner.
+export default function ComingUp({ left }: { left: SessionStep[] }) {
   const [open, setOpen] = useState(false);
-  if (after.length === 0) return null;
-  const groups = groupRemaining(after);
+  // Only the up-next set left: UP NEXT already says everything.
+  if (left.length <= 1) return null;
+  const groups = groupRemaining(left);
   const moves = `${groups.length} ${groups.length === 1 ? 'move' : 'moves'}`;
-  const sets = `${after.length} ${after.length === 1 ? 'set' : 'sets'}`;
+  const sets = `${left.length} sets`;
   const label = open ? 'Hide remaining' : `Show remaining (${moves} · ${sets})`;
   return (
     <div className="coming-up">
