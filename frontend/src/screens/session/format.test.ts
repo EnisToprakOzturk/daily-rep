@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionStep } from '../../services/sequencer';
-import { groupRemaining } from './format';
+import type { SetLog } from '../../db/types';
+import { groupBlocks, groupRemaining, setsText } from './format';
 
 const step = (exerciseId: string, setNumber: number, over: Partial<SessionStep> = {}): SessionStep => ({
   routineExerciseId: `item-${exerciseId}`, exerciseId, kind: 'reps', setNumber, totalSets: 3,
@@ -20,5 +21,43 @@ describe('groupRemaining', () => {
 
   it('is empty when nothing remains', () => {
     expect(groupRemaining([])).toEqual([]);
+  });
+});
+
+describe('groupBlocks', () => {
+  const g = (xs: [string, string | null][]) => groupBlocks(xs, ([, grp]) => grp).map((b) => b.map(([n]) => n));
+
+  it('keeps solo items as blocks of one', () => {
+    expect(g([['A', null], ['B', null]])).toEqual([['A'], ['B']]);
+  });
+
+  it('puts neighbours sharing a superset group in one block', () => {
+    expect(g([['A', null], ['D', 'x'], ['S', 'x'], ['C', null]])).toEqual([['A'], ['D', 'S'], ['C']]);
+  });
+
+  it('two different supersets back to back stay apart', () => {
+    expect(g([['D', 'x'], ['S', 'x'], ['P', 'y'], ['Q', 'y']])).toEqual([['D', 'S'], ['P', 'Q']]);
+  });
+
+  it('is empty for no items', () => {
+    expect(groupBlocks([], () => null)).toEqual([]);
+  });
+});
+
+describe('setsText', () => {
+  const log = (over: Partial<SetLog>): SetLog => ({
+    id: 'x', updated_at: '', deleted_at: null, session_id: 's', exercise_id: 'e', routine_exercise_id: null,
+    set_number: 1, target_reps: null, target_seconds: null, reps: null, duration_seconds: null,
+    rest_taken_seconds: null, completed_at: '', weight_kg: null, ...over,
+  });
+
+  it('joins the sets of a move with one unit', () => {
+    expect(setsText([log({ reps: 10 }), log({ reps: 8 })])).toBe('10 · 8 reps');
+    expect(setsText([log({ duration_seconds: 30 }), log({ duration_seconds: 25 })])).toBe('30s · 25s');
+  });
+
+  it('shows the weight once when it never changed, per set when it did', () => {
+    expect(setsText([log({ reps: 10, weight_kg: 20 }), log({ reps: 8, weight_kg: 20 })])).toBe('10 · 8 reps @ 20 kg');
+    expect(setsText([log({ reps: 10, weight_kg: 20 }), log({ reps: 8, weight_kg: 22.5 })])).toBe('10 reps @ 20 kg · 8 reps @ 22.5 kg');
   });
 });

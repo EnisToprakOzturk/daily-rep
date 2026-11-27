@@ -267,8 +267,32 @@ describe('SessionScreen — RestView', () => {
     renderSession(s);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Show remaining (2 moves · 4 sets)' }));
-    const rows = within(screen.getByTestId('coming-up')).getAllByRole('listitem').map((li) => li.textContent);
-    await vi.waitFor(() => expect(rows).toEqual(['Pull-ups2 × 8', 'Squat2 × 10']));
+    const block = within(screen.getByTestId('coming-up')).getByTestId('superset-block');
+    await vi.waitFor(() =>
+      expect(within(block).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Pull-ups2 × 8', 'Squat2 × 10']),
+    );
+    expect(block).toHaveTextContent(/^Superset/);
+  });
+
+  it('Show remaining boxes the superset moves together, solo moves stay outside', async () => {
+    const s = newServices();
+    const push = await mkExercise(s, 'Pushups', 'reps');
+    const a = await mkExercise(s, 'Pull-ups', 'reps');
+    const b = await mkExercise(s, 'Squat', 'reps');
+    const routine = await s.routines.create('Mixed');
+    await s.routines.addItem(routine.id, repsItem(push.id, 2, 10, 60));
+    const i1 = await s.routines.addItem(routine.id, repsItem(a.id, 2, 8, 0));
+    const i2 = await s.routines.addItem(routine.id, repsItem(b.id, 2, 10, 90));
+    await s.routines.groupSuperset([i1.id, i2.id], 2);
+    await state(s).startRoutine(routine.id);
+    await state(s).completeReps(10);
+    renderSession(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Show remaining/ }));
+    const list = screen.getByTestId('coming-up');
+    await vi.waitFor(() => expect(list).toHaveTextContent('Pushups1 × 10'));
+    const block = within(list).getByTestId('superset-block');
+    expect(within(block).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Pull-ups2 × 8', 'Squat2 × 10']);
+    expect(block).not.toHaveTextContent('Pushups');
   });
 
   it('no Show remaining when the next set is the last one', async () => {
@@ -360,6 +384,32 @@ describe('SessionScreen — quick mode', () => {
     renderSession(s);
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Finish' }));
     expect(await screen.findByText('5 reps @ 10 kg')).toBeInTheDocument();
+  });
+
+  it('summary lists one row per move with every set, superset moves boxed together', async () => {
+    const s = newServices();
+    const push = await mkExercise(s, 'Pushups', 'reps');
+    const a = await mkExercise(s, 'Pull-ups', 'reps');
+    const b = await mkExercise(s, 'Squat', 'reps');
+    const routine = await s.routines.create('Mixed');
+    await s.routines.addItem(routine.id, repsItem(push.id, 2, 10, 60));
+    const i1 = await s.routines.addItem(routine.id, repsItem(a.id, 2, 8, 0));
+    const i2 = await s.routines.addItem(routine.id, repsItem(b.id, 2, 10, 90));
+    await s.routines.groupSuperset([i1.id, i2.id], 2);
+    await state(s).startRoutine(routine.id);
+    const tick = async (reps: number) => { now += 1_000; await state(s).completeReps(reps); };
+    await tick(10); await state(s).nextSet(); await tick(9); await state(s).nextSet();
+    await tick(8); await tick(10); await state(s).nextSet(); await tick(7); await tick(12);
+    expect(state(s).mode).toBe('summary');
+    renderSession(s);
+    const list = await screen.findByTestId('summary-list');
+    await vi.waitFor(() => expect(list).toHaveTextContent('Pushups'));
+    const block = within(list).getByTestId('superset-block');
+    expect(within(block).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Pull-ups8 · 7 reps', 'Squat10 · 12 reps',
+    ]);
+    expect(list).toHaveTextContent('Pushups10 · 9 reps');
+    expect(block).not.toHaveTextContent('Pushups');
   });
 
   it('EndDialog in quick mode says "X sets done"', async () => {
@@ -618,7 +668,9 @@ describe('SessionScreen — SummaryView', () => {
     expect(await screen.findByText('3:30')).toBeInTheDocument();
     expect(screen.getByTestId('summary-sets')).toHaveTextContent('2');
     expect(screen.getByTestId('summary-reps')).toHaveTextContent('18 / 20');
-    expect(screen.getAllByText('Dips')).toHaveLength(2);
+    // Both sets of one move share a row.
+    expect(screen.getAllByText('Dips')).toHaveLength(1);
+    expect(screen.getByText('8 · 10 reps')).toBeInTheDocument();
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Save' }));
     expect(save).toHaveBeenCalled();

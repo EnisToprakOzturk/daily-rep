@@ -1,3 +1,5 @@
+import type { SetLog } from '../../db/types';
+import { withWeight } from '../../lib/weight';
 import type { SessionStep } from '../../services/sequencer';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -43,4 +45,29 @@ export function groupRemaining(steps: SessionStep[]): RemainingGroup[] {
     else groups.set(key, { step, sets: 1 });
   }
   return [...groups.values()];
+}
+
+// Neighbours sharing a non-null superset group form one block; everything else is a block of one.
+// Used to box superset partners together so they read as one unit instead of loose rows.
+export function groupBlocks<T>(items: T[], groupOf: (item: T) => string | null): T[][] {
+  const blocks: T[][] = [];
+  for (const item of items) {
+    const grp = groupOf(item);
+    const prev = blocks[blocks.length - 1];
+    if (grp !== null && prev && groupOf(prev[0]) === grp) prev.push(item);
+    else blocks.push([item]);
+  }
+  return blocks;
+}
+
+// "10 · 10 · 8 reps @ 20 kg"; per-set weights only when they changed mid-exercise.
+export function setsText(sets: SetLog[]): string {
+  const value = (s: SetLog) => (s.reps !== null ? `${s.reps}` : `${s.duration_seconds ?? 0}s`);
+  const unit = (s: SetLog) => (s.reps !== null ? ' reps' : '');
+  const weights = new Set(sets.map((s) => s.weight_kg ?? null));
+  const sameKind = new Set(sets.map((s) => s.reps !== null)).size === 1;
+  if (weights.size === 1 && sameKind) {
+    return withWeight(`${sets.map(value).join(' · ')}${unit(sets[0])}`, sets[0].weight_kg ?? null);
+  }
+  return sets.map((s) => withWeight(`${value(s)}${unit(s)}`, s.weight_kg ?? null)).join(' · ');
 }

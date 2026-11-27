@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { SessionStep } from '../../services/sequencer';
 import { exerciseName, useExercise } from './exerciseHooks';
-import { groupRemaining, type RemainingGroup } from './format';
+import { groupBlocks, groupRemaining, type RemainingGroup } from './format';
 
 function Row({ group }: { group: RemainingGroup }) {
   const ex = useExercise(group.step.exerciseId);
@@ -33,7 +33,16 @@ export default function ComingUp({ left }: { left: SessionStep[] }) {
       </button>
       {open && (
         <ul className="coming-up-list" data-testid="coming-up">
-          {groups.map((g) => <Row key={`${g.step.routineExerciseId}|${g.step.exerciseId}`} group={g} />)}
+          {groupBlocks(groups, (g) => g.step.supersetGroup).map((block) => {
+            const rows = block.map((g) => <Row key={`${g.step.routineExerciseId}|${g.step.exerciseId}`} group={g} />);
+            if (block.length === 1) return rows;
+            return (
+              <li key={`ss|${block[0].step.routineExerciseId}`} className="superset-block" data-testid="superset-block">
+                <span className="superset-label">Superset</span>
+                <ul>{rows}</ul>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

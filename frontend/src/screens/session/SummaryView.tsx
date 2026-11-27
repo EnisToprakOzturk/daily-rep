@@ -1,27 +1,41 @@
 import { useEffect, useState } from 'react';
-import { withWeight } from '../../lib/weight';
 import { useStore } from 'zustand';
 import { useNavigate } from 'react-router-dom';
 import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
 import type { Local, SetLog } from '../../db/types';
 import ErrorLine from './ErrorLine';
-import { formatClock } from './format';
+import { formatClock, groupBlocks, setsText } from './format';
 import { useSessionAction } from './useSessionAction';
 
-interface SummaryRow {
-  set: Local<SetLog>;
+// One move's sets in this workout. Superset partners alternate set by set, so listing sets in
+// time order scattered each move; one row per move with its sets side by side reads at a glance.
+interface MoveRow {
+  key: string;
   name: string;
   swapped: boolean;
+  supersetGroup: string | null;
+  sets: Local<SetLog>[];
 }
 
 interface Summary {
   durationS: number | null;
-  rows: SummaryRow[];
+  sets: Local<SetLog>[];
+  moves: MoveRow[];
 }
 
 function sum(values: (number | null)[]): number {
   return values.reduce<number>((acc, v) => acc + (v ?? 0), 0);
+}
+
+function MoveItem({ move }: { move: MoveRow }) {
+  return (
+    <li className="summary-row">
+      <span className="summary-ex">{move.name}</span>
+      {move.swapped && <span className="summary-swapped">swapped</span>}
+      <span className="summary-val">{setsText(move.sets)}</span>
+    </li>
+  );
 }
 
 export default function SummaryView() {
@@ -47,11 +61,14 @@ export default function SummaryView() {
         // Paused time is left out, matching paused_seconds that save() stores.
         const durationS = row ? Math.max(0, end - Date.parse(row.started_at) - pausedMs) / 1000 : null;
 
-        // Planned exercise per routine slot, to flag swaps. A deleted routine just loses the markers.
-        const planned = new Map<string, string>();
+        // Planned exercise and superset per routine slot, to flag swaps and box supersets.
+        // A deleted routine just loses the markers.
+        const planned = new Map<string, { exerciseId: string; supersetGroup: string | null }>();
         if (row?.routine_id) {
           try {
-            for (const item of (await routines.get(row.routine_id)).items) planned.set(item.id, item.exercise_id);
+            for (const item of (await routines.get(row.routine_id)).items) {
+              planned.set(item.id, { exerciseId: item.exercise_id, supersetGroup: item.superset_group });
+            }
           } catch (err) {
             logger.debug('SummaryView.load', 'routine unavailable; swap markers omitted', { routineId: row.routine_id, err: String(err) });
           }
@@ -67,11 +84,23 @@ export default function SummaryView() {
           }
         }
 
-        const rows = sets.map((set) => {
-          const plannedId = set.routine_exercise_id ? planned.get(set.routine_exercise_id) : undefined;
-          return { set, name: names.get(set.exercise_id)!, swapped: plannedId !== undefined && plannedId !== set.exercise_id };
-        });
-        if (!cancelled) setSummary({ durationS, rows });
+        // Rows keep the order each move was first done.
+        const moves = new Map<string, MoveRow>();
+        for (const set of sets) {
+          const key = `${set.routine_exercise_id ?? ''}|${set.exercise_id}`;
+          const existing = moves.get(key);
+          if (existing) {
+            existing.sets.push(set);
+            continue;
+          }
+          const slot = set.routine_exercise_id ? planned.get(set.routine_exercise_id) : undefined;
+          moves.set(key, {
+            key, name: names.get(set.exercise_id)!, sets: [set],
+            swapped: slot !== undefined && slot.exerciseId !== set.exercise_id,
+            supersetGroup: slot?.supersetGroup ?? null,
+          });
+        }
+        if (!cancelled) setSummary({ durationS, sets, moves: [...moves.values()] });
       } catch (err) {
         logger.error('SummaryView.load', err, { sessionId });
         if (!cancelled) setLoadError('Could not load the workout summary. Your sets are still saved.');
@@ -87,7 +116,7 @@ export default function SummaryView() {
     if (ok) navigate('/', { replace: true });
   }
 
-  const sets = summary?.rows.map((r) => r.set) ?? [];
+  const sets = summary?.sets ?? [];
   const repSets = sets.filter((s) => s.reps !== null);
   const holdSets = sets.filter((s) => s.duration_seconds !== null);
   const plannedReps = sum(repSets.map((s) => s.target_reps));
@@ -127,14 +156,17 @@ export default function SummaryView() {
               </div>
             )}
           </dl>
-          <ul className="summary-list">
-            {summary.rows.map(({ set, name, swapped }) => (
-              <li key={set.id}>
-                <span className="summary-ex">{name}</span>
-                {swapped && <span className="summary-swapped">swapped</span>}
-                <span className="summary-val">{withWeight(set.reps !== null ? `${set.reps} reps` : `${set.duration_seconds ?? 0}s`, set.weight_kg ?? null)}</span>
-              </li>
-            ))}
+          <ul className="summary-list" data-testid="summary-list">
+            {groupBlocks(summary.moves, (m) => m.supersetGroup).map((block) => {
+              const rows = block.map((m) => <MoveItem key={m.key} move={m} />);
+              if (block.length === 1) return rows;
+              return (
+                <li key={`ss|${block[0].key}`} className="superset-block" data-testid="superset-block">
+                  <span className="superset-label">Superset</span>
+                  <ul>{rows}</ul>
+                </li>
+              );
+            })}
           </ul>
         </>
       )}
