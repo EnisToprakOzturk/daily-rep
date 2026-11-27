@@ -60,14 +60,17 @@ export function groupBlocks<T>(items: T[], groupOf: (item: T) => string | null):
   return blocks;
 }
 
-// "10 · 10 · 8 reps @ 20 kg"; per-set weights only when they changed mid-exercise.
+// "10 · 10 · 8 reps @ 20 kg" or "5 × 8 reps"; per-set weights only when they changed mid-exercise.
 export function setsText(sets: SetLog[]): string {
   const value = (s: SetLog) => (s.reps !== null ? `${s.reps}` : `${s.duration_seconds ?? 0}s`);
   const unit = (s: SetLog) => (s.reps !== null ? ' reps' : '');
   const weights = new Set(sets.map((s) => s.weight_kg ?? null));
   const sameKind = new Set(sets.map((s) => s.reps !== null)).size === 1;
   if (weights.size === 1 && sameKind) {
-    return withWeight(`${sets.map(value).join(' · ')}${unit(sets[0])}`, sets[0].weight_kg ?? null);
+    const values = sets.map(value);
+    // "5 × 8 reps" reads faster than "8 · 8 · 8 · 8 · 8 reps" when every set hit the same number.
+    const body = values.length > 1 && new Set(values).size === 1 ? `${values.length} × ${values[0]}` : values.join(' · ');
+    return withWeight(`${body}${unit(sets[0])}`, sets[0].weight_kg ?? null);
   }
   return sets.map((s) => withWeight(`${value(s)}${unit(s)}`, s.weight_kg ?? null)).join(' · ');
 }

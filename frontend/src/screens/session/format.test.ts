@@ -56,6 +56,17 @@ describe('setsText', () => {
     expect(setsText([log({ duration_seconds: 30 }), log({ duration_seconds: 25 })])).toBe('30s · 25s');
   });
 
+  it('identical sets collapse to "N × value"', () => {
+    const fives = [8, 8, 8, 8, 8].map((reps) => log({ reps }));
+    expect(setsText(fives)).toBe('5 × 8 reps');
+    expect(setsText([log({ duration_seconds: 30 }), log({ duration_seconds: 30 })])).toBe('2 × 30s');
+    expect(setsText([log({ reps: 8, weight_kg: 20 }), log({ reps: 8, weight_kg: 20 })])).toBe('2 × 8 reps @ 20 kg');
+  });
+
+  it('a single set has no "1 ×"', () => {
+    expect(setsText([log({ reps: 8 })])).toBe('8 reps');
+  });
+
   it('shows the weight once when it never changed, per set when it did', () => {
     expect(setsText([log({ reps: 10, weight_kg: 20 }), log({ reps: 8, weight_kg: 20 })])).toBe('10 · 8 reps @ 20 kg');
     expect(setsText([log({ reps: 10, weight_kg: 20 }), log({ reps: 8, weight_kg: 22.5 })])).toBe('10 reps @ 20 kg · 8 reps @ 22.5 kg');
