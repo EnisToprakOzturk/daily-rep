@@ -710,6 +710,49 @@ describe('sessionStore — skip set', () => {
     expect(await lastSets(store.getState().sessionId!)).toHaveLength(0);
   });
 
+  // Main: P1(90) P2(90) D1(0) S1(60) D2(0) S2 — S1 closes the superset round and carries the rest.
+  async function toFirstSquat() {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().completeReps(10);
+    await store.getState().nextSet();
+    await store.getState().completeReps(10);
+    await store.getState().nextSet();
+    await store.getState().completeReps(8); // D1, no rest → S1
+    return store;
+  }
+
+  it('skipping the last move of a superset round still gives the round rest', async () => {
+    const store = await toFirstSquat();
+    now += 5_000;
+    await store.getState().skipSet();
+    expect(store.getState()).toMatchObject({
+      mode: 'rest', index: 4, rest: { startedAt: now, durationMs: 60_000 }, loggedSetCount: 3,
+    });
+  });
+
+  it('the rest after a skipped round-ender is recorded on the partner set that was done', async () => {
+    const store = await toFirstSquat();
+    const dipsSetId = store.getState().lastSetId;
+    await store.getState().skipSet();
+    now += 70_000;
+    await store.getState().nextSet();
+    const dips = (await lastSets(store.getState().sessionId!)).find((x) => x.id === dipsSetId)!;
+    expect(dips.rest_taken_seconds).toBe(70);
+  });
+
+  it('skipping the whole superset round skips the rest too', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().completeReps(10);
+    await store.getState().nextSet();
+    await store.getState().completeReps(10);
+    await store.getState().nextSet();
+    await store.getState().skipSet(); // D1
+    await store.getState().skipSet(); // S1
+    expect(store.getState()).toMatchObject({ mode: 'set', index: 4, rest: null });
+  });
+
   it('skipping the last set ends the workout', async () => {
     const r = await deps.routines.create('Two');
     await deps.routines.addItem(r.id, { exercise_id: ids.pushups, target_sets: 2, target_reps: 10, target_seconds: null, rest_seconds: 0, superset_group: null });

@@ -272,6 +272,24 @@ export function createSessionStore(deps: SessionDeps) {
       await persist();
     }
 
+    // True when steps[index] ends a superset round (it holds the rest) and at least one earlier move
+    // of that round was actually logged. A fully skipped round did no work, so it earns no rest.
+    async function roundNeedsRest(index: number): Promise<boolean> {
+      const { steps, sessionId } = get();
+      const step = steps[index];
+      if (step.supersetGroup === null || step.restAfterSeconds === 0) return false;
+      const partners = new Set<string>();
+      for (let i = index - 1; i >= 0; i--) {
+        const prev = steps[i];
+        // Earlier moves of the same round sit right before it with rest 0.
+        if (prev.supersetGroup !== step.supersetGroup || prev.setNumber !== step.setNumber || prev.restAfterSeconds !== 0) break;
+        if (prev.routineExerciseId) partners.add(prev.routineExerciseId);
+      }
+      if (partners.size === 0) return false;
+      const sets = await sessions.setsFor(sessionId!);
+      return sets.some((s) => s.routine_exercise_id !== null && partners.has(s.routine_exercise_id) && s.set_number === step.setNumber);
+    }
+
     async function begin(routineId: string | null, steps: SessionStep[], quick: boolean): Promise<void> {
       const session = await sessions.create(routineId, nowIso());
       set({ ...IDLE, sessionId: session.id, steps, quick, mode: quick ? 'pick-exercise' : 'set' });
@@ -423,10 +441,14 @@ export function createSessionStore(deps: SessionDeps) {
         // A quick workout has no planned sets; "Next exercise" is its way to move on.
         if (get().quick) throw new ValidationError(`skipSet() is only allowed in a routine workout (mode '${get().mode}')`);
         const { index, steps } = get();
-        currentStep('skipSet');
+        const step = currentStep('skipSet');
         const next = index + 1;
         if (next >= steps.length) landMode('summary', { index: next, rest: null, hold: null, endedAt: nowIso() });
-        else landMode('set', { index: next, rest: null, hold: null });
+        else if (await roundNeedsRest(index)) {
+          // WHY: the last move of a superset round carries the whole round's rest; skipping it
+          // must not rob the partner(s) that were just done of their break.
+          landMode('rest', { index: next, hold: null, rest: { startedAt: clock(), durationMs: step.restAfterSeconds * 1000 } });
+        } else landMode('set', { index: next, rest: null, hold: null });
         logger.debug('sessionStore.skipSet', 'set skipped', { skippedIndex: index, mode: get().mode });
         await persist();
       }),
