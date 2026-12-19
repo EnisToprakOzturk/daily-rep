@@ -5,6 +5,7 @@ import './theme.css';
 import App from './App';
 import { ServicesProvider, createAppServices } from './services/container';
 import { logger } from './lib/logger';
+import { startForegroundSync } from './services/foregroundSync';
 
 async function boot(): Promise<void> {
   const services = createAppServices();
@@ -33,6 +34,7 @@ async function boot(): Promise<void> {
 
   // Non-blocking: the app must be usable instantly offline; the toast reports the outcome.
   services.sync?.syncNow().catch((err: unknown) => logger.error('boot.sync', err));
+  if (services.sync) startForegroundSync({ sync: services.sync, clock: services.clock });
 }
 
 void boot();

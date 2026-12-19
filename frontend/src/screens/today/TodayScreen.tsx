@@ -7,6 +7,7 @@ import type { LocalDate } from '../../db/types';
 import SleepNoteCard from './SleepNoteCard';
 import HabitChecklist from './HabitChecklist';
 import DayNav, { clampDay } from './DayNav';
+import BackupNotice from './BackupNotice';
 import './TodayScreen.css';
 
 // Today is for logging the day; starting a workout lives on the Routines screen.
@@ -25,6 +26,7 @@ export default function TodayScreen() {
         <DayNav date={date} today={today} onChange={setPicked} />
         <Link to="/settings" aria-label="Settings" className="gear">&#9881;</Link>
       </header>
+      <BackupNotice />
       {!isToday && (
         <button type="button" className="back-today" onClick={() => setPicked(null)}>Back to today</button>
       )}
