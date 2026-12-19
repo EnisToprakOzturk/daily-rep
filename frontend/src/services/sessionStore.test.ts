@@ -295,6 +295,55 @@ describe('sessionStore — per side', () => {
     const [set] = await lastSets(store.getState().sessionId!);
     expect(set).toMatchObject({ duration_seconds: 25, right_duration_seconds: 10 });
   });
+
+  it('finishHold on the left side waits for the right', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(sideRoutine);
+    store.getState().startHold();
+    now += 3000 + 31_000;
+    await store.getState().finishHold();
+    expect(store.getState()).toMatchObject({ mode: 'set', leftSeconds: 30 });
+  });
+});
+
+describe('sessionStore — finishHold', () => {
+  it('logs exactly the target, even when the timer is checked late', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(holdRoutine);
+    store.getState().startHold();
+    now += 3000 + 27_000; // phone was locked for a while past the 20s target
+    await store.getState().finishHold();
+    const [set] = await lastSets(store.getState().sessionId!);
+    expect(set).toMatchObject({ duration_seconds: 20, target_seconds: 20 });
+    expect(store.getState().mode).toBe('rest');
+  });
+
+  it('rejects before the target is reached', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(holdRoutine);
+    store.getState().startHold();
+    now += 3000 + 5000;
+    await expect(store.getState().finishHold()).rejects.toThrow(/finishHold.*before the target/);
+    expect(store.getState().mode).toBe('hold');
+  });
+
+  it('rejects while paused', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(holdRoutine);
+    store.getState().startHold();
+    now += 3000 + 20_000;
+    await store.getState().pause();
+    await expect(store.getState().finishHold()).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('rejects a quick-workout hold, which has no target', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startQuick();
+    await store.getState().pickQuickExercise(ids.plank);
+    store.getState().startHold();
+    now += 3000 + 60_000;
+    await expect(store.getState().finishHold()).rejects.toThrow(/finishHold.*target/);
+  });
 });
 
 describe('sessionStore — swap', () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { useServices } from '../../services/container';
 import type { SessionStep } from '../../services/sequencer';
@@ -16,13 +16,26 @@ import { useNow } from './useNow';
 import { useSessionAction } from './useSessionAction';
 import { useCountdownBeeps } from './useCountdownBeeps';
 
-function HoldTimer({ target }: { target: number | null }) {
-  const { session, clock } = useServices();
+function HoldTimer({ target, onTarget }: { target: number | null; onTarget: () => void }) {
+  const { session, clock, beeper } = useServices();
   const hold = useStore(session, (s) => s.hold);
   const pausedAt = useStore(session, (s) => s.pausedAt);
   const now = useNow(clock, hold !== null && pausedAt === null);
   const phase = hold ? holdPhase(hold, pausedAt ?? now) : null;
   useCountdownBeeps(phase?.phase === 'countdown' ? phase.secondsLeft : null, pausedAt === null);
+
+  // No target (quick workout) means the owner decides when to stop, so it never ends by itself.
+  const reached = hold !== null && pausedAt === null && target !== null
+    && phase?.phase === 'holding' && phase.elapsedMs >= target * 1000;
+  // Keyed by the hold's start so a re-render or StrictMode's double effect can't end the same hold twice.
+  const endedFor = useRef<number | null>(null);
+  useEffect(() => {
+    if (!reached || endedFor.current === hold.startedAt) return;
+    endedFor.current = hold.startedAt;
+    // A locked phone catches up on wake: the set still saves the target, but a late chime would only confuse.
+    if (document.visibilityState === 'visible') beeper.done();
+    onTarget();
+  }, [reached, hold, beeper, onTarget]);
   if (!phase) return null;
 
   if (phase.phase === 'countdown') {
@@ -65,6 +78,7 @@ export default function HoldView({ step, running }: { step: SessionStep; running
   const { pending, error, run } = useSessionAction('HoldView');
   const [swapping, setSwapping] = useState(false);
   const line = quick ? '' : targetLine(step, next === undefined);
+  const finish = useCallback(() => void run('finishHold', () => session.getState().finishHold()), [run, session]);
 
   return (
     <div className="session">
@@ -79,7 +93,7 @@ export default function HoldView({ step, running }: { step: SessionStep; running
       <WeightControl exerciseId={step.exerciseId} disabled={pending} />
       {running ? (
         <>
-          <HoldTimer target={step.targetSeconds} />
+          <HoldTimer target={step.targetSeconds} onTarget={finish} />
           <button
             type="button"
             className="session-btn stop"

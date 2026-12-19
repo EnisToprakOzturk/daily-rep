@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ServicesProvider, createAppServices, type AppServices } from '../../services/container';
@@ -157,7 +157,7 @@ describe('SessionScreen — HoldView', () => {
     await vi.waitFor(() => expect(screen.getByTestId('next-line')).toHaveTextContent('Rest 60s → Plank 2 × 20s'));
   });
 
-  it('counts 3-2-1, then up; bar goes over-target; Stop logs the hold', async () => {
+  it('counts 3-2-1, then up; Stop before the target logs the time held', async () => {
     const s = newServices();
     const plank = await mkExercise(s, 'Plank', 'time');
     const routine = await s.routines.create('Holds');
@@ -180,16 +180,15 @@ describe('SessionScreen — HoldView', () => {
     await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('0:00'));
     now += 5000;
     await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('0:05'));
-    expect(screen.getByRole('progressbar')).not.toHaveClass('over-target');
-    now += 16000;
-    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('0:21'));
-    expect(screen.getByRole('progressbar')).toHaveClass('over-target');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '5');
+    now += 12000;
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('0:17'));
 
     await user.click(screen.getByRole('button', { name: 'Stop' }));
     expect(stopHold).toHaveBeenCalled();
     await vi.waitFor(() => expect(state(s).mode).toBe('rest'));
     const [set] = await s.sessions.setsFor(state(s).sessionId!);
-    expect(set.duration_seconds).toBe(21);
+    expect(set.duration_seconds).toBe(17);
   });
 });
 
@@ -223,6 +222,71 @@ describe('SessionScreen — per side', () => {
     renderSession(s);
     expect(await screen.findByRole('button', { name: 'Start hold' })).toBeInTheDocument();
     expect(screen.queryByText('Left side')).toBeNull();
+  });
+});
+
+describe('SessionScreen — holds end at the target', () => {
+  async function seedPlank(visibility: DocumentVisibilityState = 'visible') {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visibility);
+    const done = vi.fn();
+    const s = createAppServices(makeTestDb(), clock, { beeper: { unlock: vi.fn(), beep: vi.fn(), done } });
+    const plank = await mkExercise(s, 'Plank', 'time');
+    const routine = await s.routines.create('Holds');
+    await s.routines.addItem(routine.id, { exercise_id: plank.id, target_sets: 2, target_reps: null, target_seconds: 20, rest_seconds: 60, superset_group: null });
+    await state(s).startRoutine(routine.id);
+    renderSession(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Start hold' }));
+    return { s, done, plank };
+  }
+
+  it('the hold ends itself at the target with the done sound', async () => {
+    const { s, done } = await seedPlank();
+    now += 3000 + 19_000;
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('0:19'));
+    expect(done).not.toHaveBeenCalled();
+    now += 1000;
+    await vi.waitFor(() => expect(state(s).mode).toBe('rest'));
+    expect(done).toHaveBeenCalledTimes(1);
+    const [set] = await s.sessions.setsFor(state(s).sessionId!);
+    expect(set.duration_seconds).toBe(20);
+  });
+
+  it('auto-end does not fire while paused', async () => {
+    const { s } = await seedPlank();
+    now += 3000 + 10_000;
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('0:10'));
+    await act(() => state(s).pause());
+    now += 30_000;
+    await new Promise((r) => setTimeout(r, 600));
+    expect(state(s).mode).toBe('hold');
+    await act(() => state(s).unpause());
+    now += 10_000;
+    await vi.waitFor(() => expect(state(s).mode).toBe('rest'));
+    const [set] = await s.sessions.setsFor(state(s).sessionId!);
+    expect(set.duration_seconds).toBe(20);
+  });
+
+  it('locked phone: completes on wake with the target and no sound', async () => {
+    const { s, done } = await seedPlank('hidden');
+    now += 3000 + 45_000;
+    await vi.waitFor(() => expect(state(s).mode).toBe('rest'));
+    expect(done).not.toHaveBeenCalled();
+    const [set] = await s.sessions.setsFor(state(s).sessionId!);
+    expect(set.duration_seconds).toBe(20);
+  });
+
+  it('a quick-workout hold has no target and keeps counting', async () => {
+    const s = newServices();
+    const plank = await mkExercise(s, 'Plank', 'time');
+    await state(s).startQuick();
+    await state(s).pickQuickExercise(plank.id);
+    renderSession(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Start hold' }));
+    now += 3000 + 60_000;
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('1:00'));
+    expect(state(s).mode).toBe('hold');
   });
 });
 

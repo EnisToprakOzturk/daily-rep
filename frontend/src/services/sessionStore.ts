@@ -65,6 +65,8 @@ export interface SessionActions {
   setWeight(kg: number): Promise<void>;
   startHold(): void;
   stopHold(): Promise<void>;
+  // The hold reached its target: records exactly targetSeconds (the timer may be checked late, e.g. on wake).
+  finishHold(): Promise<void>;
   extendRest(): void;
   // Async only so callers can await the snapshot write; the state changes immediately.
   pause(): Promise<void>;
@@ -403,6 +405,21 @@ export function createSessionStore(deps: SessionDeps) {
           return;
         }
         await recordHold(Math.floor(phase.elapsedMs / 1000));
+      }),
+
+      finishHold: () => exclusive('finishHold', async () => {
+        requireMode('finishHold', ['hold']);
+        if (get().pausedAt !== null) throw new ValidationError('finishHold() called while paused; a paused hold never ends by itself');
+        const step = currentStep('finishHold');
+        if (step.targetSeconds === null) {
+          throw new ValidationError('finishHold() needs a target, and this hold has none (quick workout)');
+        }
+        const phase = holdPhase(get().hold!, clock());
+        if (phase.phase !== 'holding' || phase.elapsedMs < step.targetSeconds * 1000) {
+          throw new ValidationError(`finishHold() called before the target of ${step.targetSeconds}s was reached`);
+        }
+        logger.debug('sessionStore.finishHold', 'target reached', { index: get().index, targetSeconds: step.targetSeconds, elapsedMs: phase.elapsedMs });
+        await recordHold(step.targetSeconds);
       }),
 
       extendRest: () => {
