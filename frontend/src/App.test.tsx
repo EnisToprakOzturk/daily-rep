@@ -14,19 +14,19 @@ const renderApp = (entries?: string[], services = createAppServices(makeTestDb()
   );
 
 describe('App', () => {
-  it('renders 4 tabs and navigates to History', async () => {
+  it('renders 5 tabs and navigates to History', async () => {
     renderApp();
-    for (const name of ['Today', 'Routines', 'History', 'Exercises']) {
+    for (const name of ['Today', 'Routines', 'History', 'Progress', 'Exercises']) {
       expect(screen.getByRole('link', { name })).toBeTruthy();
     }
     await userEvent.click(screen.getByRole('link', { name: 'History' }));
     expect(screen.getByRole('heading', { name: 'History' })).toBeTruthy();
   });
 
-  it('orders the tabs Today, History, Routines, Exercises', () => {
+  it('orders the tabs Today, History, Progress, Routines, Exercises', () => {
     renderApp();
     const nav = screen.getByRole('navigation', { name: 'Primary' });
-    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Today', 'History', 'Routines', 'Exercises']);
+    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Today', 'History', 'Progress', 'Routines', 'Exercises']);
   });
 
   it('hides the tab bar on /session', async () => {

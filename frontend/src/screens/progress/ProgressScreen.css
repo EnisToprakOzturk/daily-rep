@@ -1,0 +1,12 @@
+.progress h2 { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin: 18px 0 6px; }
+.progress-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.progress-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--surface); border-radius: 12px; padding: 10px 12px; color: var(--text); text-decoration: none; }
+.progress-row b { display: block; }
+.progress-sub { display: block; color: var(--muted); font-size: 0.85rem; }
+.progress-empty, .progress-error { color: var(--muted); }
+.progress-error { color: var(--warn); }
+.record-banner { background: #3a3110; color: #facc15; border-radius: 12px; padding: 10px 12px; font-weight: 600; margin: 8px 0 0; }
+.trophy { color: #facc15; }
+/* Trend bars: weighted purple matches the detail chart; height is relative to the exercise's best. */
+.trend { display: inline-flex; align-items: flex-end; gap: 2px; height: 24px; flex-shrink: 0; }
+.trend i { width: 5px; background: var(--accent); border-radius: 1px; opacity: 0.8; }
