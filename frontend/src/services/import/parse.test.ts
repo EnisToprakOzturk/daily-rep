@@ -1,0 +1,93 @@
+import { describe, it, expect } from 'vitest';
+import { parseImport } from './parse';
+
+type Obj = Record<string, unknown>;
+const item = (extra: Obj = {}): Obj => ({ exercise: 'Pull-up', sets: 3, reps: 8, rest_seconds: 90, superset: null, ...extra });
+const doc = (routines: Obj[], extra: Obj = {}) => JSON.stringify({ format: 'daily-rep/1', routines, ...extra });
+const routine = (items: Obj[], name = 'Pull Day'): Obj => ({ name, exercises: items });
+
+function errors(text: string): string[] {
+  const r = parseImport(text);
+  if (r.ok) throw new Error('expected errors');
+  return r.errors;
+}
+
+describe('parseImport', () => {
+  it('parses a valid doc', () => {
+    const r = parseImport(doc([routine([item({ weight_kg: 22.5 }), item({ exercise: 'Plank', reps: undefined, seconds: 60 })])]));
+    expect(r).toEqual({
+      ok: true, warnings: [],
+      doc: { routines: [{ name: 'Pull Day', items: [
+        { exercise: 'Pull-up', sets: 3, reps: 8, seconds: null, rest_seconds: 90, superset: null, weight_kg: 22.5 },
+        { exercise: 'Plank', sets: 3, reps: null, seconds: 60, rest_seconds: 90, superset: null, weight_kg: null },
+      ] }] },
+    });
+  });
+
+  it('extracts JSON from surrounding text and fences', () => {
+    const text = 'Here is your plan:\n```json\n' + doc([routine([item()])]) + '\n```\nGood luck {:';
+    expect(parseImport(text).ok).toBe(true);
+  });
+
+  it('rejects text with no JSON', () => {
+    expect(errors('hello there')).toEqual(["That doesn't look like JSON from Claude. Paste the whole reply."]);
+    expect(errors('{ not json }')).toEqual(["That doesn't look like JSON from Claude. Paste the whole reply."]);
+  });
+
+  it('rejects a wrong format', () => {
+    expect(errors(doc([routine([item()])], { format: 'other/2' }))).toEqual(['Unknown format "other/2". Ask Claude to use format daily-rep/1.']);
+  });
+
+  it('requires routines with names and exercises', () => {
+    expect(errors(doc([]))).toEqual(['No routines found.']);
+    expect(errors(doc([routine([item()], '  ')]))).toEqual(['Routine 1: name is missing']);
+    expect(errors(doc([routine([])]))).toEqual(['Routine "Pull Day": has no exercises']);
+  });
+
+  it('defaults rest to 90 and superset to null', () => {
+    const r = parseImport(doc([routine([{ exercise: 'Dip', sets: 3, reps: 10 }])]));
+    expect(r.ok && r.doc.routines[0].items[0]).toMatchObject({ rest_seconds: 90, superset: null, weight_kg: null });
+  });
+
+  it('requires exactly one of reps or seconds', () => {
+    expect(errors(doc([routine([item({ seconds: 30 })])]))).toEqual(['Routine "Pull Day", exercise 1: give either reps or seconds, not both']);
+    expect(errors(doc([routine([item({ reps: null })])]))).toEqual(['Routine "Pull Day", exercise 1: needs reps or seconds']);
+  });
+
+  it('checks ranges with readable messages', () => {
+    expect(errors(doc([routine([item({ sets: 0 })])]))).toEqual(['Routine "Pull Day", exercise 1: sets must be a whole number from 1 to 20']);
+    expect(errors(doc([routine([item({ reps: 2.5 })])]))).toEqual(['Routine "Pull Day", exercise 1: reps must be a whole number from 1 to 999']);
+    expect(errors(doc([routine([item({ reps: undefined, seconds: 4000 })])]))).toEqual(['Routine "Pull Day", exercise 1: seconds must be a whole number from 1 to 3600']);
+    expect(errors(doc([routine([item({ rest_seconds: 901 })])]))).toEqual(['Routine "Pull Day", exercise 1: rest_seconds must be a whole number from 0 to 900']);
+    expect(errors(doc([routine([item({ weight_kg: -1 })])]))).toEqual(['Routine "Pull Day", exercise 1: weight_kg must be a number from 0 to 1000']);
+    expect(errors(doc([routine([item({ exercise: '' })])]))).toEqual(['Routine "Pull Day", exercise 1: exercise name is missing']);
+    expect(errors(doc([routine([item({ superset: 5 })])]))).toEqual(['Routine "Pull Day", exercise 1: superset must be a letter or null']);
+  });
+
+  it('rejects broken supersets', () => {
+    const A = (extra: Obj = {}) => item({ superset: 'A', ...extra });
+    expect(errors(doc([routine([A(), item({ exercise: 'Row' }), A({ exercise: 'Dip' })])])))
+      .toEqual(['Routine "Pull Day": superset "A" must be next to each other']);
+    expect(errors(doc([routine([A()])]))).toEqual(['Routine "Pull Day": superset "A" needs at least 2 exercises']);
+    expect(errors(doc([routine([A(), A({ exercise: 'Dip', sets: 4 })])])))
+      .toEqual(['Routine "Pull Day": superset "A" must have the same number of sets']);
+  });
+
+  it('rejects conflicting weights for the same exercise', () => {
+    const text = doc([routine([item({ weight_kg: 20 })]), routine([item({ exercise: ' pull-UP ', weight_kg: 22.5 })], 'Other')]);
+    expect(errors(text)).toEqual(['"Pull-up" has two different weights (20 and 22.5 kg)']);
+  });
+
+  it('warns on unknown fields', () => {
+    const r = parseImport(doc([{ ...routine([item({ tempo: '3-1-1' })]), day: 'Mon' }], { note: 'x' }));
+    expect(r.ok && r.warnings).toEqual([
+      'Ignored unknown field "note"',
+      'Ignored unknown field "day" in Routine "Pull Day"',
+      'Ignored unknown field "tempo" in Routine "Pull Day", exercise 1',
+    ]);
+  });
+
+  it('caps errors at 10', () => {
+    expect(errors(doc([routine(Array.from({ length: 15 }, () => item({ sets: 0 })))]))).toHaveLength(10);
+  });
+});
