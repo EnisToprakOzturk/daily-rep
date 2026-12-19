@@ -79,8 +79,9 @@ export default function ImportScreen() {
     const nameOf = (id: string) => library.find((e) => e.id === id)?.name ?? '';
     return (
       <main className="import">
+        <button type="button" className="back-btn" onClick={() => { setReview(null); setPlan(null); }}><span className="chev" aria-hidden="true">‹</span>Edit text</button>
         <h1>Import {plural(plan.routines.length, 'routine')}?</h1>
-        <ul className="import-routines">
+        <ul className="import-group import-routines">
           {plan.routines.map((r, i) => <li key={i}>"{r.sourceName}" → saved as "{r.savedName}"</li>)}
         </ul>
 
@@ -88,7 +89,7 @@ export default function ImportScreen() {
           <>
             <h2>New exercises</h2>
             <p className="muted">Not in your library. Pick one if it's the same exercise under another name, so its history stays together.</p>
-            <ul className="import-new" aria-label="New exercises">
+            <ul className="import-group import-new" aria-label="New exercises">
               {review.unmatched.map((u) => {
                 const chosen = choices[u.key];
                 return (
@@ -110,7 +111,7 @@ export default function ImportScreen() {
         {plan.weightChanges.length > 0 && (
           <>
             <h2>Weight changes</h2>
-            <ul className="import-weights">
+            <ul className="import-group import-weights">
               {plan.weightChanges.map((w) => <li key={w.exerciseId}>{`${w.name} ${w.from ?? 'none'} → ${w.to} kg`}</li>)}
             </ul>
           </>
