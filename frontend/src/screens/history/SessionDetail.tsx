@@ -61,10 +61,12 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
   return (
     <div className="session-detail">
       <button type="button" aria-label="Back" className="back-btn" onClick={onBack}><span className="chev" aria-hidden="true">‹</span>Back</button>
-      <header className="history-card">
+      <header className="detail-head">
         <h2>{routineName}</h2>
-        <span className="muted">{dayMonth(toLocalDate(session.started_at))}</span>
-        {mins !== null && <span className="muted">{` · ${mins} min`}</span>}
+        <p className="muted">
+          <span>{dayMonth(toLocalDate(session.started_at))}</span>
+          {mins !== null && <span>{` · ${mins} min`}</span>}
+        </p>
       </header>
       {failed && <p role="alert" className="history-error">Could not load this workout. Try again.</p>}
       {!failed && loaded === null && <p className="muted">Loading…</p>}
@@ -79,7 +81,7 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
               <li key={s.id} className="set-item">
                 <div className="history-row-plain">
                   <b>{loaded.exerciseNames.get(s.exercise_id) ?? DELETED}</b>
-                  <span>{valueText(s)}</span>
+                  <span className="set-value">{valueText(s)}</span>
                 </div>
                 <div className="muted set-meta">
                   <span>Set {s.set_number}</span>

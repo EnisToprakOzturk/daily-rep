@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useServices } from '../../services/container';
 import { parseLocalDate } from '../../lib/dates';
+import { useToday } from '../../hooks/useToday';
 import { monthActivities, monthStats } from '../../services/history';
 import { useHistoryData } from './useHistoryData';
 import LoadState from './LoadState';
@@ -15,6 +16,7 @@ export default function MonthView({ month }: { month: string }) {
   const length = new Date(y, m, 0).getDate();
   const state = useHistoryData(`${month}-01`, `${month}-${String(length).padStart(2, '0')}`, false);
   const [habitId, setHabitId] = useState<string | null>(null);
+  const today = useToday(services.clock);
 
   return (
     <LoadState state={state}>
@@ -48,18 +50,21 @@ export default function MonthView({ month }: { month: string }) {
                 {Array.from({ length: lead }, (_, i) => <i key={`b${i}`} className="cal-blank" />)}
                 {days.map((d) => {
                   const done = stats.doneDates.has(d);
+                  const when = d === today ? ' today' : d > today ? ' future' : '';
                   return (
-                    <i key={d} className={`cal-day${done ? ' done' : ''}${done && selected.kind === 'bad' ? ' bad' : ''}`} aria-label={`${d} ${done ? 'done' : 'not done'}`}>
+                    <i key={d} className={`cal-day${done ? ' done' : ''}${when}${done && selected.kind === 'bad' ? ' bad' : ''}`} aria-label={`${d} ${done ? 'done' : 'not done'}`}>
                       {Number(d.slice(8))}
                     </i>
                   );
                 })}
               </div>
+              <p className="cal-caption">{selected.name}: {stats.habitDays} / {stats.daysElapsed} days</p>
             </div>
             {acts && (
-              <div className="history-card">
-                <h2 className="history-card-title">Activities</h2>
-                {acts.entries.length === 0 && <p className="muted">No activities this month</p>}
+              <>
+              <h2 className="history-title">Activities</h2>
+              <div className="history-card history-list">
+                {acts.entries.length === 0 && <p className="muted history-empty">No activities this month</p>}
                 {acts.entries.map((l) => {
                   const detail = activityDetail(l);
                   return (
@@ -70,12 +75,12 @@ export default function MonthView({ month }: { month: string }) {
                 })}
                 {totals && <div className="history-row-plain"><b>Total {totals}</b></div>}
               </div>
+              </>
             )}
-            <div className="history-card">
-              <h2 className="history-card-title">This month</h2>
-              <div className="history-row-plain"><span>Workouts</span><b>{stats.workouts}</b></div>
-              <div className="history-row-plain"><span>{selected.name}: {stats.habitDays} / {stats.daysElapsed} days</span></div>
-              <div className="history-row-plain"><span>Avg sleep</span><b>{formatSleep(stats.avgSleepMinutes)}</b></div>
+            <h2 className="history-title">This month</h2>
+            <div className="history-stats">
+              <div className="history-stat"><b>{stats.workouts}</b><span>Workouts</span></div>
+              <div className="history-stat"><b>{formatSleep(stats.avgSleepMinutes)}</b><span>Avg sleep</span></div>
             </div>
           </>
         );

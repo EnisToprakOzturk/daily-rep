@@ -1,27 +1,40 @@
-.progress h2 { font-size: 0.8rem; color: var(--muted); letter-spacing: 0.05em; margin: 18px 0 6px; }
-.progress-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.progress-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--surface); border-radius: 12px; padding: 10px 12px; color: var(--text); text-decoration: none; }
-.progress-row b { display: block; }
-.progress-sub { display: block; color: var(--muted); font-size: 0.85rem; }
+/* Progress: grouped lists like Settings and History; numbers in the display face. */
+.progress { display: flex; flex-direction: column; padding-bottom: 12px; }
+.progress h1 { margin: 0; }
+.progress h2 { font-size: 0.95rem; font-weight: 600; color: var(--muted); margin: 20px 0 8px; }
+.progress-list { list-style: none; margin: 0; padding: 0; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.progress-list > li + li { border-top: 1px solid var(--line); }
+.progress-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 10px 14px; box-sizing: border-box; color: var(--text); text-decoration: none; }
+.progress-row:active { background: var(--surface); }
+.progress-row b { display: block; font-weight: 600; }
+.progress-sub { display: block; color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
 .progress-empty, .progress-error { color: var(--muted); }
 .progress-error { color: var(--warn); }
-.record-banner { background: var(--accent-dim); color: var(--accent); border-radius: 12px; padding: 10px 12px; font-weight: 600; margin: 8px 0 0; }
-.trophy { color: var(--accent); }
-/* Trend bars: weighted purple matches the detail chart; height is relative to the exercise's best. */
-.trend { display: inline-flex; align-items: flex-end; gap: 2px; height: 24px; flex-shrink: 0; }
-.trend i { width: 5px; background: var(--done); border-radius: 1px; opacity: 0.8; }
-.record-list { list-style: none; margin: 0; padding: 8px 12px; background: var(--surface); border-radius: 12px; }
-.record-list li { display: flex; justify-content: space-between; padding: 4px 0; }
-.record-value { font-weight: 600; display: inline-flex; gap: 4px; }
+.record-banner { background: var(--accent-dim); color: var(--accent); border-radius: 14px; padding: 12px 14px; font-weight: 600; margin: 14px 0 0; }
+.trophy { color: var(--accent); display: inline-flex; }
+.trend { display: inline-flex; align-items: flex-end; gap: 3px; height: 26px; flex-shrink: 0; }
+.trend i { width: 4px; background: var(--done); border-radius: 2px; opacity: 0.45; }
+.trend i.now { background: var(--accent); opacity: 1; }
+
+/* One exercise */
+.progress > h1 + h2 { margin-top: 14px; }
+.record-list { list-style: none; margin: 0; padding: 0 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; }
+.record-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; }
+.record-list li + li { border-top: 1px solid var(--line); }
+.record-value { font-family: var(--font-display); font-weight: 800; font-size: 1.6rem; display: inline-flex; align-items: center; gap: 6px; }
 .weight-cards { display: flex; gap: 8px; overflow-x: auto; }
-.weight-card { background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px; min-width: 70px; display: flex; flex-direction: column; align-items: center; }
+.weight-card { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; min-width: 76px; display: flex; flex-direction: column; align-items: center; font: inherit; }
 .weight-card span { font-size: 0.75rem; color: var(--muted); }
-.weight-card[aria-pressed='true'] { background: var(--data-2); border-color: var(--data-2); color: var(--on-done); }
+.weight-card[aria-pressed='true'] { background: var(--done); border-color: var(--done); color: var(--on-done); }
 .weight-card[aria-pressed='true'] span { color: var(--on-done); }
-.bar-chart { display: flex; align-items: flex-end; gap: 6px; height: 140px; background: var(--surface); border-radius: 12px; padding: 22px 10px 8px; }
-.bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; background: none; border: 0; padding: 0; position: relative; }
-.bar i { display: block; width: 100%; background: var(--done); border-radius: 4px 4px 0 0; opacity: 0.6; }
-.bar.weighted i { background: var(--data-2); }
-.bar[aria-pressed='true'] i { opacity: 1; }
-.bar-trophy { position: absolute; top: -18px; font-size: 0.75rem; }
-.bar-readout { color: var(--muted); font-size: 0.85rem; min-height: 1.2em; }
+
+/* Bars: chalk, records full strength with a trophy, the tapped one yellow. Value on top of each. */
+.bar-chart { display: flex; align-items: flex-end; justify-content: center; gap: 8px; height: 170px; padding: 28px 4px 0; border-bottom: 1px solid var(--line); }
+.bar { flex: 1; max-width: 44px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; background: none; border: 0; padding: 0; position: relative; color: var(--muted); font: inherit; }
+.bar i { display: block; width: 100%; background: var(--done); border-radius: 6px 6px 0 0; opacity: 0.35; }
+.bar.record i { opacity: 0.9; }
+.bar[aria-pressed='true'] i { background: var(--accent); opacity: 1; }
+.bar[aria-pressed='true'] .bar-value { color: var(--accent); }
+.bar-value { font-family: var(--font-display); font-weight: 800; font-size: 1rem; line-height: 1; }
+.bar-trophy { position: absolute; top: -24px; color: var(--accent); }
+.bar-readout { color: var(--muted); font-size: 0.9rem; min-height: 1.2em; margin: 10px 0 0; }

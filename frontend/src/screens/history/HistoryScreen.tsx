@@ -61,9 +61,9 @@ export default function HistoryScreen() {
         ))}
       </div>
       <div className="history-nav">
-        <button type="button" aria-label="Previous period" onClick={() => setAnchor((a) => shift(a, view, -1))}>‹</button>
+        <button type="button" aria-label="Previous period" onClick={() => setAnchor((a) => shift(a, view, -1))}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg></button>
         <b data-testid="period-label">{periodLabel(anchor, view)}</b>
-        <button type="button" aria-label="Next period" onClick={() => setAnchor((a) => shift(a, view, 1))}>›</button>
+        <button type="button" aria-label="Next period" onClick={() => setAnchor((a) => shift(a, view, 1))}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg></button>
       </div>
       {view === 'week' && <WeekView weekStart={mondayOf(anchor)} onOpenSession={(session, routineName) => setOpen({ session, routineName })} />}
       {view === 'month' && <MonthView month={anchor.slice(0, 7)} />}

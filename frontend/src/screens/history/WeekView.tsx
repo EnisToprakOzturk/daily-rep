@@ -1,4 +1,6 @@
 import { addDays, toLocalDate } from '../../lib/dates';
+import { useServices } from '../../services/container';
+import { useToday } from '../../hooks/useToday';
 import { weekFeed, weekGrid } from '../../services/history';
 import type { LocalDate, WorkoutSession } from '../../db/types';
 import { useHistoryData } from './useHistoryData';
@@ -13,6 +15,10 @@ interface Props {
 export default function WeekView({ weekStart, onOpenSession }: Props) {
   const dates = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const state = useHistoryData(weekStart, dates[6], true);
+  const today = useToday(useServices().clock);
+  // Same marks as the Today screen: filled = done, yellow ring = today, small dot = still to come.
+  const dayClass = (date: LocalDate, done: boolean) =>
+    done ? 'done' : date === today ? 'today' : date > today ? 'future' : 'missed';
 
   return (
     <LoadState state={state}>
@@ -25,11 +31,12 @@ export default function WeekView({ weekStart, onOpenSession }: Props) {
         const feed = weekFeed(sessions, logs, activityIds);
         return (
           <>
+            <h2 className="history-title">Habits</h2>
             <div className="history-card">
               <div role="grid" aria-label="Habits this week" className="week-grid">
                 <div role="row" className="week-row">
                   <span role="columnheader" className="week-name" />
-                  {dates.map((d) => <span key={d} role="columnheader" className="muted week-day">{weekdayShort(d).slice(0, 1)}</span>)}
+                  {dates.map((d) => <span key={d} role="columnheader" className={d === today ? 'week-day today' : 'week-day'}>{weekdayShort(d).slice(0, 1)}</span>)}
                 </div>
                 {grid.habitRows.map(({ habit, days }) => (
                   <div role="row" className="week-row" key={habit.id}>
@@ -38,23 +45,23 @@ export default function WeekView({ weekStart, onOpenSession }: Props) {
                       <span
                         key={dates[i]}
                         role="gridcell"
-                        className={`week-cell${done ? ' done' : ''}${done && habit.kind === 'bad' ? ' bad' : ''}`}
+                        className={`week-cell ${dayClass(dates[i], done)}${done && habit.kind === 'bad' ? ' bad' : ''}`}
                         aria-label={`${habit.name} ${dates[i]} ${done ? 'done' : 'not done'}`}
                       />
                     ))}
                   </div>
                 ))}
                 <div role="row" className="week-row">
-                  <span role="rowheader" className="week-name muted">Sleep</span>
+                  <span role="rowheader" className="week-name week-muted">Sleep</span>
                   {grid.sleepMinutes.map((m, i) => (
                     <span key={dates[i]} role="gridcell" className="week-sleep">{formatSleepShort(m)}</span>
                   ))}
                 </div>
               </div>
             </div>
-            <div className="history-card">
-              <h2 className="history-card-title">Workouts this week</h2>
-              {feed.length === 0 && <p className="muted">No workouts this week</p>}
+            <h2 className="history-title">Workouts this week</h2>
+            <div className="history-card history-list">
+              {feed.length === 0 && <p className="muted history-empty">No workouts this week</p>}
               {feed.map((item) => {
                 if (item.type === 'activity') {
                   const detail = activityDetail(item.log);
@@ -71,6 +78,7 @@ export default function WeekView({ weekStart, onOpenSession }: Props) {
                   <button key={s.id} type="button" data-testid="session-row" className="history-row" onClick={() => onOpenSession(s, nameOf(s))}>
                     <b>{nameOf(s)}</b>
                     <span className="muted">{weekdayShort(toLocalDate(s.started_at))}{mins === null ? '' : ` · ${mins} min`}</span>
+                    <svg className="row-chev" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg>
                   </button>
                 );
               })}

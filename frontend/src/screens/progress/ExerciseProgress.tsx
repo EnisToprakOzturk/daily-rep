@@ -76,12 +76,13 @@ function Detail({ h }: { h: ExerciseHistory }) {
             key={b.sessionId}
             type="button"
             data-testid="bar"
-            className={bucket === BODYWEIGHT ? 'bar' : 'bar weighted'}
+            className={b.record ? 'bar record' : 'bar'}
             aria-label={barText(b)}
             aria-pressed={tapped?.sessionId === b.sessionId}
             onClick={() => setTapped(b)}
           >
             {b.record && <span className="bar-trophy"><TrophyIcon /></span>}
+            <span className="bar-value" aria-hidden="true">{detail.kind === 'reps' ? b.value : formatValue(b.value, detail.kind)}</span>
             <i style={{ height: `${Math.max(6, (b.value / max) * 100)}%` }} />
           </button>
         ))}

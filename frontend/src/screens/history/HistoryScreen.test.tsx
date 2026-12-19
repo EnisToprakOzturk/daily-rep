@@ -150,6 +150,23 @@ describe('HistoryScreen', () => {
     expect(await screen.findByText('Quick workout')).toBeInTheDocument();
   });
 
+  it('week grid rings today and leaves future days empty, like the Today screen', async () => {
+    const { s } = await seed();
+    renderScreen(s);
+    expect(await screen.findByLabelText('Stretch 2026-11-11 not done')).toHaveClass('today');
+    expect(screen.getByLabelText('Stretch 2026-11-12 not done')).toHaveClass('future');
+    expect(screen.getByLabelText('Stretch 2026-11-10 done')).not.toHaveClass('future');
+  });
+
+  it('month calendar rings today and marks days still to come', async () => {
+    const { s } = await seed();
+    renderScreen(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Month' }));
+    expect(await screen.findByLabelText('2026-11-11 not done')).toHaveClass('today');
+    expect(screen.getByLabelText('2026-11-20 not done')).toHaveClass('future');
+    expect(screen.getByLabelText('2026-11-09 done')).not.toHaveClass('future');
+  });
+
   it('month view has a habit dropdown and totals', async () => {
     const { s } = await seed();
     renderScreen(s);

@@ -27,12 +27,13 @@ export function useProgress(): LoadState {
   return state;
 }
 
-// Bars scaled to the exercise's own best, so every trend uses the full height.
+// Bars scaled to the exercise's own best, so every trend uses the full height. The latest is yellow:
+// in this app yellow always means "now".
 function Trend({ values }: { values: number[] }) {
   const max = Math.max(...values, 1);
   return (
     <span className="trend" data-testid="trend" aria-hidden="true">
-      {values.map((v, i) => <i key={i} style={{ height: `${Math.max(12, (v / max) * 100)}%` }} />)}
+      {values.map((v, i) => <i key={i} className={i === values.length - 1 ? 'now' : undefined} style={{ height: `${Math.max(12, (v / max) * 100)}%` }} />)}
     </span>
   );
 }
