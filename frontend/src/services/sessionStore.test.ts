@@ -307,6 +307,27 @@ describe('sessionStore — per side', () => {
 });
 
 describe('sessionStore — finishHold', () => {
+  it('Stop tapped right after waking past the target saves the target, not more', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(holdRoutine);
+    store.getState().startHold();
+    now += 3000 + 47_000;
+    await store.getState().stopHold();
+    const [set] = await lastSets(store.getState().sessionId!);
+    expect(set.duration_seconds).toBe(20);
+  });
+
+  it('End & save past the target saves the target, not more', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(holdRoutine);
+    store.getState().startHold();
+    now += 3000 + 47_000;
+    store.getState().requestEnd();
+    await store.getState().confirmEnd();
+    const [set] = await lastSets(store.getState().sessionId!);
+    expect(set.duration_seconds).toBe(20);
+  });
+
   it('logs exactly the target, even when the timer is checked late', async () => {
     const store = createSessionStore(deps);
     await store.getState().startRoutine(holdRoutine);
@@ -570,11 +591,11 @@ describe('sessionStore — concurrency and ending mid-hold', () => {
     await pending;
   });
 
-  it('hold 40s → requestEnd → 10s in dialog → confirmEnd logs duration_seconds 40 and goes to summary', async () => {
+  it('hold 15s → requestEnd → 10s in dialog → confirmEnd logs duration_seconds 15 and goes to summary', async () => {
     const store = createSessionStore(deps);
     await store.getState().startRoutine(holdRoutine);
     store.getState().startHold();
-    now += 3000 + 40_000;
+    now += 3000 + 15_000;
     store.getState().requestEnd();
     now += 10_000;
     await store.getState().confirmEnd();
@@ -582,7 +603,7 @@ describe('sessionStore — concurrency and ending mid-hold', () => {
     expect(s).toMatchObject({ mode: 'summary', rest: null, hold: null, prevMode: null, loggedSetCount: 1 });
     const sets = await lastSets(s.sessionId!);
     expect(sets).toHaveLength(1);
-    expect(sets[0]).toMatchObject({ duration_seconds: 40, rest_taken_seconds: null, target_seconds: 20, set_number: 1 });
+    expect(sets[0]).toMatchObject({ duration_seconds: 15, rest_taken_seconds: null, target_seconds: 20, set_number: 1 });
   });
 
   it('countdown-phase hold → requestEnd → confirmEnd logs nothing', async () => {

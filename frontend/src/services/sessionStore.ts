@@ -278,6 +278,14 @@ export function createSessionStore(deps: SessionDeps) {
       await persist();
     }
 
+    // A hold with a target ends there by itself, so time past it was never held: a Stop or End tapped
+    // on wake, before the hold screen's next tick could auto-end it, still saves just the target.
+    function heldSeconds(elapsedMs: number): number {
+      const target = get().steps[get().index].targetSeconds;
+      const held = Math.floor(elapsedMs / 1000);
+      return target === null ? held : Math.min(held, target);
+    }
+
     // One finished hold. On the left side of a per-side timed set it only remembers the time and waits
     // for the owner to start the right side; otherwise it logs the set (with both sides when per side).
     // seconds null = no right side was held (the workout ended between the sides).
@@ -404,7 +412,7 @@ export function createSessionStore(deps: SessionDeps) {
           logger.debug('sessionStore.stopHold', 'hold cancelled during countdown', { index: get().index });
           return;
         }
-        await recordHold(Math.floor(phase.elapsedMs / 1000));
+        await recordHold(heldSeconds(phase.elapsedMs));
       }),
 
       finishHold: () => exclusive('finishHold', async () => {
@@ -552,7 +560,7 @@ export function createSessionStore(deps: SessionDeps) {
           // "End & save keeps everything logged so far": a hold in progress is real work. A hold
           // still in its countdown never started, so it is dropped like a cancelled hold.
           if (phase.phase === 'holding') {
-            await recordHold(Math.floor(phase.elapsedMs / 1000), { ending: true });
+            await recordHold(heldSeconds(phase.elapsedMs), { ending: true });
           } else if (get().leftSeconds !== null) {
             await recordHold(null, { ending: true });
           }

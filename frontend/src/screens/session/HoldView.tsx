@@ -20,12 +20,15 @@ function HoldTimer({ target, onTarget }: { target: number | null; onTarget: () =
   const { session, clock, beeper } = useServices();
   const hold = useStore(session, (s) => s.hold);
   const pausedAt = useStore(session, (s) => s.pausedAt);
+  const mode = useStore(session, (s) => s.mode);
   const now = useNow(clock, hold !== null && pausedAt === null);
   const phase = hold ? holdPhase(hold, pausedAt ?? now) : null;
   useCountdownBeeps(phase?.phase === 'countdown' ? phase.secondsLeft : null, pausedAt === null);
 
   // No target (quick workout) means the owner decides when to stop, so it never ends by itself.
-  const reached = hold !== null && pausedAt === null && target !== null
+  // Not while the End dialog is open (the timer stays mounted behind it): the owner hasn't decided yet,
+  // and Cancel brings mode back to 'hold', which fires this then.
+  const reached = mode === 'hold' && hold !== null && pausedAt === null && target !== null
     && phase?.phase === 'holding' && phase.elapsedMs >= target * 1000;
   // Keyed by the hold's start so a re-render or StrictMode's double effect can't end the same hold twice.
   const endedFor = useRef<number | null>(null);

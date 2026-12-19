@@ -276,6 +276,22 @@ describe('SessionScreen — holds end at the target', () => {
     expect(set.duration_seconds).toBe(20);
   });
 
+  it('target passing while the End dialog is open: no chime, and Cancel ends the hold at the target', async () => {
+    const { s, done } = await seedPlank();
+    now += 3000 + 15_000;
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('0:15'));
+    act(() => state(s).requestEnd());
+    now += 10_000;
+    await new Promise((r) => setTimeout(r, 600));
+    expect(done).not.toHaveBeenCalled();
+    expect(state(s).mode).toBe('confirm-end');
+    act(() => state(s).cancelEnd());
+    await vi.waitFor(() => expect(state(s).mode).toBe('rest'));
+    expect(done).toHaveBeenCalledTimes(1);
+    const [set] = await s.sessions.setsFor(state(s).sessionId!);
+    expect(set.duration_seconds).toBe(20);
+  });
+
   it('a quick-workout hold has no target and keeps counting', async () => {
     const s = newServices();
     const plank = await mkExercise(s, 'Plank', 'time');
