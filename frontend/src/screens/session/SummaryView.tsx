@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import TrophyIcon from '../../components/TrophyIcon';
 import { useStore } from 'zustand';
 import { useNavigate } from 'react-router-dom';
 import { useServices } from '../../services/container';
@@ -33,7 +34,7 @@ function sum(values: (number | null)[]): number {
 function MoveItem({ move, record }: { move: MoveRow; record: boolean }) {
   return (
     <li className="summary-row">
-      <span className="summary-ex">{move.name}{record && <span className="trophy" aria-label="new record"> 🏆</span>}</span>
+      <span className="summary-ex">{move.name}{record && <span className="trophy"> <TrophyIcon label="new record" /></span>}</span>
       {move.swapped && <span className="summary-swapped">swapped</span>}
       <span className="summary-val">{setsText(move.sets)}</span>
     </li>
@@ -177,7 +178,7 @@ export default function SummaryView() {
             )}
           </dl>
           {records.length > 0 && (
-            <p className="record-banner">🏆 {records.length} new {records.length === 1 ? 'record' : 'records'}</p>
+            <p className="record-banner"><TrophyIcon /> {records.length} new {records.length === 1 ? 'record' : 'records'}</p>
           )}
           <ul className="summary-list" data-testid="summary-list">
             {groupBlocks(summary.moves, (m) => m.supersetGroup).map((block) => {
@@ -192,7 +193,7 @@ export default function SummaryView() {
             })}
           </ul>
           {records.length > 0 && (
-            <p className="summary-records" data-testid="summary-records">🏆 {records.map((r) => r.text).join(' · ')}</p>
+            <p className="summary-records" data-testid="summary-records">{records.map((r) => r.text).join(' · ')}</p>
           )}
         </>
       )}

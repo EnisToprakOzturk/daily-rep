@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import TrophyIcon from '../../components/TrophyIcon';
 import { Link, useParams } from 'react-router-dom';
 import { useServices } from '../../services/container';
 import type { Exercise } from '../../db/types';
@@ -44,7 +45,7 @@ function Detail({ h }: { h: ExerciseHistory }) {
         {detail.records.map((r) => (
           <li key={r.label}>
             <span>{r.label}</span>
-            <span className="record-value">{r.value}{r.recent && <span className="trophy">🏆</span>}</span>
+            <span className="record-value">{r.value}{r.recent && <span className="trophy"><TrophyIcon label="new record" /></span>}</span>
           </li>
         ))}
       </ul>
@@ -80,7 +81,7 @@ function Detail({ h }: { h: ExerciseHistory }) {
             aria-pressed={tapped?.sessionId === b.sessionId}
             onClick={() => setTapped(b)}
           >
-            {b.record && <span className="bar-trophy" aria-hidden="true">🏆</span>}
+            {b.record && <span className="bar-trophy"><TrophyIcon /></span>}
             <i style={{ height: `${Math.max(6, (b.value / max) * 100)}%` }} />
           </button>
         ))}

@@ -55,7 +55,7 @@ describe('ProgressScreen', () => {
     await seedWorkout(s, '2026-12-01T08:00:00.000Z', [{ exerciseId: dips.id, reps: 11 }]);
     await seedWorkout(s, '2026-12-08T08:00:00.000Z', [{ exerciseId: dips.id, reps: 12 }]);
     renderScreen(s);
-    expect(await screen.findByText('🏆 2 new records this week')).toBeInTheDocument();
+    expect(await screen.findByText('2 new records this week')).toBeInTheDocument();
     const recent = screen.getByRole('list', { name: 'Recent records' });
     expect(within(recent).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       expect.stringContaining('12 reps · bodyweight'), expect.stringContaining('12 reps in one workout'),
@@ -69,7 +69,7 @@ describe('ProgressScreen', () => {
     await seedWorkout(s, '2026-12-01T08:00:00.000Z', [{ exerciseId: dips.id, reps: 11 }, { exerciseId: dips.id, reps: 5 }]);
     await seedWorkout(s, '2026-12-08T08:00:00.000Z', [{ exerciseId: dips.id, reps: 12 }]);
     renderScreen(s);
-    expect(await screen.findByText('🏆 1 new record this week')).toBeInTheDocument();
+    expect(await screen.findByText('1 new record this week')).toBeInTheDocument();
   });
 
   it('tapping an exercise opens its detail', async () => {

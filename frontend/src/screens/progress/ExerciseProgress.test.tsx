@@ -44,8 +44,10 @@ describe('ExerciseProgress', () => {
     expect(await screen.findByRole('heading', { name: 'Weighted pull-up' })).toBeInTheDocument();
     const rows = within(screen.getByRole('list', { name: 'Records' })).getAllByRole('listitem');
     expect(rows.map((r) => r.textContent)).toEqual([
-      'Most reps · 5 kg8', 'Most reps · 10 kg3🏆', 'Heaviest weight10 kg', 'Most reps in one workout8',
+      'Most reps · 5 kg8', 'Most reps · 10 kg3', 'Heaviest weight10 kg', 'Most reps in one workout8',
     ]);
+    expect(within(rows[1]).getByRole('img', { name: 'new record' })).toBeInTheDocument();
+    expect(within(rows[0]).queryByRole('img', { name: 'new record' })).toBeNull();
   });
 
   it('weight cards select the current weight and switch the chart', async () => {
@@ -77,7 +79,7 @@ describe('ExerciseProgress', () => {
     const { s, wp } = await seedWeighted();
     renderDetail(s, wp.id);
     const bars = await screen.findAllByTestId('bar');
-    expect(bars[2]).toHaveTextContent('🏆');
+    expect(bars[2].querySelector('svg.trophy-icon')).not.toBeNull();
     await userEvent.setup().click(bars[2]);
     expect(screen.getByTestId('bar-readout')).toHaveTextContent('8 Dec · 3 reps · 10 kg');
   });

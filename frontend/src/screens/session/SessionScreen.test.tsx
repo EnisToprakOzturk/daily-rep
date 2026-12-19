@@ -867,9 +867,9 @@ describe('SessionScreen — SummaryView', () => {
     await earlierDips(s, dips.id, [11]);
     await finish();
     renderSession(s);
-    expect(await screen.findByText('🏆 2 new records')).toBeInTheDocument();
+    expect(await screen.findByText('2 new records')).toBeInTheDocument();
     expect(screen.getByTestId('summary-records')).toHaveTextContent('Dips: 12 reps (was 11) · Dips: 12 reps in one workout (was 11)');
-    expect(within(screen.getByTestId('summary-list')).getByText('🏆')).toBeInTheDocument();
+    expect(within(screen.getByTestId('summary-list')).getByRole('img', { name: 'new record' })).toBeInTheDocument();
   });
 
   it('a single record says "1 new record"', async () => {
@@ -878,7 +878,7 @@ describe('SessionScreen — SummaryView', () => {
     await earlierDips(s, dips.id, [11, 5]); // best set 11, workout total 16: only the best set is beaten
     await finish();
     renderSession(s);
-    expect(await screen.findByText('🏆 1 new record')).toBeInTheDocument();
+    expect(await screen.findByText('1 new record')).toBeInTheDocument();
     expect(screen.getByTestId('summary-records')).toHaveTextContent('Dips: 12 reps (was 11)');
   });
 

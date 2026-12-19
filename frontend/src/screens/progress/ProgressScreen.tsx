@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import TrophyIcon from '../../components/TrophyIcon';
 import { Link } from 'react-router-dom';
 import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
@@ -57,7 +58,7 @@ function ProgressBody({ histories, now }: { histories: Map<string, ExerciseHisto
   return (
     <>
       {thisWeek > 0 && (
-        <p className="record-banner">🏆 {thisWeek} new {thisWeek === 1 ? 'record' : 'records'} this week</p>
+        <p className="record-banner"><TrophyIcon /> {thisWeek} new {thisWeek === 1 ? 'record' : 'records'} this week</p>
       )}
       {recent.length > 0 && (
         <section>
@@ -67,7 +68,7 @@ function ProgressBody({ histories, now }: { histories: Map<string, ExerciseHisto
               <li key={`${r.exerciseId}-${i}`}>
                 <Link className="progress-row" to={`/progress/${r.exerciseId}`}>
                   <span><b>{r.name}</b><span className="progress-sub">{r.text} · {dayMonth(r.date)}</span></span>
-                  <span className="trophy" aria-hidden="true">🏆</span>
+                  <span className="trophy"><TrophyIcon /></span>
                 </Link>
               </li>
             ))}

@@ -104,3 +104,6 @@ body {
   text-decoration: none;
 }
 .app .back-btn .chev { font-size: 1.6rem; line-height: 1; margin-top: -3px; }
+
+.trophy-icon { vertical-align: -0.12em; }
+.record-banner { display: flex; align-items: center; gap: 8px; }
