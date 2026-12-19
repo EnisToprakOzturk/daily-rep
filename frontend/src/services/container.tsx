@@ -14,6 +14,7 @@ import { createApiClient, type FetchFn } from './sync/apiClient';
 import { createSyncService } from './sync/syncService';
 import { logger } from '../lib/logger';
 import { createWebBeeper, type Beeper } from './beeper';
+import { createProgressService, type ProgressService } from './progress/progressService';
 import { createImporter, type Importer } from './import/plan';
 
 export interface AppServices {
@@ -30,6 +31,7 @@ export interface AppServices {
   clock: Clock;
   beeper: Beeper;
   importer: Importer;
+  progress: ProgressService;
 }
 
 export class MissingServicesError extends Error {
@@ -43,6 +45,7 @@ export interface AppServicesOptions {
   apiBaseUrl?: string;
   fetchFn?: FetchFn;
   beeper?: Beeper;
+  progress?: ProgressService;
 }
 
 export function createAppServices(
@@ -71,7 +74,8 @@ export function createAppServices(
   sync = createSyncService({ db, api, meta, clock });
   const beeper = options.beeper ?? createWebBeeper();
   const importer = createImporter(db, clock);
-  return { db, exercises, routines, habits, activity, dailyLogs, sessions, meta, session, sync, clock, beeper, importer };
+  const progress = options.progress ?? createProgressService(db);
+  return { db, exercises, routines, habits, activity, dailyLogs, sessions, meta, session, sync, clock, beeper, importer, progress };
 }
 
 const ServicesContext = createContext<AppServices | null>(null);
