@@ -95,7 +95,8 @@ describe('TodayScreen', () => {
     expect(good).toHaveTextContent('Stretch');
     expect(good).not.toHaveTextContent('Smoking');
     expect(bad).toHaveTextContent('Smoking');
-    expect(bad).toHaveTextContent('last: 2 days ago');
+    expect(bad).toHaveTextContent('🔥 2 days clean');
+    expect(bad).not.toHaveTextContent('last: 2 days ago');
     expect(bad).toHaveTextContent('last: never');
     expect(screen.getByLabelText('Smoking').closest('label')).toHaveClass('bad');
 
@@ -103,6 +104,28 @@ describe('TodayScreen', () => {
     await vi.waitFor(async () => expect((await services.habits.getLog(smoking.id, todayLocal()))?.done).toBe(true));
     await vi.waitFor(() => expect(bad).toHaveTextContent('last: today'));
     expect(await services.habits.getLog(workout.id, todayLocal())).toBeNull();
+  });
+
+  it('shows a daily streak from 2 days, counting yesterday while today is unticked', async () => {
+    const services = createAppServices(makeTestDb());
+    const stretch = await services.habits.create('Stretch');
+    const read = await services.habits.create('Read');
+    for (const n of [1, 2, 3]) await services.habits.setDone(stretch.id, addDays(todayLocal(), -n), true);
+    await services.habits.setDone(read.id, todayLocal(), true);
+    render(<ServicesProvider services={services}><MemoryRouter><TodayScreen /></MemoryRouter></ServicesProvider>);
+    const row = (await screen.findByLabelText('Stretch')).closest('.habit-line')!;
+    await vi.waitFor(() => expect(row).toHaveTextContent('🔥 3'));
+    expect(screen.getByLabelText('Read').closest('.habit-line')).not.toHaveTextContent('🔥');
+  });
+
+  it('shows the workout week toward 4 and the weekly streak', async () => {
+    const services = createAppServices(makeTestDb());
+    const workout = await services.habits.ensureWorkoutHabit();
+    await services.habits.setDone(workout.id, todayLocal(), true);
+    render(<ServicesProvider services={services}><MemoryRouter><TodayScreen /></MemoryRouter></ServicesProvider>);
+    const row = (await screen.findByRole('checkbox', { name: /Workout/ })).closest('.habit-line')!;
+    await vi.waitFor(() => expect(row).toHaveTextContent('1/4'));
+    expect(row).not.toHaveTextContent('wk');
   });
 
   it('shows the workout habit as (auto) and disabled', async () => {

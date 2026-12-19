@@ -45,3 +45,6 @@
   color: var(--warn);
   font-size: 0.9rem;
 }
+
+/* Streak badge: pushed to the row's right edge so names stay aligned. */
+.habit-streak { margin-left: auto; color: #facc15; font-size: 0.85rem; white-space: pre; }
