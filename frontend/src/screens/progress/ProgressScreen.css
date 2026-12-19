@@ -10,3 +10,19 @@
 /* Trend bars: weighted purple matches the detail chart; height is relative to the exercise's best. */
 .trend { display: inline-flex; align-items: flex-end; gap: 2px; height: 24px; flex-shrink: 0; }
 .trend i { width: 5px; background: var(--accent); border-radius: 1px; opacity: 0.8; }
+.progress-back { color: var(--muted); text-decoration: none; display: inline-block; margin-bottom: 4px; }
+.record-list { list-style: none; margin: 0; padding: 8px 12px; background: var(--surface); border-radius: 12px; }
+.record-list li { display: flex; justify-content: space-between; padding: 4px 0; }
+.record-value { font-weight: 600; display: inline-flex; gap: 4px; }
+.weight-cards { display: flex; gap: 8px; overflow-x: auto; }
+.weight-card { background: transparent; color: var(--text); border: 1px solid #444; border-radius: 12px; padding: 6px 12px; min-width: 70px; display: flex; flex-direction: column; align-items: center; }
+.weight-card span { font-size: 0.75rem; color: var(--muted); }
+.weight-card[aria-pressed='true'] { background: #a78bfa; border-color: #a78bfa; color: #111; }
+.weight-card[aria-pressed='true'] span { color: #2e1065; }
+.bar-chart { display: flex; align-items: flex-end; gap: 6px; height: 140px; background: var(--surface); border-radius: 12px; padding: 22px 10px 8px; }
+.bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; background: none; border: 0; padding: 0; position: relative; }
+.bar i { display: block; width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; opacity: 0.6; }
+.bar.weighted i { background: #a78bfa; }
+.bar[aria-pressed='true'] i { opacity: 1; }
+.bar-trophy { position: absolute; top: -18px; font-size: 0.75rem; }
+.bar-readout { color: var(--muted); font-size: 0.85rem; min-height: 1.2em; }

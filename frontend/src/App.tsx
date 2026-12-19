@@ -9,6 +9,7 @@ import SyncToast from './components/SyncToast';
 import { useServices } from './services/container';
 import ImportScreen from './screens/import/ImportScreen';
 import ProgressScreen from './screens/progress/ProgressScreen';
+import ExerciseProgress from './screens/progress/ExerciseProgress';
 
 const TABS = [
   { to: '/', label: 'Today', end: true },
@@ -32,6 +33,7 @@ export default function App() {
           <Route path="/routines" element={<RoutinesScreen />} />
           <Route path="/history" element={<HistoryScreen />} />
           <Route path="/progress" element={<ProgressScreen />} />
+          <Route path="/progress/:exerciseId" element={<ExerciseProgress />} />
           <Route path="/exercises" element={<ExercisesScreen />} />
           <Route path="/settings" element={<SettingsScreen />} />
           <Route path="/import" element={<ImportScreen />} />
