@@ -1,0 +1,143 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { makeTestDb } from '../../../test/fixtures';
+import { newRow } from '../../db/rows';
+import type { DailyRepDB } from '../../db/database';
+import type { Exercise, Routine, RoutineExercise } from '../../db/types';
+import { ValidationError } from '../../lib/errors';
+import type { ImportDoc, ImportItem } from './parse';
+import { createImporter } from './plan';
+
+const NOW = new Date(2026, 11, 19, 12, 0, 0).getTime(); // Dec 19, local
+let db: DailyRepDB;
+
+const ex = (name: string, extra: Partial<Exercise> = {}) =>
+  newRow<Exercise>({ name, kind: 'reps', notes: '', has_photo: false, weight_kg: null, ...extra });
+const it_ = (exercise: string, extra: Partial<ImportItem> = {}): ImportItem =>
+  ({ exercise, sets: 3, reps: 8, seconds: null, rest_seconds: 90, superset: null, weight_kg: null, ...extra });
+const docOf = (...routines: [string, ImportItem[]][]): ImportDoc => ({ routines: routines.map(([name, items]) => ({ name, items })) });
+const importer = () => createImporter(db, () => NOW);
+
+beforeEach(() => { db = makeTestDb(); });
+
+describe('importer.plan', () => {
+  it('matches names ignoring case and spaces', async () => {
+    await db.exercises.add(ex('Pull-up'));
+    const plan = await importer().plan(docOf(['Pull Day', [it_('  pull-UP ')]]), {});
+    expect(plan.newExercises).toEqual([]);
+    expect(plan.errors).toEqual([]);
+  });
+
+  it('lists unmatched names once as new exercises with kind and weight', async () => {
+    const plan = await importer().plan(docOf(
+      ['A', [it_('Face pull', { weight_kg: 15 }), it_('Plank', { reps: null, seconds: 60 })]],
+      ['B', [it_('face pull')]],
+    ), {});
+    expect(plan.newExercises).toEqual([
+      { key: 'face pull', name: 'Face pull', kind: 'reps', weight_kg: 15 },
+      { key: 'plank', name: 'Plank', kind: 'time', weight_kg: null },
+    ]);
+  });
+
+  it('uses a chosen existing exercise for an unmatched name', async () => {
+    const pull = ex('Pull-up', { weight_kg: 20 });
+    await db.exercises.add(pull);
+    const plan = await importer().plan(docOf(['A', [it_('Pull ups', { weight_kg: 22.5 })]]), { 'pull ups': pull.id });
+    expect(plan.newExercises).toEqual([]);
+    expect(plan.weightChanges).toEqual([{ exerciseId: pull.id, name: 'Pull-up', from: 20, to: 22.5 }]);
+  });
+
+  it('lists weight changes and ignores null or equal weights', async () => {
+    const a = ex('Pull-up', { weight_kg: 20 });
+    const b = ex('Dip', { weight_kg: 10 });
+    const c = ex('Row', { weight_kg: null });
+    await db.exercises.bulkAdd([a, b, c]);
+    const plan = await importer().plan(docOf(['A', [it_('Pull-up'), it_('Dip', { weight_kg: 10 }), it_('Row', { weight_kg: 5 })]]), {});
+    expect(plan.weightChanges).toEqual([{ exerciseId: c.id, name: 'Row', from: null, to: 5 }]);
+  });
+
+  it('errors on kind conflict with an existing exercise', async () => {
+    await db.exercises.bulkAdd([ex('Pull-up'), ex('Plank', { kind: 'time' })]);
+    const plan = await importer().plan(docOf(['A', [it_('Pull-up', { reps: null, seconds: 30 }), it_('plank')]]), {});
+    expect(plan.errors).toEqual([
+      '"Pull-up" is a reps exercise but Claude gave seconds',
+      '"Plank" is a timed exercise but Claude gave reps',
+    ]);
+  });
+
+  it('errors when a new name is used with both reps and seconds', async () => {
+    const plan = await importer().plan(docOf(['A', [it_('Hang'), it_('Hang', { reps: null, seconds: 20 })]]), {});
+    expect(plan.errors).toEqual(['"Hang" is used with both reps and seconds']);
+  });
+
+  it('ignores deleted exercises when matching', async () => {
+    await db.exercises.add({ ...ex('Pull-up'), deleted_at: '2026-12-01T00:00:00.000Z' });
+    const plan = await importer().plan(docOf(['A', [it_('Pull-up')]]), {});
+    expect(plan.newExercises.map((e) => e.name)).toEqual(['Pull-up']);
+  });
+
+  it('suffixes names already taken', async () => {
+    await db.routines.add(newRow<Routine>({ name: 'Pull Day (Dec 19)', position: 0 }));
+    const plan = await importer().plan(docOf(['Pull Day', [it_('X')]], ['Pull Day', [it_('X')]], ['Legs', [it_('X')]]), {});
+    expect(plan.routines).toEqual([
+      { sourceName: 'Pull Day', savedName: 'Pull Day (Dec 19, 2)' },
+      { sourceName: 'Pull Day', savedName: 'Pull Day (Dec 19, 3)' },
+      { sourceName: 'Legs', savedName: 'Legs (Dec 19)' },
+    ]);
+  });
+});
+
+describe('importer.apply', () => {
+  it('never modifies existing routines or items', async () => {
+    const e = ex('Pull-up');
+    const r = newRow<Routine>({ name: 'Pull Day', position: 0 });
+    const item = newRow<RoutineExercise>({
+      routine_id: r.id, exercise_id: e.id, position: 0, target_sets: 3, target_reps: 8, target_seconds: null,
+      rest_seconds: 90, superset_group: null,
+    });
+    await db.exercises.add(e);
+    await db.routines.add(r);
+    await db.routine_exercises.add(item);
+    const before = { routines: await db.routines.toArray(), items: await db.routine_exercises.toArray() };
+    await importer().apply(docOf(['Pull Day', [it_('Pull-up', { sets: 4 })]]), {});
+    const routines = await db.routines.toArray();
+    const items = await db.routine_exercises.toArray();
+    expect(routines.filter((x) => x.id === r.id)).toEqual(before.routines);
+    expect(items.filter((x) => x.id === item.id)).toEqual(before.items);
+    expect(routines).toHaveLength(2);
+  });
+
+  it('creates dirty rows with positions, targets and one superset group per label', async () => {
+    const existing = newRow<Routine>({ name: 'Old', position: 4 });
+    const pull = ex('Pull-up', { weight_kg: 20 });
+    await db.routines.add(existing);
+    await db.exercises.add(pull);
+    const { routineIds } = await importer().apply(docOf(['Push', [
+      it_('Dip', { superset: 'A', weight_kg: 10 }),
+      it_('Pull-up', { superset: 'A', weight_kg: 22.5, rest_seconds: 60 }),
+      it_('Plank', { reps: null, seconds: 45 }),
+    ]]), {});
+    expect(routineIds).toHaveLength(1);
+    const routine = (await db.routines.get(routineIds[0]))!;
+    expect(routine).toMatchObject({ name: 'Push (Dec 19)', position: 5, _dirty: 1 });
+    const items = (await db.routine_exercises.where('routine_id').equals(routine.id).toArray()).sort((a, b) => a.position - b.position);
+    const names = new Map((await db.exercises.toArray()).map((e) => [e.id, e]));
+    expect(items.map((i) => [names.get(i.exercise_id)!.name, i.position, i.target_sets, i.target_reps, i.target_seconds, i.rest_seconds]))
+      .toEqual([['Dip', 0, 3, 8, null, 90], ['Pull-up', 1, 3, 8, null, 60], ['Plank', 2, 3, null, 45, 90]]);
+    expect(items[0].superset_group).not.toBeNull();
+    expect(items[0].superset_group).toBe(items[1].superset_group);
+    expect(items[2].superset_group).toBeNull();
+    expect(items.every((i) => i._dirty === 1)).toBe(true);
+    expect(names.get(pull.id)).toMatchObject({ weight_kg: 22.5, _dirty: 1 });
+    const dip = [...names.values()].find((e) => e.name === 'Dip')!;
+    expect(dip).toMatchObject({ kind: 'reps', weight_kg: 10, notes: '', has_photo: false, _dirty: 1 });
+    expect([...names.values()].find((e) => e.name === 'Plank')).toMatchObject({ kind: 'time', weight_kg: null });
+  });
+
+  it('writes nothing when the plan has errors', async () => {
+    await db.exercises.add(ex('Pull-up'));
+    await expect(importer().apply(docOf(['A', [it_('Pull-up', { reps: null, seconds: 30 }), it_('New one')]]), {}))
+      .rejects.toBeInstanceOf(ValidationError);
+    expect(await db.routines.count()).toBe(0);
+    expect(await db.exercises.count()).toBe(1);
+  });
+});
