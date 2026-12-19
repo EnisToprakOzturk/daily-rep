@@ -7,10 +7,13 @@
   gap: 10px;
   overflow-y: auto;
   padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 16px)
-    calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 16px);
+    0 calc(env(safe-area-inset-left) + 16px);
   background: var(--bg);
   color: var(--text);
 }
+/* WHY a spacer and not padding-bottom: iOS Safari drops the bottom padding of a scrolling flex column,
+   so on a long page (the summary) the last button ended flush against the bottom edge, cut off. */
+.session::after { content: ''; flex: none; height: calc(env(safe-area-inset-bottom) + 16px); margin-top: -10px; }
 
 .session p, .session h1, .session h2 { margin: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -208,3 +211,8 @@
 /* Undo set: small and out of the way; red once armed so the second tap is a deliberate choice. */
 .undo-btn { align-self: flex-end; background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 0.8rem; min-height: 36px; }
 .undo-btn.armed { background: var(--warn); border-color: var(--warn); color: var(--on-done); font-weight: 600; }
+
+/* WHY: the workout screens are flex columns, which shrink children to fit the screen. A grouped list
+   (overflow: hidden for its rounded corners) then got squashed and hid its last rows instead of letting
+   the page scroll: the summary lost its final exercise. Lists keep their full height. */
+.summary-list, .summary-stats, .exercise-pick-list, .exercise-search, .coming-up, .coming-up-list { flex: none; }
