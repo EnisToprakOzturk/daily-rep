@@ -10,7 +10,7 @@ const DEL = '2026-12-01T00:00:00.000Z';
 let db: DailyRepDB;
 
 const ex = (name: string, extra: Partial<Exercise> = {}) =>
-  newRow<Exercise>({ name, kind: 'reps', notes: '', has_photo: false, weight_kg: null, ...extra });
+  newRow<Exercise>({ name, kind: 'reps', notes: '', has_photo: false, weight_kg: null, per_side: false, ...extra });
 const item = (r: Routine, e: Exercise, position: number, extra: Partial<RoutineExercise> = {}) =>
   newRow<RoutineExercise>({
     routine_id: r.id, exercise_id: e.id, position, target_sets: 3, target_reps: 8, target_seconds: null,
@@ -24,7 +24,7 @@ const session = (started: string, extra: Partial<WorkoutSession> = {}) =>
 const set = (s: WorkoutSession, e: Exercise, n: number, extra: Partial<SetLog> = {}) =>
   newRow<SetLog>({
     session_id: s.id, exercise_id: e.id, routine_exercise_id: null, set_number: n, target_reps: 8, target_seconds: null,
-    reps: 8, duration_seconds: null, rest_taken_seconds: 90, completed_at: s.started_at, weight_kg: null, ...extra,
+    reps: 8, duration_seconds: null, rest_taken_seconds: 90, completed_at: s.started_at, weight_kg: null, right_duration_seconds: null, ...extra,
   });
 
 function keysDeep(v: unknown, out: string[] = []): string[] {

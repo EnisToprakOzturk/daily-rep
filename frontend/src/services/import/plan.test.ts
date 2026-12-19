@@ -11,7 +11,7 @@ const NOW = new Date(2026, 11, 19, 12, 0, 0).getTime(); // Dec 19, local
 let db: DailyRepDB;
 
 const ex = (name: string, extra: Partial<Exercise> = {}) =>
-  newRow<Exercise>({ name, kind: 'reps', notes: '', has_photo: false, weight_kg: null, ...extra });
+  newRow<Exercise>({ name, kind: 'reps', notes: '', has_photo: false, weight_kg: null, per_side: false, ...extra });
 const it_ = (exercise: string, extra: Partial<ImportItem> = {}): ImportItem =>
   ({ exercise, sets: 3, reps: 8, seconds: null, rest_seconds: 90, superset: null, weight_kg: null, ...extra });
 const docOf = (...routines: [string, ImportItem[]][]): ImportDoc => ({ routines: routines.map(([name, items]) => ({ name, items })) });

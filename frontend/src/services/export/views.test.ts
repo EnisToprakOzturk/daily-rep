@@ -11,13 +11,13 @@ const DEL = '2026-11-20T00:00:00.000Z';
 let db: DailyRepDB;
 
 const ex = (name: string, extra: Partial<Exercise> = {}) =>
-  newRow<Exercise>({ name, kind: 'reps', notes: '', has_photo: false, weight_kg: null, ...extra });
+  newRow<Exercise>({ name, kind: 'reps', notes: '', has_photo: false, weight_kg: null, per_side: false, ...extra });
 const session = (started: string, ended: string | null, extra: Partial<WorkoutSession> = {}) =>
   newRow<WorkoutSession>({ routine_id: null, started_at: started, ended_at: ended, paused_seconds: 0, ...extra });
 const set = (s: WorkoutSession, e: Exercise, n: number, extra: Partial<SetLog> = {}) =>
   newRow<SetLog>({
     session_id: s.id, exercise_id: e.id, routine_exercise_id: null, set_number: n, target_reps: 10, target_seconds: null,
-    reps: 8, duration_seconds: null, rest_taken_seconds: 90, completed_at: s.started_at, weight_kg: null, ...extra,
+    reps: 8, duration_seconds: null, rest_taken_seconds: 90, completed_at: s.started_at, weight_kg: null, right_duration_seconds: null, ...extra,
   });
 const habit = (name: string, kind: Habit['kind'], extra: Partial<Habit> = {}) =>
   newRow<Habit>({ name, kind, archived: false, position: 0, ...extra });

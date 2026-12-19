@@ -48,7 +48,7 @@ describe('setsText', () => {
   const log = (over: Partial<SetLog>): SetLog => ({
     id: 'x', updated_at: '', deleted_at: null, session_id: 's', exercise_id: 'e', routine_exercise_id: null,
     set_number: 1, target_reps: null, target_seconds: null, reps: null, duration_seconds: null,
-    rest_taken_seconds: null, completed_at: '', weight_kg: null, ...over,
+    rest_taken_seconds: null, completed_at: '', weight_kg: null, right_duration_seconds: null, ...over,
   });
 
   it('joins the sets of a move with one unit', () => {

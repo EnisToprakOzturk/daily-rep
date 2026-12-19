@@ -57,8 +57,25 @@ describe('database', () => {
     v1.close();
 
     const db = createDb(name);
-    expect(await db.exercises.get('e1')).toEqual({ ...ex, weight_kg: null });
-    expect(await db.set_logs.get('x1')).toEqual({ ...set, weight_kg: null });
+    // Opening runs every later upgrade too, so the v5 fields appear alongside.
+    expect(await db.exercises.get('e1')).toEqual({ ...ex, weight_kg: null, per_side: false });
+    expect(await db.set_logs.get('x1')).toEqual({ ...set, weight_kg: null, right_duration_seconds: null });
+    db.close();
+  });
+
+  it('v5 upgrade backfills per_side false and right_duration_seconds null without dirtying them', async () => {
+    const name = `test-upgrade-${crypto.randomUUID()}`;
+    const v1 = new Dexie(name);
+    v1.version(1).stores(V1_STORES);
+    const ex = { id: 'e1', name: 'Pistol squat', kind: 'reps', notes: '', has_photo: false, weight_kg: null, updated_at: T, deleted_at: null, _dirty: 0 };
+    const set = { id: 'x1', session_id: 's1', exercise_id: 'e1', reps: 5, weight_kg: null, updated_at: T, deleted_at: null, _dirty: 0 };
+    await v1.table('exercises').put(ex);
+    await v1.table('set_logs').put(set);
+    v1.close();
+
+    const db = createDb(name);
+    expect(await db.exercises.get('e1')).toEqual({ ...ex, per_side: false });
+    expect(await db.set_logs.get('x1')).toEqual({ ...set, right_duration_seconds: null });
     db.close();
   });
 });

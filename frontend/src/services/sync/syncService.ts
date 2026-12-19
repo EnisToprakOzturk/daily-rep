@@ -47,6 +47,11 @@ function fillDefaults(table: TableName, row: Record<string, unknown>): void {
     for (const [key, value] of Object.entries(EMPTY_ACTIVITY)) if (!(key in row)) row[key] = value;
   }
   if (table === 'workout_sessions' && !('paused_seconds' in row)) row.paused_seconds = 0;
+  if (table === 'exercises' || table === 'set_logs') {
+    if (!('weight_kg' in row)) row.weight_kg = null;
+  }
+  if (table === 'exercises' && !('per_side' in row)) row.per_side = false;
+  if (table === 'set_logs' && !('right_duration_seconds' in row)) row.right_duration_seconds = null;
 }
 
 // The server rejects unknown columns (422), so the local-only flag never leaves the device.

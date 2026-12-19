@@ -32,11 +32,11 @@ const base = (id: string, updated_at: string, dirty: 0 | 1) => ({ id, updated_at
 function rowFor(table: TableName, id: string, updated_at: string, dirty: 0 | 1): Record<string, unknown> {
   const b = base(id, updated_at, dirty);
   switch (table) {
-    case 'exercises': return { ...b, name: `Ex ${id}`, kind: 'reps', notes: '', has_photo: false, weight_kg: null };
+    case 'exercises': return { ...b, name: `Ex ${id}`, kind: 'reps', notes: '', has_photo: false, weight_kg: null, per_side: false };
     case 'routines': return { ...b, name: 'R', position: 0 };
     case 'routine_exercises': return { ...b, routine_id: 'r', exercise_id: 'e', position: 0, target_sets: 3, target_reps: 10, target_seconds: null, rest_seconds: 90, superset_group: null };
     case 'workout_sessions': return { ...b, routine_id: null, started_at: T1, ended_at: null, paused_seconds: 0 };
-    case 'set_logs': return { ...b, session_id: 's', exercise_id: 'e', routine_exercise_id: null, set_number: 1, target_reps: 10, target_seconds: null, reps: 8, duration_seconds: null, rest_taken_seconds: null, completed_at: T1, weight_kg: null };
+    case 'set_logs': return { ...b, session_id: 's', exercise_id: 'e', routine_exercise_id: null, set_number: 1, target_reps: 10, target_seconds: null, reps: 8, duration_seconds: null, rest_taken_seconds: null, completed_at: T1, weight_kg: null, right_duration_seconds: null };
     case 'habits': return { ...b, name: 'H', kind: 'check', archived: false, position: 0 };
     case 'habit_logs': return { ...b, habit_id: 'h', date: '2026-11-11', done: true, note: '', duration_minutes: null, distance_m: null, distance_unit: null };
     case 'daily_logs': return { ...b, date: '2026-11-11', sleep_minutes: 420, note: '' };
@@ -126,6 +126,32 @@ describe('syncService: push/pull', () => {
     server.use(syncOk({}, seen));
     await make().syncNow();
     expect(seen[0].changes.workout_sessions![0]).toMatchObject({ paused_seconds: 0 });
+  });
+
+  it('fillDefaults adds per_side and right_duration_seconds to pulled rows', async () => {
+    const ex = withoutDirty(rowFor('exercises', 'e1', T1, 0));
+    delete ex.per_side;
+    delete ex.weight_kg;
+    const set = withoutDirty(rowFor('set_logs', 'x1', T1, 0));
+    delete set.right_duration_seconds;
+    server.use(syncOk({ exercises: [ex] as never, set_logs: [set] as never }));
+    await make().syncNow();
+    expect(await get(db, 'exercises', 'e1')).toMatchObject({ per_side: false, weight_kg: null });
+    expect(await get(db, 'set_logs', 'x1')).toMatchObject({ right_duration_seconds: null });
+  });
+
+  it('fillDefaults adds per_side and right_duration_seconds to pushed rows', async () => {
+    const ex = rowFor('exercises', 'e1', T1, 1);
+    delete ex.per_side;
+    const set = rowFor('set_logs', 'x1', T1, 1);
+    delete set.right_duration_seconds;
+    await put(db, 'exercises', ex);
+    await put(db, 'set_logs', set);
+    const seen: SyncRequest[] = [];
+    server.use(syncOk({}, seen));
+    await make().syncNow();
+    expect(seen[0].changes.exercises![0]).toMatchObject({ per_side: false });
+    expect(seen[0].changes.set_logs![0]).toMatchObject({ right_duration_seconds: null });
   });
 
   it('first sync sends last_synced_at null and inserts pulled rows clean', async () => {

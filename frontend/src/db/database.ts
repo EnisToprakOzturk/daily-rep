@@ -55,6 +55,15 @@ export class DailyRepDB extends Dexie {
         });
       }
     });
+    // Same again for per-side support: false/null equal the server defaults, so nothing needs to sync.
+    this.version(5).stores({}).upgrade(async (tx) => {
+      await tx.table('exercises').toCollection().modify((row: Record<string, unknown>) => {
+        if (!('per_side' in row)) row.per_side = false;
+      });
+      await tx.table('set_logs').toCollection().modify((row: Record<string, unknown>) => {
+        if (!('right_duration_seconds' in row)) row.right_duration_seconds = null;
+      });
+    });
   }
 }
 
