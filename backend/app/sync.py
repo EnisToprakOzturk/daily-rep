@@ -1,9 +1,11 @@
 import logging
+from pathlib import Path
 
 from sqlalchemy import Connection, func, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.exc import IntegrityError
 
+from .photos import delete_photo
 from .schemas import SyncRequest
 from .tables import TABLES
 
@@ -18,7 +20,9 @@ class SyncWriteError(Exception):
         self.table = table
 
 
-def apply_sync(conn: Connection, req: SyncRequest, server_time: str) -> dict[str, list[dict]]:
+def apply_sync(conn: Connection, req: SyncRequest, server_time: str,
+               photos_dir: Path | None = None) -> dict[str, list[dict]]:
+    photos_to_delete: list[str] = []
     for name, table in TABLES.items():
         rows = getattr(req.changes, name) or []
         for row in rows:
@@ -31,11 +35,18 @@ def apply_sync(conn: Connection, req: SyncRequest, server_time: str) -> dict[str
                 where=stmt.excluded.updated_at > table.c.updated_at,
             )
             try:
-                conn.execute(stmt)
+                written = conn.execute(stmt).rowcount
             except IntegrityError as err:
                 raise SyncWriteError(name, str(err.orig)) from err
+            # Only a row that actually won last-writer-wins may remove the photo.
+            if name == "exercises" and written and values["has_photo"] is False:
+                photos_to_delete.append(values["id"])
         if rows:
             log.debug("upserted %d %s", len(rows), name)
+
+    if photos_dir is not None:
+        for exercise_id in photos_to_delete:
+            delete_photo(photos_dir, exercise_id)
 
     changes: dict[str, list[dict]] = {}
     for name, table in TABLES.items():

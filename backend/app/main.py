@@ -8,6 +8,7 @@ from .clock import ServerClock
 from .config import Settings, get_settings
 from .db import make_engine, run_migrations
 from .logging_setup import configure_logging
+from .photos import make_router
 from .schemas import SyncRequest, SyncResponse
 from .sync import SyncWriteError, apply_sync, latest_server_time
 
@@ -37,13 +38,15 @@ def create_app(settings: Settings, clock: ServerClock | None = None) -> FastAPI:
     def health_check():
         return {"status": "ok"}
 
+    app.include_router(make_router(settings.photos_dir))
+
     @app.post("/api/sync", response_model=SyncResponse)
     def post_sync(req: SyncRequest) -> SyncResponse:
         try:
             with app.state.engine.begin() as conn:
                 # Taken inside the transaction (after BEGIN IMMEDIATE) so server_time order equals commit order.
                 server_time = clock.next()
-                changes = apply_sync(conn, req, server_time)
+                changes = apply_sync(conn, req, server_time, settings.photos_dir)
         except SyncWriteError as err:
             log.exception("sync rejected, batch rolled back")
             raise HTTPException(status_code=400, detail=str(err)) from err
