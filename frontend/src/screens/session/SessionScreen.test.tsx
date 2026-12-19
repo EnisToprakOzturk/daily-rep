@@ -580,7 +580,7 @@ describe('SessionScreen — Skip set and Swap placement', () => {
 describe('SessionScreen — countdown beeps', () => {
   function withBeeper() {
     const beep = vi.fn();
-    const s = createAppServices(makeTestDb(), clock, { beeper: { unlock: vi.fn(), beep } });
+    const s = createAppServices(makeTestDb(), clock, { beeper: { unlock: vi.fn(), beep, done: vi.fn() } });
     return { s, beep };
   }
 
@@ -638,7 +638,7 @@ describe('SessionScreen — countdown beeps', () => {
 
   it('a tap in the workout unlocks audio', async () => {
     const unlock = vi.fn();
-    const s = createAppServices(makeTestDb(), clock, { beeper: { unlock, beep: vi.fn() } });
+    const s = createAppServices(makeTestDb(), clock, { beeper: { unlock, beep: vi.fn(), done: vi.fn() } });
     await restOn(s);
     renderSession(s);
     await userEvent.setup().click(await screen.findByRole('button', { name: '+15s' }));
