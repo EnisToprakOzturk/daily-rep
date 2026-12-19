@@ -49,3 +49,36 @@ describe('ExportSection: Excel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Export failed: out of memory');
   });
 });
+
+describe('ExportSection: JSON for Claude', () => {
+  function stubClipboard(writeText: (t: string) => Promise<void>) {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  }
+
+  it('copies JSON on Copy for Claude', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    renderSection();
+    stubClipboard(writeText); // after render: userEvent installs its own clipboard on first use
+    await userEvent.click(screen.getByRole('button', { name: 'Copy for Claude' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Copied. Paste it into a Claude chat.');
+    const doc = JSON.parse(writeText.mock.calls[0][0] as string);
+    expect(doc.format).toBe('daily-rep/1');
+  });
+
+  it('shows fallback when clipboard fails', async () => {
+    renderSection();
+    stubClipboard(vi.fn().mockRejectedValue(new DOMException('denied', 'NotAllowedError')));
+    await userEvent.click(screen.getByRole('button', { name: 'Copy for Claude' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't copy. Use Share JSON file instead.");
+  });
+
+  it('shares a JSON file', async () => {
+    shareFile.mockResolvedValue('shared');
+    renderSection();
+    await userEvent.click(screen.getByRole('button', { name: 'Share JSON file' }));
+    await vi.waitFor(() => expect(shareFile).toHaveBeenCalled());
+    const file = shareFile.mock.calls[0][0] as File;
+    expect(file.name).toBe('daily-rep-2026-12-19.json');
+    expect(file.type).toBe('application/json');
+  });
+});
