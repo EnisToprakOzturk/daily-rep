@@ -1,4 +1,5 @@
 import logging
+from datetime import date
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -8,6 +9,7 @@ from .clock import ServerClock
 from .config import Settings, get_settings
 from .db import make_engine, run_migrations
 from .logging_setup import configure_logging
+from . import snapshots
 from .photos import make_router
 from .schemas import SyncRequest, SyncResponse
 from .sync import SyncWriteError, apply_sync, latest_server_time
@@ -50,6 +52,11 @@ def create_app(settings: Settings, clock: ServerClock | None = None) -> FastAPI:
         except SyncWriteError as err:
             log.exception("sync rejected, batch rolled back")
             raise HTTPException(status_code=400, detail=str(err)) from err
+        try:
+            # After commit, local PC date. A backup problem must never cost the phone its sync.
+            snapshots.take_daily_snapshot(settings.db_path, settings.backups_dir, date.today())
+        except Exception:
+            log.exception("daily snapshot failed")
         log.debug("sync done at %s, pulled %d rows", server_time, sum(len(v) for v in changes.values()))
         return SyncResponse(server_time=server_time, changes=changes)
 
