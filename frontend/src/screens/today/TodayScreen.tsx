@@ -7,6 +7,8 @@ import type { LocalDate } from '../../db/types';
 import SleepNoteCard from './SleepNoteCard';
 import HabitChecklist from './HabitChecklist';
 import DayNav, { clampDay } from './DayNav';
+import { useSwipe } from '../../hooks/useSwipe';
+import { addDays } from '../../lib/dates';
 import BackupNotice from './BackupNotice';
 import './TodayScreen.css';
 
@@ -19,9 +21,16 @@ export default function TodayScreen() {
   const date = clampDay(picked, today);
   const isToday = date === today;
   const busy = useStore(services.session, (s) => s.mode !== 'idle');
+  // Swipe like turning pages: left = the next (newer) day, right = the day before. clampDay keeps it
+  // inside the same window as the arrows; reaching today goes back to following today.
+  const goTo = (d: LocalDate) => {
+    const next = clampDay(d, today);
+    setPicked(next === today ? null : next);
+  };
+  const swipe = useSwipe({ onLeft: () => goTo(addDays(date, 1)), onRight: () => goTo(addDays(date, -1)) });
 
   return (
-    <div className="today">
+    <div className="today" {...swipe}>
       <header className={isToday ? 'today-header' : 'today-header past'}>
         <DayNav date={date} today={today} onChange={setPicked} />
         <Link to="/settings" aria-label="Settings" className="gear">&#9881;</Link>

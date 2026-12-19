@@ -458,3 +458,43 @@ describe('TodayScreen', () => {
     });
   });
 });
+
+describe('TodayScreen — swipe between days', () => {
+  const swipe = (el: Element, from: [number, number], to: [number, number]) => {
+    fireEvent.touchStart(el, { touches: [{ clientX: from[0], clientY: from[1] }] });
+    fireEvent.touchEnd(el, { changedTouches: [{ clientX: to[0], clientY: to[1] }] });
+  };
+  const heading = () => screen.getByRole('heading', { level: 1 });
+
+  it('swipe right shows yesterday, swipe left comes back', async () => {
+    setup();
+    const root = (await screen.findByRole('heading', { level: 1 })).closest('.today')!;
+    swipe(root, [200, 300], [300, 305]);
+    await vi.waitFor(() => expect(heading()).toHaveTextContent('Yesterday'));
+    swipe(root, [300, 300], [200, 300]);
+    await vi.waitFor(() => expect(heading()).toHaveTextContent('Today'));
+  });
+
+  it('swipe left on today stays on today', async () => {
+    setup();
+    const root = (await screen.findByRole('heading', { level: 1 })).closest('.today')!;
+    swipe(root, [300, 300], [150, 300]);
+    expect(heading()).toHaveTextContent('Today');
+  });
+
+  it('a diagonal or short drag does nothing', async () => {
+    setup();
+    const root = (await screen.findByRole('heading', { level: 1 })).closest('.today')!;
+    swipe(root, [200, 300], [280, 360]);
+    swipe(root, [200, 300], [240, 300]);
+    expect(heading()).toHaveTextContent('Today');
+  });
+
+  it('stops at 6 days back like the arrows', async () => {
+    setup();
+    const root = (await screen.findByRole('heading', { level: 1 })).closest('.today')!;
+    for (let i = 0; i < 8; i += 1) swipe(root, [100, 300], [300, 300]);
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Previous day' })).toBeDisabled());
+    expect(heading()).toHaveTextContent(dayTitle(addDays(todayLocal(), -6), todayLocal()));
+  });
+});
