@@ -21,3 +21,8 @@ No change to what the strips count, how habits are stored, or which tabs exist.
 
 ## Left to the builder
 Exact icon paths, spacing, and accessible names. Icons are decorative (aria-hidden) and the link name stays the label, so existing tests and screen readers are unchanged.
+
+## Follow-up (2026-12-19): option B adopted + bottom gap
+- The owner's screenshot showed the bar still had a dead band, so option B is now in: 4 tabs (Today · History · Progress · Routines). Exercises opens from an "Exercises" button on the Routines header and has a "‹ Routines" back link. The Routines tab stays lit on /exercises.
+- Bar: 56px tall, 26px icons, 11px labels. The home-indicator pad shrinks from the full inset (34px) to inset − 14px.
+- On the installed app, the viewport stopped ~48px short of the screen bottom while the inset still said 34px, so the bar floated over a dark strip. `lib/viewportGap.ts` measures screen height − innerHeight (standalone, portrait, ≤120px), subtracts that from the pad, and paints the strip in the bar's colour.

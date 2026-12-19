@@ -6,8 +6,10 @@ import App from './App';
 import { ServicesProvider, createAppServices } from './services/container';
 import { logger } from './lib/logger';
 import { startForegroundSync } from './services/foregroundSync';
+import { trackViewportGap } from './lib/viewportGap';
 
 async function boot(): Promise<void> {
+  trackViewportGap();
   const services = createAppServices();
 
   try {

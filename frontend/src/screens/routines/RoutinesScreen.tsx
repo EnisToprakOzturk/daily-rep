@@ -76,7 +76,10 @@ export default function RoutinesScreen() {
 
   return (
     <section className="routines">
-      <h1>Routines</h1>
+      <header className="routines-header">
+        <h1>Routines</h1>
+        <Link to="/exercises" className="header-link">Exercises</Link>
+      </header>
       {flash && <p className="flash" role="status">{flash}</p>}
 
       <div className="start-card">

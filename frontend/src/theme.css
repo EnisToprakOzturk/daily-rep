@@ -7,12 +7,19 @@
   --accent: #4ade80;
   --warn: #ef4444;
   --rest-blue: #0f1f4a;
-  --tab-height: 50px;
+  --tab-height: 56px;
+  --viewport-gap: 0px;
+  /* WHY: the home indicator is a thin line ~8px off the bottom; a full 34px pad left a dead band.
+     Any viewport gap (see lib/viewportGap.ts) already sits under the bar, so it counts towards the pad. */
+  --tab-pad-bottom: max(calc(env(safe-area-inset-bottom) - 14px - var(--viewport-gap)), 6px);
 }
 
 * { box-sizing: border-box; }
 
 html, body, #root { height: 100%; }
+
+/* The strip below a short viewport takes the root's colour: make it the bar's, not the page's. */
+html.has-viewport-gap { background: var(--surface); }
 
 body {
   margin: 0;
@@ -30,7 +37,7 @@ body {
 
 .app-main {
   padding: 16px;
-  padding-bottom: calc(var(--tab-height) + env(safe-area-inset-bottom) + 16px);
+  padding-bottom: calc(var(--tab-height) + var(--tab-pad-bottom) + 16px);
 }
 
 .tab-bar {
@@ -41,7 +48,7 @@ body {
   display: flex;
   background: var(--surface);
   border-top: 1px solid #2c2c2c;
-  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: 0 env(safe-area-inset-right) var(--tab-pad-bottom) env(safe-area-inset-left);
 }
 
 .tab {
@@ -49,14 +56,14 @@ body {
   height: var(--tab-height);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   align-items: center;
   justify-content: center;
   color: var(--muted);
   position: relative;
   text-decoration: none;
-  /* WHY: icon above a small label, iPhone-style: five tabs fit 390px and the bar fills its height. */
-  font-size: 10px;
+  /* Icon above a label, iPhone-style; four tabs leave room for a readable size. */
+  font-size: 11px;
   white-space: nowrap;
 }
 

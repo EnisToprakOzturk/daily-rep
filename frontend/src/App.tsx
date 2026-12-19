@@ -16,8 +16,8 @@ const TABS = [
   { to: '/', label: 'Today', end: true, icon: 'today' },
   { to: '/history', label: 'History', end: false, icon: 'history' },
   { to: '/progress', label: 'Progress', end: false, icon: 'progress' },
-  { to: '/routines', label: 'Routines', end: false, icon: 'routines' },
-  { to: '/exercises', label: 'Exercises', end: false, icon: 'exercises' },
+  // WHY: Exercises lives under Routines (a button there), so four tabs get room for bigger targets.
+  { to: '/routines', label: 'Routines', end: false, icon: 'routines', alsoActive: '/exercises' },
 ] as const;
 
 export default function App() {
@@ -44,7 +44,8 @@ export default function App() {
       {showTabs && (
         <nav className="tab-bar" aria-label="Primary">
           {TABS.map((t) => (
-            <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
+            <NavLink key={t.to} to={t.to} end={t.end}
+              className={({ isActive }) => (isActive || ('alsoActive' in t && pathname.startsWith(t.alsoActive)) ? 'tab active' : 'tab')}>
               <TabIcon name={t.icon} />
               <span>{t.label}</span>
             </NavLink>

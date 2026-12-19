@@ -3,7 +3,7 @@
   left: 50%;
   transform: translateX(-50%);
   /* Above the tab bar and the iPhone home indicator. */
-  bottom: calc(var(--tab-height) + env(safe-area-inset-bottom) + 12px);
+  bottom: calc(var(--tab-height) + var(--tab-pad-bottom) + 12px);
   max-width: calc(100vw - 32px);
   padding: 8px 16px;
   border-radius: 999px;

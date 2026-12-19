@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useCallback, useEffect, useState } from 'react';
 import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
@@ -72,6 +73,7 @@ export default function ExercisesScreen() {
 
   return (
     <section className="exercises">
+      <Link to="/routines" className="back-btn"><span className="chev" aria-hidden="true">‹</span>Routines</Link>
       <header className="exercises-header">
         <h1>Exercises</h1>
         <button type="button" className="primary" onClick={() => setEditing({ exercise: null })}>
