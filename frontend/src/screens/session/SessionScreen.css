@@ -51,13 +51,24 @@
 .session-btn.danger { background: transparent; color: var(--warn); border: 1px solid var(--warn); }
 .session-btn.ghost { background: transparent; color: var(--muted); border: 0; text-decoration: underline; }
 .session-btn:disabled { opacity: 0.5; }
-.coming-up-list { list-style: none; margin: 4px 0 0; padding: 0; color: var(--muted); line-height: 1.8; }
-.coming-up-row { display: flex; justify-content: space-between; gap: 12px; }
-.coming-up-sets { font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Superset partners boxed together with an accent edge, so they read as one unit. */
-.superset-block { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 4px 10px; margin: 4px 0; }
+/* Remaining: one list, every row on the same inset. A superset is marked by a yellow edge down its
+   rows instead of a box, so single moves no longer sit outside the boxes at a different indent. */
+.coming-up { display: flex; flex-direction: column; gap: 8px; }
+.coming-up-toggle { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 2px;
+  background: transparent; border: 0; color: var(--text); font: inherit; font-size: 1rem; font-weight: 600; text-align: left; }
+.coming-up-toggle .chev { color: var(--muted); transition: transform 0.15s; }
+.coming-up-toggle[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.coming-up-list { list-style: none; margin: 0; padding: 0; border-radius: 14px; overflow: hidden;
+  background: rgba(0, 0, 0, 0.22); border: 1px solid rgba(255, 255, 255, 0.08); }
+.coming-up-list > li + li { border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.coming-up-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 14px; font-size: 1.05rem; }
+.coming-up-sets { font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.superset-block { position: relative; padding: 10px 0 4px; }
+.superset-block::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
 .superset-block > ul { list-style: none; margin: 0; padding: 0; }
-.superset-label { display: block; font-size: 0.7rem; font-weight: 700; color: var(--accent); line-height: 1.6; }
+.superset-block .coming-up-row { padding-top: 6px; padding-bottom: 6px; }
+.superset-block .coming-up-row:last-child { padding-bottom: 8px; }
+.superset-label { display: block; padding: 0 14px; font-size: 0.8rem; font-weight: 600; color: var(--accent); }
 .session-tools { display: flex; justify-content: space-between; gap: 12px; }
 .session-btn.tool { flex: 1; min-height: 44px; background: transparent; color: var(--muted); border: 1px solid var(--line); font-size: 0.95rem; }
 .sheet-head { display: flex; align-items: center; gap: 8px; }
@@ -82,21 +93,21 @@
 .hold-bar i { display: block; height: 100%; background: var(--accent); transition: width 0.25s linear; }
 .hold-bar.over-target i { background: var(--done); }
 
-/* Rest: full height; blue while resting, green once it is time to go. */
-.session-rest { background: var(--rest-blue); }
-.session-rest .session-progress { color: #bcd; }
-.session-rest .session-close, .rest-btn { background: #1e3a8a; color: var(--text); }
+/* Rest: the blue page is the one cue that you are resting (yellow once it is time to go). Everything
+   on it uses the same type and translucent buttons as the set screen, so it reads as the same app. */
+.session-rest { background: var(--rest-blue); --rest-soft: rgba(236, 232, 223, 0.7); }
+.session-rest .session-progress { color: var(--rest-soft); }
+.session-rest .session-close, .rest-btn { background: rgba(255, 255, 255, 0.1); color: var(--text); }
 .session-rest.done { background: var(--accent-dim); }
-.session-rest.done .session-close, .session-rest.done .rest-btn { background: #574A1A; }
-.rest-label { text-align: center; color: #bcd; font-size: 1rem; }
-.rest-next .rest-label { text-align: left; }
+.rest-label { text-align: center; color: var(--rest-soft); font-size: 1rem; }
+.rest-next .rest-label { text-align: left; margin-top: 6px; }
 .rest-timer { text-align: center; font-family: var(--font-display); font-size: 8rem; font-weight: 800; line-height: 0.9; font-variant-numeric: tabular-nums; }
 .rest-actions { display: flex; gap: 10px; }
 .rest-quick { display: flex; flex-direction: column; gap: 10px; margin-top: auto; }
 .rest-next { flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
 .rest-photo { flex: 1; width: 100%; min-height: 160px; border-radius: 14px; object-fit: cover; }
-.rest-next-name { font-size: 1.6rem; font-weight: 800; }
-.rest-next-detail { color: #cde; font-size: 1.1rem; }
+.rest-next-name { font-family: var(--font-display); font-size: 2.75rem; font-weight: 800; line-height: 0.95; margin-top: 4px; }
+.rest-next-detail { color: var(--rest-soft); font-size: 1.05rem; }
 
 /* End dialog */
 .dialog-backdrop, .sheet-backdrop {

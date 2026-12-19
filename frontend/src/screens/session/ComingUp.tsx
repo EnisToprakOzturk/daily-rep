@@ -28,8 +28,9 @@ export default function ComingUp({ left }: { left: SessionStep[] }) {
   const label = open ? 'Hide remaining' : `Show remaining (${moves} · ${sets})`;
   return (
     <div className="coming-up">
-      <button type="button" className="session-btn ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="coming-up-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
         {label}
+        <svg className="chev" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
       </button>
       {open && (
         <ul className="coming-up-list" data-testid="coming-up">
