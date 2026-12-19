@@ -12,8 +12,8 @@ export default defineConfig({
         name: 'Daily Rep',
         short_name: 'Daily Rep',
         display: 'standalone',
-        background_color: '#111111',
-        theme_color: '#111111',
+        background_color: '#17191C',
+        theme_color: '#17191C',
         start_url: '/',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -21,7 +21,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest,woff2}'],
         navigateFallback: 'index.html',
         // WHY: without this the service worker answers /api navigations with index.html,
         // and sync data must never be served from a cache. No runtimeCaching entry covers /api.

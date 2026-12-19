@@ -12,6 +12,6 @@
 .import .form-error { color: var(--warn); margin: 0; }
 .import button { background: var(--surface); color: var(--text); border: 0; border-radius: 12px; padding: 10px 14px; font: inherit; min-height: 44px; }
 .import button:disabled { opacity: 0.5; }
-.import .primary { background: var(--accent); color: #000; font-weight: 600; }
-.import textarea, .import select { background: var(--bg); color: var(--text); border: 1px solid #333; border-radius: 8px; font: inherit; }
+.import .primary { background: var(--done); color: var(--on-done); font-weight: 600; }
+.import textarea, .import select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit; }
 .import select { padding: 8px; min-height: 44px; max-width: 55vw; }

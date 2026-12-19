@@ -9,7 +9,7 @@
   border-radius: 999px;
   background: var(--surface);
   color: var(--text);
-  border: 1px solid #2c2c2c;
+  border: 1px solid var(--line);
   font-size: 0.9rem;
   z-index: 50;
   /* Informational only; must not block taps on the screen underneath. */

@@ -1,12 +1,25 @@
+/* Bundled, not from a font CDN, so it works offline at the gym. OFL-licensed. */
+@import '@fontsource/big-shoulders-display/latin-700';
+@import '@fontsource/big-shoulders-display/latin-800';
+
 :root {
   color-scheme: dark;
-  --bg: #111111;
-  --surface: #1e1e1e;
-  --text: #eeeeee;
-  --muted: #999999;
-  --accent: #4ade80;
-  --warn: #ef4444;
-  --rest-blue: #0f1f4a;
+  /* "Chalk on the mat": graphite floor, chalk for text and anything done,
+     one yellow for "now" (today, current set, active tab), red only for slips. */
+  --bg: #17191C;          /* mat */
+  --surface: #23272C;     /* rack: buttons, inputs, bars */
+  --surface-2: #1D2024;   /* inset panels */
+  --line: #2E3338;
+  --text: #ECE8DF;        /* chalk */
+  --muted: #8B9096;       /* dust */
+  --accent: #E8C547;      /* grip yellow: now */
+  --accent-dim: #3A3413;
+  --done: #ECE8DF;        /* done = filled chalk */
+  --on-done: #17191C;
+  --warn: #E5484D;        /* slip red */
+  --data-2: #7FB3FF;      /* second chart series (weighted) */
+  --rest-blue: #14294F;
+  --font-display: 'Big Shoulders Display', -apple-system, system-ui, sans-serif;
   --tab-height: 56px;
   --viewport-gap: 0px;
   /* WHY: the home indicator is a thin line ~8px off the bottom; a full 34px pad left a dead band.
@@ -17,6 +30,9 @@
 * { box-sizing: border-box; }
 
 html, body, #root { height: 100%; }
+
+/* Screen titles and big numbers use the tall, narrow display face. */
+.app h1, .session h1 { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.3px; }
 
 /* The strip below a short viewport takes the root's colour: make it the bar's, not the page's. */
 html.has-viewport-gap { background: var(--surface); }
@@ -47,7 +63,7 @@ body {
   bottom: 0;
   display: flex;
   background: var(--surface);
-  border-top: 1px solid #2c2c2c;
+  border-top: 1px solid var(--line);
   padding: 0 env(safe-area-inset-right) var(--tab-pad-bottom) env(safe-area-inset-left);
 }
 
@@ -81,7 +97,7 @@ body {
   margin-left: -4px;
   background: transparent;
   border: 0;
-  color: var(--accent);
+  color: var(--text);
   font: inherit;
   font-size: 1.05rem;
   font-weight: 600;
