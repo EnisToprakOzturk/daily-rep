@@ -135,7 +135,34 @@ npm run build
 caddy run
 ```
 
-Keep this window open while you use the app at home. Start the FastAPI backend on `127.0.0.1:8000` as well (see `backend-handoff.md`). Without it, the app still works fully offline, but nothing syncs.
+This is for a first test. Once it works, stop it with `Ctrl+C` and set up **7b** so Caddy and the backend start on their own. Without the backend, the app still works fully offline, but nothing syncs.
+
+## 7b. Start automatically at sign-in
+
+The backend (FastAPI + SQLite) needs [uv](https://docs.astral.sh/uv/): `winget install astral-sh.uv`, then open a new PowerShell window.
+
+```powershell
+cd backend
+uv sync                                                   # first time only
+powershell -ExecutionPolicy Bypass -File scripts\install-autostart.ps1
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1  # start now instead of at next sign-in
+powershell -ExecutionPolicy Bypass -File scripts\status.ps1 # both "Running", "Backend health: ok"
+```
+
+This registers two Task Scheduler tasks, **DailyRep Backend** and **DailyRep Caddy**. They start hidden when you sign in to Windows. Re-running the install replaces them; `install-autostart.ps1 -Uninstall` removes them. `stop.ps1` stops both.
+
+**Where your data lives** (all inside `backend/`, none of it in git):
+
+| Folder | What |
+|---|---|
+| `data/daily-rep.sqlite3` | The database: the second copy of everything on the phone. |
+| `photos/` | Exercise photos. |
+| `backups/` | One copy of the database per day (taken at that day's first sync), newest 14 kept. |
+| `logs/backend.log` | Backend log, rotated at 1 MB. |
+
+**Restore a daily backup** (if the database is damaged): run `stop.ps1`, copy `backups\daily-rep-YYYY-MM-DD.sqlite3` over `data\daily-rep.sqlite3`, delete `data\daily-rep.sqlite3-wal` and `-shm` if present, then `start.ps1`. The phone keeps its own copy and pushes anything newer at its next sync.
+
+**New or wiped phone:** install the app (step 8), open it at home, and it pulls everything from the PC on its first sync.
 
 ## 8. Install the app on the iPhone
 
@@ -149,10 +176,10 @@ Keep this window open while you use the app at home. Start the FastAPI backend o
 
 | Task | How |
 |---|---|
-| **Stop the server** | Press `Ctrl+C` in the `caddy run` window, or close the window. |
+| **Stop the server** | `backend\scripts\stop.ps1`. `start.ps1` starts it again; `status.ps1` shows whether it's up. |
 | **Use the app away from home** | Nothing to do. The app runs offline from the phone's storage, and changes sync the next time the phone reaches the PC. |
-| **Ship an update** | `npm run build`, then `caddy run`. The installed app picks up the new version the next time you launch it. |
-| **Start again after a reboot** | Open PowerShell in `frontend/` and run `caddy run`. The certificate, firewall rule and phone trust all stay in place. |
+| **Ship an update** | `npm run build` in `frontend/`. Caddy serves the new files right away; the installed app picks up the new version the next time you launch it. A backend change: `stop.ps1`, then `start.ps1` (database upgrades run automatically at start). |
+| **Start again after a reboot** | Nothing to do: both start when you sign in. |
 
 ## Troubleshooting
 
