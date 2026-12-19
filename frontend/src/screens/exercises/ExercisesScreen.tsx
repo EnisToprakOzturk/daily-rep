@@ -28,7 +28,8 @@ function Thumb({ exercise }: { exercise: Local<Exercise> }) {
     };
   }, [exercises, exercise.id, exercise.has_photo, exercise.updated_at]);
 
-  if (!exercise.has_photo || !url) return <div className="thumb thumb-empty" aria-hidden="true" />;
+  // No placeholder square: most exercises have no photo, and a column of empty boxes read as broken.
+  if (!exercise.has_photo || !url) return null;
   return <img className="thumb" src={url} alt={exercise.name} />;
 }
 
@@ -89,9 +90,11 @@ export default function ExercisesScreen() {
           <li key={ex.id}>
             <button type="button" className="exercise-row" onClick={() => setEditing({ exercise: ex })}>
               <Thumb exercise={ex} />
-              <span className="exercise-name">{ex.name}</span>
-              {ex.per_side && <span className="kind-badge">per side</span>}
-              <span className="kind-badge">{ex.kind}</span>
+              <span className="exercise-text">
+                <span className="exercise-name">{ex.name}</span>
+                <span className="exercise-sub">{ex.kind === 'time' ? 'Timed' : 'Reps'}{ex.per_side ? ' · per side' : ''}{ex.weight_kg != null ? ` · ${ex.weight_kg} kg` : ''}</span>
+              </span>
+              <svg className="row-chev" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg>
             </button>
           </li>
         ))}

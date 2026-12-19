@@ -1,39 +1,69 @@
-.routines h1, .routine-editor h1 { font-size: 1.2rem; margin: 0 0 12px; }
-.routines button, .routine-editor button { background: var(--surface); color: var(--text); border: 0; border-radius: 12px; padding: 10px 14px; font: inherit; min-height: 44px; }
+/* Routines and the routine editor: grouped lists like Settings, numbers in the display face, and a
+   superset marked by a yellow edge, the same as the remaining list mid-workout. */
+.routines, .routine-editor { display: flex; flex-direction: column; padding-bottom: 12px; }
+.routines h1, .routine-editor h1 { font-size: 2.6rem; line-height: 0.95; margin: 0; }
+.routines button, .routine-editor button { color: var(--text); border: 0; font: inherit; }
 .routines button:disabled, .routine-editor button:disabled { opacity: 0.4; }
 .routines .primary, .routine-editor .primary { background: var(--done); color: var(--on-done); font-weight: 600; }
-.routine-editor .danger { color: var(--warn); }
-.routines input:not([type]), .routine-editor input:not([type="checkbox"]) { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; }
-.routines-new { display: flex; gap: 8px; margin-bottom: 12px; }
-.routines-new input { flex: 1; min-width: 0; }
-.routine-list, .item-list, .picker-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.routine-row, .picker-row { width: 100%; text-align: left; }
-.editor-header { display: flex; align-items: center; gap: 12px; }
-.editor-name { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
-.item-row { background: var(--surface); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-.item-head { display: flex; align-items: center; gap: 8px; }
-.item-head button { background: var(--bg); padding: 6px 10px; }
-.item-name { flex: 1; }
-.item-fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
-.item-field { display: flex; flex-direction: column; gap: 2px; font-size: 0.8rem; color: var(--muted); }
-.item-field input { width: 84px; }
-.superset-box { border: 1px solid var(--muted); border-radius: 12px; padding: 8px; }
-.superset-head { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 8px; }
-.superset-title { flex: 1; color: var(--text); font-weight: 600; }
-.superset-box .item-row { background: var(--bg); }
-.editor-actions { display: flex; gap: 8px; margin: 12px 0; }
-.picker { background: var(--surface); border-radius: 12px; padding: 8px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
-.picker input { width: 100%; }
+.routines input:not([type]), .routine-editor input:not([type="checkbox"]) { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; min-height: 44px; box-sizing: border-box; }
 .muted { color: var(--muted); font-size: 0.8rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.start-card { background: var(--surface); border-radius: 12px; padding: 12px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
-.start-card button, .start-card a { background: var(--bg); color: var(--text); border: 0; border-radius: 12px; padding: 14px; font: inherit; text-align: center; text-decoration: none; min-height: 48px; }
-.start-card .primary { background: var(--done); color: var(--on-done); font-weight: 600; }
-.start-card button:disabled { opacity: 0.4; }
-.routine-item { display: flex; gap: 8px; }
-.routine-item .routine-row { flex: 1; min-width: 0; }
-.routines .routine-start { color: var(--accent); font-weight: 600; white-space: nowrap; }
-.routines .flash { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--accent); color: var(--accent); }
-.routines-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.routines-header h1 { margin: 0; }
-.routines .header-link { background: var(--surface); color: var(--text); border-radius: 12px; padding: 10px 14px; min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
+
+/* List screen */
+.routines-header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 16px; }
+.routines .header-link { background: var(--surface); color: var(--text); border-radius: 22px; padding: 0 16px; min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; font-weight: 600; }
+.routines .flash { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--accent-dim); color: var(--accent); }
+.start-card { display: flex; flex-direction: column; gap: 8px; }
+.start-card button, .start-card a { background: var(--surface); color: var(--text); border-radius: 14px; padding: 14px; font: inherit; font-weight: 600; text-align: center; text-decoration: none; min-height: 52px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
+.start-card .primary { min-height: 64px; font-size: 1.15rem; font-weight: 700; background: var(--done); color: var(--on-done); }
+.routines-title { font-size: 0.95rem; font-weight: 600; color: var(--muted); margin: 24px 0 8px; }
+.routine-list { list-style: none; margin: 0; padding: 0; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.routine-item { display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; min-height: 56px; }
+.routine-item + .routine-item { border-top: 1px solid var(--line); }
+.routine-row { flex: 1; min-width: 0; min-height: 56px; background: transparent; text-align: left; font-size: 1.05rem; padding: 0; }
+.routines .routine-start { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-dim); color: var(--accent); font-weight: 700; border-radius: 20px; padding: 0 14px; min-height: 40px; }
+.routine-add { padding: 10px 14px; }
+.routines-new { display: flex; gap: 8px; width: 100%; }
+.routines-new input { flex: 1; min-width: 0; }
+.routines-new button { border-radius: 10px; padding: 0 16px; min-height: 44px; }
+.routines-note, .editor-note { color: var(--muted); font-size: 0.85rem; margin: 8px 2px 0; }
+
+/* Editor */
+.routine-editor h1 { margin-bottom: 14px; }
+.editor-name { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; color: var(--muted); font-size: 0.9rem; }
+.editor-name input { font-size: 1.05rem !important; }
+.item-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.item-row { background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.item-head { display: flex; align-items: center; gap: 4px; }
+.item-head input[type="checkbox"] { appearance: none; -webkit-appearance: none; flex: none; width: 24px; height: 24px; margin: 0 8px 0 0; border: 2px solid var(--line); border-radius: 7px; background: transparent; }
+.item-head input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+.item-name { flex: 1; min-width: 0; font-weight: 600; font-size: 1.05rem; }
+.icon-btn { width: 40px; height: 40px; border-radius: 20px; background: transparent; color: var(--muted) !important; display: inline-flex; align-items: center; justify-content: center; padding: 0; flex: none; }
+.icon-btn:not(:disabled):active { background: var(--surface); }
+.icon-btn.danger { color: var(--warn) !important; }
+/* Each number is a small tile: the value big, what it is underneath. */
+.item-fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.item-field { display: flex; flex-direction: column-reverse; align-items: center; gap: 4px; font-size: 0.75rem; color: var(--muted); }
+.item-field input { width: 72px; text-align: center; font-family: var(--font-display); font-weight: 800; font-size: 1.4rem !important; padding: 4px !important; }
+.item-fields > .muted { align-self: center; padding-left: 4px; }
+.superset-box { border-left: 3px solid var(--accent); background: var(--surface-2); border-radius: 4px 14px 14px 4px; padding: 10px 0 0; border-top: 1px solid var(--line); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.superset-head { display: flex; align-items: center; gap: 10px; padding: 0 10px 8px 12px; }
+.superset-title { flex: 1; color: var(--accent); font-weight: 700; }
+.superset-head .item-field { flex-direction: row-reverse; gap: 6px; font-size: 0.85rem; }
+.superset-head .item-field input { width: 56px; font-size: 1.2rem !important; }
+.superset-box .item-list { gap: 0; }
+.superset-box .item-row { background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.text-btn { background: transparent; color: var(--text); font-weight: 600; min-height: 40px; padding: 0 6px; }
+.editor-actions { display: flex; gap: 8px; margin: 14px 0 0; }
+.editor-actions button { flex: 1; min-height: 48px; border-radius: 12px; background: var(--surface); font-weight: 600; }
+.editor-actions .primary { background: var(--done); }
+.picker { background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; margin-top: 10px; overflow: hidden; }
+.picker label { display: block; padding: 10px; }
+.picker input { width: 100%; }
+.picker-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.picker-list li { border-top: 1px solid var(--line); }
+.picker-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 52px; padding: 0 14px; background: transparent; text-align: left; }
+.picker-row > span:first-child { flex: 1; }
+.picker-row svg { color: var(--accent); }
+.kind-badge { color: var(--muted); font-size: 0.8rem; }
+.delete-routine { margin-top: 28px; min-height: 48px; border-radius: 12px; background: transparent; border: 1px solid var(--line) !important; color: var(--warn) !important; font-weight: 600; }

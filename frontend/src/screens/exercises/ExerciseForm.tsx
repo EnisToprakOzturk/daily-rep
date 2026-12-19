@@ -134,32 +134,36 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
         Name
         <input value={name} onChange={(e) => setName(e.target.value)} />
       </label>
-      <fieldset>
+      <fieldset className="seg-field">
         <legend>Kind</legend>
-        <label>
-          <input type="radio" name="kind" checked={kind === 'reps'} onChange={() => setKind('reps')} />
-          Reps
-        </label>
-        <label>
-          <input type="radio" name="kind" checked={kind === 'time'} onChange={() => setKind('time')} />
-          Time
-        </label>
+        <div className="seg-options">
+          <label>
+            <input type="radio" name="kind" checked={kind === 'reps'} onChange={() => setKind('reps')} />
+            Reps
+          </label>
+          <label>
+            <input type="radio" name="kind" checked={kind === 'time'} onChange={() => setKind('time')} />
+            Time
+          </label>
+        </div>
       </fieldset>
       {/* Per side: the target counts EACH side (5 reps = 5 left + 5 right); timed ones get a timer per side. */}
       <label className="checkbox-row">
-        <input type="checkbox" checked={perSide} onChange={(e) => setPerSide(e.target.checked)} />
-        Per side
+        <span className="checkbox-text">Per side<small>The target counts each side: 5 reps = 5 left + 5 right</small></span>
+        <input type="checkbox" role="switch" aria-label="Per side" checked={perSide} onChange={(e) => setPerSide(e.target.checked)} />
       </label>
-      <fieldset>
+      <fieldset className="seg-field">
         <legend>Load</legend>
-        <label>
-          <input type="radio" name="load" checked={!weighted} onChange={() => setWeighted(false)} />
-          Bodyweight
-        </label>
-        <label>
-          <input type="radio" name="load" checked={weighted} onChange={() => setWeighted(true)} />
-          Weighted
-        </label>
+        <div className="seg-options">
+          <label>
+            <input type="radio" name="load" checked={!weighted} onChange={() => setWeighted(false)} />
+            Bodyweight
+          </label>
+          <label>
+            <input type="radio" name="load" checked={weighted} onChange={() => setWeighted(true)} />
+            Weighted
+          </label>
+        </div>
       </fieldset>
       {weighted && (
         <div className="weight-row">
@@ -204,12 +208,12 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
         <button type="button" onClick={onCancel}>
           Cancel
         </button>
-        {exercise && (
-          <button type="button" className="danger" onClick={() => void onDelete()}>
-            Delete
-          </button>
-        )}
       </div>
+      {exercise && (
+        <button type="button" className="danger" onClick={() => void onDelete()}>
+          Delete
+        </button>
+      )}
     </form>
   );
 }

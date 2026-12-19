@@ -95,9 +95,9 @@ export default function ItemRow(p: ItemRowProps) {
         <input type="checkbox" aria-label={`Select ${name}`} checked={p.selected} disabled={p.disabled}
           onChange={(e) => p.onSelect(e.target.checked)} />
         <span className="item-name" data-testid="item-name">{name}</span>
-        <button type="button" aria-label={`Move ${name} up`} disabled={p.disabled || !p.canMoveUp} onClick={() => p.onMove(-1)}>↑</button>
-        <button type="button" aria-label={`Move ${name} down`} disabled={p.disabled || !p.canMoveDown} onClick={() => p.onMove(1)}>↓</button>
-        <button type="button" className="danger" disabled={p.disabled} onClick={p.onRemove}>Remove</button>
+        <button type="button" aria-label={`Move ${name} up`} disabled={p.disabled || !p.canMoveUp} className="icon-btn" onClick={() => p.onMove(-1)}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 15l6-6 6 6" /></svg></button>
+        <button type="button" aria-label={`Move ${name} down`} disabled={p.disabled || !p.canMoveDown} className="icon-btn" onClick={() => p.onMove(1)}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg></button>
+        <button type="button" className="icon-btn danger" aria-label="Remove" title={`Remove ${name}`} disabled={p.disabled} onClick={p.onRemove}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
       </div>
       <div className="item-fields">
         {!p.inGroup && (

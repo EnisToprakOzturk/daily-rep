@@ -97,21 +97,25 @@ export default function RoutinesScreen() {
         {startError && <p role="alert" className="form-error">{startError}</p>}
       </div>
 
-      <form className="routines-new" onSubmit={(e) => void create(e)}>
-        <input aria-label="New routine name" placeholder="New routine" value={newName}
-          onChange={(e) => setNewName(e.target.value)} />
-        <button type="submit" className="primary">Create</button>
-      </form>
-      {error && <p className="form-error" role="alert">{error}</p>}
+      <h2 className="routines-title">Your routines</h2>
       <ul className="routine-list">
         {list.map((r) => (
           <li key={r.id} className="routine-item">
             <button type="button" className="routine-row" onClick={() => setOpenId(r.id)}>{r.name}</button>
             <button type="button" className="routine-start" aria-label={`Start ${r.name}`} disabled={busy}
-              onClick={() => void start(r.id)}>▶ Start</button>
+              onClick={() => void start(r.id)}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5z" /></svg>Start</button>
           </li>
         ))}
+        <li className="routine-item routine-add">
+          <form className="routines-new" onSubmit={(e) => void create(e)}>
+            <input aria-label="New routine name" placeholder="New routine" value={newName}
+              onChange={(e) => setNewName(e.target.value)} />
+            <button type="submit" className="primary">Create</button>
+          </form>
+        </li>
       </ul>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <p className="routines-note">Tap a routine to edit it.</p>
     </section>
   );
 }

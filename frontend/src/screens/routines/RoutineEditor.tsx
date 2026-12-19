@@ -202,10 +202,8 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
 
   return (
     <section className="routine-editor">
-      <header className="editor-header">
-        <button type="button" onClick={onClose}>Back</button>
-        <h1>Edit routine</h1>
-      </header>
+      <button type="button" className="back-btn" onClick={onClose}><span className="chev" aria-hidden="true">‹</span>Routines</button>
+      <h1>Edit routine</h1>
       <label className="editor-name">
         <span>Routine name</span>
         <input value={name} disabled={!loaded} onChange={(e) => setName(e.target.value)} onBlur={() => void saveName()} />
@@ -224,7 +222,7 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
                   <span className="superset-title">{label}</span>
                   <NumberField label="Sets" min={1} disabled={!loaded} value={seg.items[0].target_sets}
                     onCommit={(v) => updateItem(seg.items[0], { target_sets: v })} />
-                  <button type="button" disabled={!loaded} onClick={() => void run('ungroup', () => routines.ungroup(seg.group as string))}>Ungroup</button>
+                  <button type="button" className="text-btn" disabled={!loaded} onClick={() => void run('ungroup', () => routines.ungroup(seg.group as string))}>Ungroup</button>
                 </div>
                 <ul className="item-list">{seg.items.map((it) => renderRow(it, seg))}</ul>
               </div>
@@ -249,6 +247,7 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
               <li key={ex.id}>
                 <button type="button" className="picker-row" onClick={() => addExercise(ex)}>
                   <span>{ex.name}</span> <span className="kind-badge">{ex.kind}</span>
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14" /></svg>
                 </button>
               </li>
             ))}
@@ -256,7 +255,8 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
         </div>
       )}
 
-      <button type="button" className="danger" disabled={!loaded} onClick={() => void deleteRoutine()}>Delete routine</button>
+      <p className="editor-note">Tick two or more moves next to each other to group them as a superset.</p>
+      <button type="button" className="danger delete-routine" disabled={!loaded} onClick={() => void deleteRoutine()}>Delete routine</button>
     </section>
   );
 }
