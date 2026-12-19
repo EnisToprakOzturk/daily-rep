@@ -7,6 +7,7 @@ import SettingsScreen from './screens/settings/SettingsScreen';
 import SessionScreen from './screens/session/SessionScreen';
 import SyncToast from './components/SyncToast';
 import { useServices } from './services/container';
+import ImportScreen from './screens/import/ImportScreen';
 
 const TABS = [
   { to: '/', label: 'Today', end: true },
@@ -30,6 +31,7 @@ export default function App() {
           <Route path="/history" element={<HistoryScreen />} />
           <Route path="/exercises" element={<ExercisesScreen />} />
           <Route path="/settings" element={<SettingsScreen />} />
+          <Route path="/import" element={<ImportScreen />} />
           <Route path="/session" element={<SessionScreen />} />
         </Routes>
       </main>

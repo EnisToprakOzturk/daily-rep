@@ -33,3 +33,4 @@
 .routine-item { display: flex; gap: 8px; }
 .routine-item .routine-row { flex: 1; min-width: 0; }
 .routines .routine-start { color: var(--accent); font-weight: 600; white-space: nowrap; }
+.routines .flash { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--accent); color: var(--accent); }

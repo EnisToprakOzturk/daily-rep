@@ -16,3 +16,4 @@
 .settings .bad-tag { color: var(--warn); border: 1px solid var(--warn); border-radius: 999px; padding: 0 8px; font-size: 0.75rem; }
 .settings .muted { color: var(--muted); margin: 0; }
 .settings .form-error { color: var(--warn); margin: 0; flex-basis: 100%; }
+.settings .button-link { background: var(--surface); color: var(--text); border-radius: 12px; padding: 10px 14px; min-height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-decoration: none; }

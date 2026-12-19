@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useServices } from '../../services/container';
 import { buildExportViews } from '../../services/export/views';
 import { buildWorkbook } from '../../services/export/excel';
@@ -72,10 +73,11 @@ export default function ExportSection() {
 
   return (
     <section>
-      <h2>Export</h2>
+      <h2>Export &amp; import</h2>
       <button type="button" disabled={busy} onClick={() => void exportExcel()}>Export Excel</button>
       <button type="button" onClick={() => void copyForClaude()}>Copy for Claude</button>
       <button type="button" onClick={() => void shareJson()}>Share JSON file</button>
+      <Link to="/import" className="button-link">Import routines</Link>
       {status && <p role="status">{status}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
     </section>

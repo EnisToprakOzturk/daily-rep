@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useServices } from '../../services/container';
 import { nextRoutine } from '../../services/rotation';
 import { logger } from '../../lib/logger';
@@ -16,6 +16,15 @@ export default function RoutinesScreen() {
   const [newName, setNewName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const { busy, error: startError, start } = useStartWorkout();
+  const location = useLocation();
+  const navigate = useNavigate();
+  // A one-time message from another screen (e.g. "Imported 2 routines").
+  const [flash] = useState<string | null>(() => (location.state as { flash?: string } | null)?.flash ?? null);
+
+  useEffect(() => {
+    // Clear the state so going back or reloading doesn't show the message again.
+    if (flash) navigate(location.pathname, { replace: true, state: null });
+  }, [flash, navigate, location.pathname]);
 
   const reload = useCallback(async (isStale: () => boolean = () => false) => {
     try {
@@ -68,6 +77,7 @@ export default function RoutinesScreen() {
   return (
     <section className="routines">
       <h1>Routines</h1>
+      {flash && <p className="flash" role="status">{flash}</p>}
 
       <div className="start-card">
         {busy && (

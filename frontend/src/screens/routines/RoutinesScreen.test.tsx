@@ -251,3 +251,22 @@ describe('RoutinesScreen', () => {
     });
   });
 });
+
+describe('RoutinesScreen flash', () => {
+  it('shows a message passed in navigation state', async () => {
+    render(
+      <ServicesProvider services={createAppServices(makeTestDb())}>
+        <MemoryRouter initialEntries={[{ pathname: '/routines', state: { flash: 'Imported 2 routines' } }]}>
+          <RoutinesScreen />
+        </MemoryRouter>
+      </ServicesProvider>,
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent('Imported 2 routines');
+  });
+
+  it('shows no message without navigation state', async () => {
+    renderScreen();
+    await screen.findByRole('heading', { name: 'Routines' });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});
