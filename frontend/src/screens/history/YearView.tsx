@@ -20,9 +20,12 @@ export default function YearView({ year }: { year: number }) {
         return (
           <>
             <div className="history-card">
-              {habitRows.map(({ habit, weeks }) => (
+              {habitRows.map(({ habit, weeks, activeWeeks }) => (
                 <div key={habit.id} role="group" aria-label={`${habit.name} ${year}`}>
-                  <div className="muted strip-name">{habit.name}</div>
+                  <div className="muted strip-name">
+                    <span>{habit.name}</span>
+                    <span>{activeWeeks} active {activeWeeks === 1 ? 'week' : 'weeks'}</span>
+                  </div>
                   {/* WHY: bucket count varies by year (53 or 54), so the strip is sized from the data. */}
                   <div className="strip">
                     {weeks.map((count, i) => {
@@ -33,6 +36,21 @@ export default function YearView({ year }: { year: number }) {
                   </div>
                 </div>
               ))}
+              {habitRows.length > 0 && (
+                <>
+                  {/* Evenly spaced: ~4.3 weeks a month makes exact placement indistinguishable at this size. */}
+                  <div className="year-months" data-testid="year-months" aria-hidden="true">
+                    {MONTHS.map((m, i) => <span key={i}>{m}</span>)}
+                  </div>
+                  <div className="year-key muted">
+                    less
+                    {[0, 0.3, 0.6, 1].map((a) => (
+                      <i key={a} className="strip-cell" style={{ backgroundImage: `linear-gradient(rgba(74, 222, 128, ${a}), rgba(74, 222, 128, ${a}))` }} />
+                    ))}
+                    more · each square = one week
+                  </div>
+                </>
+              )}
             </div>
             <div className="history-card">
               <h2 className="history-card-title">Avg sleep per month</h2>

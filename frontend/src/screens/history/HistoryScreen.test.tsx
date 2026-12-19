@@ -259,6 +259,17 @@ describe('HistoryScreen', () => {
     expect(screen.getByRole('group', { name: 'Stretch 2026' })).toBeInTheDocument();
   });
 
+  it('year view labels months, explains the squares and counts active weeks', async () => {
+    const { s } = await seed();
+    renderScreen(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Year' }));
+    expect(within(await screen.findByRole('group', { name: 'Stretch 2026' })).getByText('2 active weeks')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Workout 2026' })).getByText('1 active week')).toBeInTheDocument();
+    expect(screen.getByTestId('year-months').children).toHaveLength(12);
+    expect(screen.getByText(/each square = one week/)).toBeInTheDocument();
+  });
+
   it('shows an inline error and logs when loading fails', async () => {
     const { s } = await seed();
     const spy = vi.spyOn(logger, 'error').mockImplementation(() => {});

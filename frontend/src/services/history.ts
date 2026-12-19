@@ -100,7 +100,7 @@ export function yearStrips(
   habits: Habit[],
   logs: HabitLog[],
   daily: DailyLog[],
-): { habitRows: { habit: Habit; weeks: number[] }[]; avgSleepByMonth: (number | null)[] } {
+): { habitRows: { habit: Habit; weeks: number[]; activeWeeks: number }[]; avgSleepByMonth: (number | null)[] } {
   const jan1 = `${year}-01-01`;
   const dec31 = `${year}-12-31`;
   const firstMonday = addDays(jan1, -weekdayIndex(jan1));
@@ -109,7 +109,7 @@ export function yearStrips(
   const yearPrefix = `${year}-`;
 
   const done = doneDatesByHabit(logs);
-  const habitRows: { habit: Habit; weeks: number[] }[] = [];
+  const habitRows: { habit: Habit; weeks: number[]; activeWeeks: number }[] = [];
   for (const habit of habits) {
     const weeks = new Array<number>(bucketCount).fill(0);
     let any = false;
@@ -119,7 +119,7 @@ export function yearStrips(
       weeks[bucketOf(date)] += 1;
       any = true;
     }
-    if (!habit.archived || any) habitRows.push({ habit, weeks });
+    if (!habit.archived || any) habitRows.push({ habit, weeks, activeWeeks: weeks.filter((c) => c > 0).length });
   }
 
   const perMonth: number[][] = Array.from({ length: 12 }, () => []);

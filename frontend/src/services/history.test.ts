@@ -108,6 +108,10 @@ describe('yearStrips', () => {
     expect(w[52]).toBe(1);
     expect(w.reduce((a, b) => a + b, 0)).toBe(4);
   });
+  it('yearStrips counts active weeks', () => {
+    const logs = [hlog('a', '2026-01-05'), hlog('a', '2026-01-06'), hlog('a', '2026-03-02')];
+    expect(yearStrips(2026, [habit('a')], logs, []).habitRows[0].activeWeeks).toBe(2);
+  });
   it('handles a leap year starting on Sunday (54 buckets, 2012)', () => {
     const w = yearStrips(2012, [habit('a')], [hlog('a', '2012-12-31')], []).habitRows[0].weeks;
     expect(w).toHaveLength(54);
