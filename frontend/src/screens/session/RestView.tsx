@@ -13,6 +13,8 @@ import { useNow } from './useNow';
 import { useSessionAction } from './useSessionAction';
 import { useCountdownBeeps } from './useCountdownBeeps';
 
+const UNDO_ARM_MS = 3000;
+
 export default function RestView() {
   const { session, clock } = useServices();
   const rest = useStore(session, (s) => s.rest);
@@ -28,6 +30,18 @@ export default function RestView() {
   const name = exerciseName(ex);
   const { pending, error, run } = useSessionAction('RestView');
   const [swapping, setSwapping] = useState(false);
+  // Undo is two taps: the first arms it for UNDO_ARM_MS, so a stray tap mid-rest can never delete a set.
+  const [undoArmedAt, setUndoArmedAt] = useState<number | null>(null);
+  const undoArmed = undoArmedAt !== null && now - undoArmedAt < UNDO_ARM_MS;
+  const tapUndo = () => {
+    const at = clock();
+    if (undoArmedAt !== null && at - undoArmedAt < UNDO_ARM_MS) {
+      setUndoArmedAt(null);
+      call('undoLastSet', () => session.getState().undoLastSet());
+    } else {
+      setUndoArmedAt(at);
+    }
+  };
 
   const remaining = rest ? restRemainingMs(rest, pausedAt ?? now) : 0;
   const done = remaining <= 0;
@@ -49,6 +63,10 @@ export default function RestView() {
   return (
     <div className={done ? 'session session-rest done' : 'session session-rest'} data-testid="rest-view">
       <SessionHeader />
+      {/* Kept apart from the action row, top right, so thumbs reaching for Next set don't land on it. */}
+      <button type="button" className={undoArmed ? 'undo-btn armed' : 'undo-btn'} disabled={pending} onClick={tapUndo}>
+        {undoArmed ? 'Tap again to undo' : 'Undo set'}
+      </button>
       <p className="rest-label">REST</p>
       <div className="rest-timer" role="timer" aria-live="off">{display}</div>
       <div className="rest-actions">

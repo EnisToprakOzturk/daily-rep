@@ -1043,3 +1043,65 @@ describe('sessionStore — weight', () => {
     expect(set).toMatchObject({ reps: 8, weight_kg: null });
   });
 });
+
+describe('sessionStore — undo last set', () => {
+  it('undo during rest deletes the set and returns to it', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().completeReps(8);
+    await store.getState().undoLastSet();
+    expect(store.getState()).toMatchObject({ mode: 'set', index: 0, rest: null, lastSetId: null, loggedSetCount: 0 });
+    expect(store.getState().steps[0]).toMatchObject({ exerciseId: ids.pushups, setNumber: 1 });
+    expect(await lastSets(store.getState().sessionId!)).toEqual([]);
+    await store.getState().completeReps(10);
+    expect(await lastSets(store.getState().sessionId!)).toMatchObject([{ reps: 10, set_number: 1 }]);
+  });
+
+  it('undo in quick mode returns to the same exercise', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startQuick();
+    await store.getState().pickQuickExercise(ids.pushups);
+    await store.getState().completeReps(15);
+    await store.getState().nextSet();
+    await store.getState().completeReps(12);
+    await store.getState().undoLastSet();
+    expect(store.getState()).toMatchObject({ mode: 'set', index: 1, loggedSetCount: 1 });
+    expect(store.getState().steps).toHaveLength(2);
+    expect(store.getState().steps[1]).toMatchObject({ exerciseId: ids.pushups, setNumber: 2 });
+    expect(await lastSets(store.getState().sessionId!)).toMatchObject([{ reps: 15 }]);
+  });
+
+  it('undo after a per-side hold clears both sides', async () => {
+    const side = await deps.exercises.create({ name: 'Side plank', kind: 'time', notes: '', has_photo: false, per_side: true });
+    const r = await deps.routines.create('Sides');
+    await deps.routines.addItem(r.id, { exercise_id: side.id, target_sets: 2, target_reps: null, target_seconds: 30, rest_seconds: 60, superset_group: null });
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(r.id);
+    for (const secs of [25, 28]) {
+      store.getState().startHold();
+      now += 3000 + secs * 1000 + 400;
+      await store.getState().stopHold();
+    }
+    expect(store.getState().mode).toBe('rest');
+    await store.getState().undoLastSet();
+    expect(store.getState()).toMatchObject({ mode: 'set', index: 0, leftSeconds: null, hold: null });
+    expect(await lastSets(store.getState().sessionId!)).toEqual([]);
+  });
+
+  it('undo outside rest is refused', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await expect(store.getState().undoLastSet()).rejects.toThrow(/undoLastSet/);
+  });
+
+  it('undo after resume deletes the right set', async () => {
+    const first = createSessionStore(deps);
+    await first.getState().startRoutine(mainRoutine);
+    await first.getState().completeReps(8);
+    const second = createSessionStore(makeDeps());
+    expect(await second.getState().resume()).toBe(true);
+    await second.getState().undoLastSet();
+    expect(second.getState()).toMatchObject({ mode: 'set', index: 0, loggedSetCount: 0 });
+    expect(await lastSets(first.getState().sessionId!)).toEqual([]);
+  });
+});

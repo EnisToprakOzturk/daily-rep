@@ -58,6 +58,12 @@ export function createSessionRepo(db: DailyRepDB) {
       return next;
     },
 
+    // Undo of a set logged by mistake: soft delete, so sync tells the backend it is gone.
+    async deleteSet(id: string): Promise<void> {
+      const row = requireLive(await db.set_logs.get(id), 'Set', id);
+      await db.set_logs.put(softDelete(row));
+    },
+
     setsFor: liveSets,
 
     list,

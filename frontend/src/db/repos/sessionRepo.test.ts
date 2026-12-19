@@ -36,6 +36,14 @@ describe('sessionRepo', () => {
     expect(u._dirty).toBe(1);
     expect((await repo.setsFor(s.id)).map((x) => x.set_number)).toEqual([1, 2]);
   });
+  it('deleteSet soft-deletes one set; a missing one is a NotFoundError', async () => {
+    const s = await repo.create('r1', '2026-11-11T10:00:00.000Z');
+    const a = await repo.addSet(set(s.id, 1));
+    await repo.addSet(set(s.id, 2));
+    await repo.deleteSet(a.id);
+    expect((await repo.setsFor(s.id)).map((x) => x.set_number)).toEqual([2]);
+    await expect(repo.deleteSet(a.id)).rejects.toBeInstanceOf(NotFoundError);
+  });
   it('setsFor returns sets in logged order, with set_number breaking ties', async () => {
     const s = await repo.create('r1', '2026-11-11T10:00:00.000Z');
     const at = (min: number) => `2026-11-11T10:${String(min).padStart(2, '0')}:00.000Z`;

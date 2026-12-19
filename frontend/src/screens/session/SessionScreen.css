@@ -164,3 +164,7 @@
 .summary .record-banner { background: #3a3110; color: #facc15; border-radius: 12px; padding: 8px 12px; font-weight: 600; margin: 4px 0; }
 .summary .trophy { color: #facc15; }
 .summary-records { color: var(--muted); font-size: 0.85rem; margin: 6px 2px; }
+
+/* Undo set: small and out of the way; red once armed so the second tap is a deliberate choice. */
+.undo-btn { align-self: flex-end; background: transparent; color: var(--muted); border: 1px solid #444; border-radius: 999px; padding: 6px 12px; font-size: 0.8rem; min-height: 36px; }
+.undo-btn.armed { background: var(--warn); border-color: var(--warn); color: #111; font-weight: 600; }

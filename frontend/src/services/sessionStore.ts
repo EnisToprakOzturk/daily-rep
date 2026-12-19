@@ -74,6 +74,8 @@ export interface SessionActions {
   nextSet(): Promise<void>;
   // Called when the rest countdown reaches 0: moves on without a tap (routine workouts only).
   finishRest(): Promise<void>;
+  // Takes back the set just logged (only during the rest after it) and returns to that set.
+  undoLastSet(): Promise<void>;
   // Drops the current planned set without logging it (routine workouts only).
   skipSet(): Promise<void>;
   swap(exerciseId: string, scope: SwapScope, target?: SwapTarget): Promise<void>;
@@ -478,6 +480,21 @@ export function createSessionStore(deps: SessionDeps) {
           landMode('set', { rest: null });
         }
         logger.debug('sessionStore.finishRest', 'rest over, next set started', { index: get().index, kind: step.kind });
+        await persist();
+      }),
+
+      undoLastSet: () => exclusive('undoLastSet', async () => {
+        requireMode('undoLastSet', ['rest']);
+        const { lastSetId, index, quick } = get();
+        if (!lastSetId) throw new ValidationError('undoLastSet(): there is no set to undo');
+        await sessions.deleteSet(lastSetId);
+        // Back to the logged step. A quick workout has no planned steps past it, so nothing else to keep.
+        set((s) => ({ steps: quick ? s.steps.slice(0, index) : s.steps }));
+        landMode('set', {
+          index: index - 1, rest: null, hold: null, leftSeconds: null, lastSetId: null,
+          loggedSetCount: Math.max(0, get().loggedSetCount - 1),
+        });
+        logger.debug('sessionStore.undoLastSet', 'last set undone', { setId: lastSetId, index: index - 1 });
         await persist();
       }),
 

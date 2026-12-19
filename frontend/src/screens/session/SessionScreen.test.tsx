@@ -307,6 +307,22 @@ describe('SessionScreen — holds end at the target', () => {
 });
 
 describe('SessionScreen — RestView', () => {
+  it('Undo set needs a second tap within 3 seconds', async () => {
+    const { s } = await seedDips();
+    await state(s).completeReps(10);
+    renderSession(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Undo set' }));
+    expect(screen.getByRole('button', { name: 'Tap again to undo' })).toBeInTheDocument();
+    expect(await s.sessions.setsFor(state(s).sessionId!)).toHaveLength(1);
+    now += 3_000;
+    expect(await screen.findByRole('button', { name: 'Undo set' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo set' }));
+    await user.click(screen.getByRole('button', { name: 'Tap again to undo' }));
+    expect(await screen.findByText('Set 1 of 4')).toBeInTheDocument();
+    expect(await s.sessions.setsFor(state(s).sessionId!)).toHaveLength(0);
+  });
+
   it('counts down, shows a large next photo, +15s extends, and opens the next set by itself at 0', async () => {
     const { s } = await seedDips();
     await state(s).completeReps(10);
