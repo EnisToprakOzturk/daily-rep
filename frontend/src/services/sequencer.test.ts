@@ -37,10 +37,18 @@ describe('buildSteps', () => {
     const s = buildSteps(items(), exMap);
     expect(s[0]).toEqual({
       routineExerciseId: 'i1', exerciseId: DIPS, kind: 'reps', setNumber: 1, totalSets: 4,
-      targetReps: 10, targetSeconds: null, restAfterSeconds: 90, supersetGroup: null,
+      targetReps: 10, targetSeconds: null, restAfterSeconds: 90, supersetGroup: null, perSide: false,
     });
     expect(s[4].supersetGroup).toBe('A');
     expect(s[10]).toMatchObject({ kind: 'time', targetReps: null, targetSeconds: 20 });
+  });
+
+  it('carries perSide from the exercise', () => {
+    const map = new Map(exMap);
+    map.set(LSIT, { ...ex(LSIT, 'time'), per_side: true });
+    const s = buildSteps(items(), map);
+    expect(s[10].perSide).toBe(true);
+    expect(s[0].perSide).toBe(false);
   });
 
   it('sorts by position', () => {

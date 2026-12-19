@@ -11,6 +11,8 @@ export interface SessionStep {
   targetSeconds: number | null;
   restAfterSeconds: number;
   supersetGroup: string | null;
+  // Per-side exercise: targets count each side, and a timed set runs left, then right.
+  perSide: boolean;
 }
 
 // Consecutive items sharing a non-null superset_group form one block; everything else is a block of one.
@@ -56,6 +58,7 @@ export function buildSteps(items: RoutineExercise[], exercises: Map<string, Exer
           // WHY: rest only after the whole round, so partners in a superset go back to back.
           restAfterSeconds: isLastInRound ? item.rest_seconds : 0,
           supersetGroup: item.superset_group,
+          perSide: exercises.get(item.exercise_id)!.per_side ?? false,
         });
       });
     }

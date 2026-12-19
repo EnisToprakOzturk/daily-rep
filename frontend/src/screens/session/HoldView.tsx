@@ -59,6 +59,7 @@ export default function HoldView({ step, running }: { step: SessionStep; running
   const { session } = useServices();
   const quick = useStore(session, (s) => s.quick);
   const next = useStore(session, (s) => s.steps[s.index + 1]);
+  const leftSeconds = useStore(session, (s) => s.leftSeconds);
   const ex = useExercise(step.exerciseId);
   const name = exerciseName(ex);
   const { pending, error, run } = useSessionAction('HoldView');
@@ -72,6 +73,9 @@ export default function HoldView({ step, running }: { step: SessionStep; running
       <h1 className="session-name">{name}</h1>
       <p className="session-set">{setLabel(step)}</p>
       {line && <p className="session-target">{line}</p>}
+      {step.perSide && (
+        <p className="session-side">{leftSeconds === null ? 'Left side' : 'Right side'}</p>
+      )}
       <WeightControl exerciseId={step.exerciseId} disabled={pending} />
       {running ? (
         <>

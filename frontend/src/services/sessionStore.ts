@@ -52,6 +52,8 @@ export interface SessionData {
   // Wall-clock ms when the current pause began (null = running), and the total of finished pauses.
   pausedAt: number | null;
   pausedMs: number;
+  // Seconds held on the LEFT side of a per-side timed set while the right side is still to do; null otherwise.
+  leftSeconds: number | null;
 }
 
 export interface SessionActions {
@@ -100,6 +102,7 @@ export interface ActiveSession {
   endedAt?: ISO | null;
   pausedAt?: number | null;
   pausedMs?: number;
+  leftSeconds?: number | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = { holdCountdown: 3, quickRestSeconds: 90 };
@@ -107,7 +110,7 @@ export const DEFAULT_SETTINGS: Settings = { holdCountdown: 3, quickRestSeconds: 
 const IDLE: SessionData = {
   mode: 'idle', sessionId: null, steps: [], index: 0, rest: null, hold: null,
   lastSetId: null, quick: false, prevMode: null, loggedSetCount: 0, endedAt: null,
-  pausedAt: null, pausedMs: 0,
+  pausedAt: null, pausedMs: 0, leftSeconds: null,
 };
 
 const ACTIVE_MODES: readonly Mode[] = ['set', 'hold', 'rest', 'pick-exercise'];
@@ -178,7 +181,7 @@ export function createSessionStore(deps: SessionDeps) {
       const snapshot: ActiveSession = {
         sessionId: s.sessionId, steps: s.steps, index: s.index, quick: s.quick,
         rest: s.rest, mode: s.mode, lastSetId: s.lastSetId, endedAt: s.endedAt,
-        pausedAt: s.pausedAt, pausedMs: s.pausedMs,
+        pausedAt: s.pausedAt, pausedMs: s.pausedMs, leftSeconds: s.leftSeconds,
       };
       writeChain = writeChain
         .then(() => meta.set('active_session', snapshot))
@@ -230,7 +233,7 @@ export function createSessionStore(deps: SessionDeps) {
     }
 
     async function logSet(
-      performed: { reps: number | null; duration_seconds: number | null },
+      performed: { reps: number | null; duration_seconds: number | null; right_duration_seconds?: number | null },
       { ending = false }: { ending?: boolean } = {},
     ): Promise<void> {
       const { sessionId, steps, index, quick } = get();
@@ -253,7 +256,7 @@ export function createSessionStore(deps: SessionDeps) {
         rest_taken_seconds: skipsRest ? 0 : null,
         completed_at: new Date(completedAt).toISOString(),
         weight_kg: weightKg,
-        right_duration_seconds: null,
+        right_duration_seconds: performed.right_duration_seconds ?? null,
       };
       const row = await sessions.addSet(fields);
 
@@ -266,11 +269,27 @@ export function createSessionStore(deps: SessionDeps) {
         rest = { startedAt: completedAt, durationMs: step.restAfterSeconds * 1000 };
       }
       landMode(mode, {
-        rest, hold: null, lastSetId: row.id, index: index + 1, loggedSetCount: get().loggedSetCount + 1,
+        rest, hold: null, leftSeconds: null, lastSetId: row.id, index: index + 1, loggedSetCount: get().loggedSetCount + 1,
         endedAt: isFinal ? fields.completed_at : null,
       });
       logger.debug('sessionStore.logSet', 'set logged', { setId: row.id, index, mode, ...performed, weightKg });
       await persist();
+    }
+
+    // One finished hold. On the left side of a per-side timed set it only remembers the time and waits
+    // for the owner to start the right side; otherwise it logs the set (with both sides when per side).
+    // seconds null = no right side was held (the workout ended between the sides).
+    async function recordHold(seconds: number | null, opts: { ending?: boolean } = {}): Promise<void> {
+      const step = get().steps[get().index];
+      const left = get().leftSeconds;
+      if (seconds !== null && left === null && step.kind === 'time' && step.perSide && !opts.ending) {
+        landMode('set', { hold: null, leftSeconds: seconds });
+        logger.debug('sessionStore.recordHold', 'left side done, waiting for the right', { index: get().index, seconds });
+        await persist();
+        return;
+      }
+      if (left === null) await logSet({ reps: null, duration_seconds: seconds ?? 0 }, opts);
+      else await logSet({ reps: null, duration_seconds: left, right_duration_seconds: seconds }, opts);
     }
 
     // True when steps[index] ends a superset round (it holds the rest) and at least one earlier move
@@ -335,7 +354,7 @@ export function createSessionStore(deps: SessionDeps) {
           routineExerciseId: null, exerciseId, kind: ex.kind, setNumber: 1,
           totalSets: 0, // unknown in a freestyle workout
           targetReps: null, targetSeconds: null,
-          restAfterSeconds: settings.quickRestSeconds, supersetGroup: null,
+          restAfterSeconds: settings.quickRestSeconds, supersetGroup: null, perSide: ex.per_side ?? false,
         };
         // Drop anything past index (an unlogged step abandoned via quickNextExercise from 'set').
         landMode('set', { steps: [...get().steps.slice(0, get().index), step] });
@@ -383,7 +402,7 @@ export function createSessionStore(deps: SessionDeps) {
           logger.debug('sessionStore.stopHold', 'hold cancelled during countdown', { index: get().index });
           return;
         }
-        await logSet({ reps: null, duration_seconds: Math.floor(phase.elapsedMs / 1000) });
+        await recordHold(Math.floor(phase.elapsedMs / 1000));
       }),
 
       extendRest: () => {
@@ -444,12 +463,13 @@ export function createSessionStore(deps: SessionDeps) {
         const { index, steps } = get();
         const step = currentStep('skipSet');
         const next = index + 1;
-        if (next >= steps.length) landMode('summary', { index: next, rest: null, hold: null, endedAt: nowIso() });
+        // Skipping between the sides drops the whole set, left time included.
+        if (next >= steps.length) landMode('summary', { index: next, rest: null, hold: null, leftSeconds: null, endedAt: nowIso() });
         else if (await roundNeedsRest(index)) {
           // WHY: the last move of a superset round carries the whole round's rest; skipping it
           // must not rob the partner(s) that were just done of their break.
-          landMode('rest', { index: next, hold: null, rest: { startedAt: clock(), durationMs: step.restAfterSeconds * 1000 } });
-        } else landMode('set', { index: next, rest: null, hold: null });
+          landMode('rest', { index: next, hold: null, leftSeconds: null, rest: { startedAt: clock(), durationMs: step.restAfterSeconds * 1000 } });
+        } else landMode('set', { index: next, rest: null, hold: null, leftSeconds: null });
         logger.debug('sessionStore.skipSet', 'set skipped', { skippedIndex: index, mode: get().mode });
         await persist();
       }),
@@ -473,14 +493,15 @@ export function createSessionStore(deps: SessionDeps) {
           (scope === 'exercise' && i > index && current.routineExerciseId !== null && steps[i].routineExerciseId === current.routineExerciseId);
         const next = steps.map((step, i) => {
           if (!affected(i)) return step;
-          const swapped: SessionStep = { ...step, exerciseId, kind: ex.kind };
+          const swapped: SessionStep = { ...step, exerciseId, kind: ex.kind, perSide: ex.per_side ?? false };
           if (matching !== undefined) {
             swapped.targetReps = ex.kind === 'reps' ? matching : null;
             swapped.targetSeconds = ex.kind === 'time' ? matching : null;
           }
           return swapped;
         });
-        set({ steps: next });
+        // A half-done per-side set belongs to the old exercise; the new one starts from its left side.
+        set({ steps: next, leftSeconds: index === get().index ? null : get().leftSeconds });
         logger.debug('sessionStore.swap', 'exercise swapped', { exerciseId, scope, index, target });
         await persist();
       }),
@@ -514,11 +535,16 @@ export function createSessionStore(deps: SessionDeps) {
           // "End & save keeps everything logged so far": a hold in progress is real work. A hold
           // still in its countdown never started, so it is dropped like a cancelled hold.
           if (phase.phase === 'holding') {
-            await logSet({ reps: null, duration_seconds: Math.floor(phase.elapsedMs / 1000) }, { ending: true });
+            await recordHold(Math.floor(phase.elapsedMs / 1000), { ending: true });
+          } else if (get().leftSeconds !== null) {
+            await recordHold(null, { ending: true });
           }
+        } else if (get().leftSeconds !== null) {
+          // Ended between the sides: the left side was real work, so the set is kept with no right time.
+          await recordHold(null, { ending: true });
         }
         // A rest cut short by ending was never "taken", so the last set keeps rest_taken null.
-        set({ mode: 'summary', prevMode: null, rest: null, hold: null, endedAt: nowIso() });
+        set({ mode: 'summary', prevMode: null, rest: null, hold: null, leftSeconds: null, endedAt: nowIso() });
         logger.debug('sessionStore.confirmEnd', 'session ended early', { sessionId: get().sessionId, index: get().index });
         await persist();
       }),
@@ -600,6 +626,8 @@ export function createSessionStore(deps: SessionDeps) {
           rest: saved.rest, lastSetId: saved.lastSetId ?? null, loggedSetCount, endedAt,
           // Older snapshots predate pausing: not paused, nothing paused yet.
           pausedAt: mode === 'summary' ? null : (saved.pausedAt ?? null), pausedMs: saved.pausedMs ?? 0,
+          // Older snapshots predate per-side sets.
+          leftSeconds: mode === 'set' ? (saved.leftSeconds ?? null) : null,
         });
         logger.debug('sessionStore.resume', 'session resumed', { sessionId: saved.sessionId, mode, index: saved.index });
         return true;

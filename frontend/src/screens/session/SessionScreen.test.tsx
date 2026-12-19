@@ -193,6 +193,39 @@ describe('SessionScreen — HoldView', () => {
   });
 });
 
+describe('SessionScreen — per side', () => {
+  it('a per-side hold shows Left side, then Right side, and the target per side', async () => {
+    const s = newServices();
+    const side = await s.exercises.create({ name: 'Side plank', kind: 'time', notes: '', has_photo: false, per_side: true });
+    const routine = await s.routines.create('Sides');
+    await s.routines.addItem(routine.id, { exercise_id: side.id, target_sets: 2, target_reps: null, target_seconds: 30, rest_seconds: 60, superset_group: null });
+    await state(s).startRoutine(routine.id);
+    renderSession(s);
+
+    expect(await screen.findByText('Left side')).toBeInTheDocument();
+    expect(screen.getByText('Target 30s per side · Rest 60s')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Start hold' }));
+    expect(screen.getByText('Left side')).toBeInTheDocument();
+    now += 3000 + 12_000;
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('0:12'));
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(await screen.findByText('Right side')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start hold' })).toBeInTheDocument();
+  });
+
+  it('a normal hold shows no side label', async () => {
+    const s = newServices();
+    const plank = await mkExercise(s, 'Plank', 'time');
+    const routine = await s.routines.create('Holds');
+    await s.routines.addItem(routine.id, { exercise_id: plank.id, target_sets: 2, target_reps: null, target_seconds: 20, rest_seconds: 60, superset_group: null });
+    await state(s).startRoutine(routine.id);
+    renderSession(s);
+    expect(await screen.findByRole('button', { name: 'Start hold' })).toBeInTheDocument();
+    expect(screen.queryByText('Left side')).toBeNull();
+  });
+});
+
 describe('SessionScreen — RestView', () => {
   it('counts down, shows a large next photo, +15s extends, and opens the next set by itself at 0', async () => {
     const { s } = await seedDips();

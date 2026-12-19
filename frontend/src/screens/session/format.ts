@@ -11,10 +11,12 @@ export function formatClock(totalSeconds: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
-// "10 reps" / "20s", or '' in a quick workout where there is no target.
+// "10 reps" / "20s" / "5 reps per side", or '' in a quick workout where there is no target.
 export function targetText(step: SessionStep): string {
-  if (step.kind === 'reps') return step.targetReps === null ? '' : `${step.targetReps} reps`;
-  return step.targetSeconds === null ? '' : `${step.targetSeconds}s`;
+  const base = step.kind === 'reps'
+    ? (step.targetReps === null ? '' : `${step.targetReps} reps`)
+    : (step.targetSeconds === null ? '' : `${step.targetSeconds}s`);
+  return base && step.perSide ? `${base} per side` : base;
 }
 
 // Quick workouts have no planned total (totalSets 0), so only the running number is shown.

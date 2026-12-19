@@ -156,3 +156,6 @@
 }
 .weight-value { border: 0; background: transparent; text-decoration: underline dotted var(--muted); text-underline-offset: 4px; }
 .weight-input { width: 7ch; border: 1px solid var(--accent); border-radius: 10px; background: var(--surface); }
+
+/* Per-side holds: which side is up, loud enough to read at arm's length. */
+.session-side { margin: 0; font-size: 1.2rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }

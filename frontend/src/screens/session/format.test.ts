@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionStep } from '../../services/sequencer';
 import type { SetLog } from '../../db/types';
-import { groupBlocks, groupRemaining, setsText } from './format';
+import { groupBlocks, groupRemaining, setsText, targetText } from './format';
 
 const step = (exerciseId: string, setNumber: number, over: Partial<SessionStep> = {}): SessionStep => ({
   routineExerciseId: `item-${exerciseId}`, exerciseId, kind: 'reps', setNumber, totalSets: 3,
-  targetReps: 10, targetSeconds: null, restAfterSeconds: 60, supersetGroup: null, ...over,
+  targetReps: 10, targetSeconds: null, restAfterSeconds: 60, supersetGroup: null, perSide: false, ...over,
 });
 
 describe('groupRemaining', () => {
@@ -70,5 +70,16 @@ describe('setsText', () => {
   it('shows the weight once when it never changed, per set when it did', () => {
     expect(setsText([log({ reps: 10, weight_kg: 20 }), log({ reps: 8, weight_kg: 20 })])).toBe('10 · 8 reps @ 20 kg');
     expect(setsText([log({ reps: 10, weight_kg: 20 }), log({ reps: 8, weight_kg: 22.5 })])).toBe('10 reps @ 20 kg · 8 reps @ 22.5 kg');
+  });
+});
+
+describe('targetText', () => {
+  it('adds "per side" for a per-side exercise', () => {
+    expect(targetText(step('P', 1, { targetReps: 5, perSide: true }))).toBe('5 reps per side');
+    expect(targetText(step('S', 1, { kind: 'time', targetReps: null, targetSeconds: 30, perSide: true }))).toBe('30s per side');
+  });
+
+  it('stays plain otherwise', () => {
+    expect(targetText(step('P', 1))).toBe('10 reps');
   });
 });

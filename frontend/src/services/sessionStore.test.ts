@@ -187,6 +187,116 @@ describe('sessionStore — routine flow', () => {
   });
 });
 
+describe('sessionStore — per side', () => {
+  let sideRoutine: string;
+  beforeEach(async () => {
+    const side = await deps.exercises.create({ name: 'Side plank', kind: 'time', notes: '', has_photo: false, per_side: true });
+    const r = await deps.routines.create('Sides');
+    sideRoutine = r.id;
+    await deps.routines.addItem(r.id, { exercise_id: side.id, target_sets: 2, target_reps: null, target_seconds: 30, rest_seconds: 60, superset_group: null });
+  });
+
+  async function holdFor(store: ReturnType<typeof createSessionStore>, seconds: number) {
+    store.getState().startHold();
+    now += 3000 + seconds * 1000 + 400;
+    await store.getState().stopHold();
+  }
+
+  async function leftDone() {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(sideRoutine);
+    await holdFor(store, 25);
+    return store;
+  }
+
+  it('the steps know the exercise is per side', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(sideRoutine);
+    expect(store.getState().steps[0].perSide).toBe(true);
+    expect(store.getState().leftSeconds).toBeNull();
+  });
+
+  it('stopping the left side waits on the right side without logging a set', async () => {
+    const store = await leftDone();
+    expect(store.getState()).toMatchObject({ mode: 'set', hold: null, leftSeconds: 25, index: 0, loggedSetCount: 0 });
+    expect(await lastSets(store.getState().sessionId!)).toEqual([]);
+  });
+
+  it('stopping the right side logs both times, then rests', async () => {
+    const store = await leftDone();
+    await holdFor(store, 28);
+    const [set] = await lastSets(store.getState().sessionId!);
+    expect(set).toMatchObject({ duration_seconds: 25, right_duration_seconds: 28, target_seconds: 30 });
+    expect(store.getState()).toMatchObject({ mode: 'rest', leftSeconds: null, index: 1 });
+  });
+
+  it('a normal hold logs right_duration_seconds null', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(holdRoutine);
+    await holdFor(store, 14);
+    const [set] = await lastSets(store.getState().sessionId!);
+    expect(set).toMatchObject({ duration_seconds: 14, right_duration_seconds: null });
+  });
+
+  it('cancelling the right side during its countdown keeps the left time', async () => {
+    const store = await leftDone();
+    store.getState().startHold();
+    now += 1000;
+    await store.getState().stopHold();
+    expect(store.getState()).toMatchObject({ mode: 'set', leftSeconds: 25 });
+  });
+
+  it('pause between sides keeps the left time', async () => {
+    const store = await leftDone();
+    await store.getState().pause();
+    await store.getState().unpause();
+    expect(store.getState().leftSeconds).toBe(25);
+  });
+
+  it('resume restores leftSeconds and the right side finishes the set', async () => {
+    const first = await leftDone();
+    const second = createSessionStore(makeDeps());
+    expect(await second.getState().resume()).toBe(true);
+    expect(second.getState()).toMatchObject({ mode: 'set', leftSeconds: 25 });
+    await holdFor(second, 30);
+    const [set] = await lastSets(first.getState().sessionId!);
+    expect(set).toMatchObject({ duration_seconds: 25, right_duration_seconds: 30 });
+  });
+
+  it('skip between sides skips the whole set', async () => {
+    const store = await leftDone();
+    await store.getState().skipSet();
+    expect(store.getState()).toMatchObject({ index: 1, leftSeconds: null });
+    expect(await lastSets(store.getState().sessionId!)).toEqual([]);
+  });
+
+  it('swap clears leftSeconds', async () => {
+    const store = await leftDone();
+    await store.getState().swap(ids.plank, 'set');
+    expect(store.getState().leftSeconds).toBeNull();
+    expect(store.getState().steps[0].perSide).toBe(false);
+  });
+
+  it('end between sides logs the left side only', async () => {
+    const store = await leftDone();
+    store.getState().requestEnd();
+    await store.getState().confirmEnd();
+    const [set] = await lastSets(store.getState().sessionId!);
+    expect(set).toMatchObject({ duration_seconds: 25, right_duration_seconds: null });
+    expect(store.getState()).toMatchObject({ mode: 'summary', leftSeconds: null });
+  });
+
+  it('end during the right hold logs both sides', async () => {
+    const store = await leftDone();
+    store.getState().startHold();
+    now += 3000 + 10_000;
+    store.getState().requestEnd();
+    await store.getState().confirmEnd();
+    const [set] = await lastSets(store.getState().sessionId!);
+    expect(set).toMatchObject({ duration_seconds: 25, right_duration_seconds: 10 });
+  });
+});
+
 describe('sessionStore — swap', () => {
   it('same kind, scope exercise: changes exerciseId on all remaining steps of that routine exercise', async () => {
     const store = createSessionStore(deps);
