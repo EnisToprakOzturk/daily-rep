@@ -6,17 +6,18 @@ import ExercisesScreen from './screens/exercises/ExercisesScreen';
 import SettingsScreen from './screens/settings/SettingsScreen';
 import SessionScreen from './screens/session/SessionScreen';
 import SyncToast from './components/SyncToast';
+import TabIcon from './components/TabIcon';
 import { useServices } from './services/container';
 import ImportScreen from './screens/import/ImportScreen';
 import ProgressScreen from './screens/progress/ProgressScreen';
 import ExerciseProgress from './screens/progress/ExerciseProgress';
 
 const TABS = [
-  { to: '/', label: 'Today', end: true },
-  { to: '/history', label: 'History', end: false },
-  { to: '/progress', label: 'Progress', end: false },
-  { to: '/routines', label: 'Routines', end: false },
-  { to: '/exercises', label: 'Exercises', end: false },
+  { to: '/', label: 'Today', end: true, icon: 'today' },
+  { to: '/history', label: 'History', end: false, icon: 'history' },
+  { to: '/progress', label: 'Progress', end: false, icon: 'progress' },
+  { to: '/routines', label: 'Routines', end: false, icon: 'routines' },
+  { to: '/exercises', label: 'Exercises', end: false, icon: 'exercises' },
 ] as const;
 
 export default function App() {
@@ -44,7 +45,8 @@ export default function App() {
         <nav className="tab-bar" aria-label="Primary">
           {TABS.map((t) => (
             <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
-              {t.label}
+              <TabIcon name={t.icon} />
+              <span>{t.label}</span>
             </NavLink>
           ))}
         </nav>

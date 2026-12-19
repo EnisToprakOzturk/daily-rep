@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import App from './App';
@@ -27,6 +27,13 @@ describe('App', () => {
     renderApp();
     const nav = screen.getByRole('navigation', { name: 'Primary' });
     expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Today', 'History', 'Progress', 'Routines', 'Exercises']);
+  });
+
+  it('each tab shows a decorative icon above its label', () => {
+    renderApp();
+    const links = within(screen.getByRole('navigation', { name: 'Primary' })).getAllByRole('link');
+    expect(links.map((l) => l.textContent)).toEqual(['Today', 'History', 'Progress', 'Routines', 'Exercises']);
+    for (const l of links) expect(l.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(1);
   });
 
   it('hides the tab bar on /session', async () => {

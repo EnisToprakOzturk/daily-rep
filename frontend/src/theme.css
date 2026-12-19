@@ -7,7 +7,7 @@
   --accent: #4ade80;
   --warn: #ef4444;
   --rest-blue: #0f1f4a;
-  --tab-height: 56px;
+  --tab-height: 50px;
 }
 
 * { box-sizing: border-box; }
@@ -48,13 +48,15 @@ body {
   flex: 1;
   height: var(--tab-height);
   display: flex;
+  flex-direction: column;
+  gap: 2px;
   align-items: center;
   justify-content: center;
   color: var(--muted);
   position: relative;
   text-decoration: none;
-  /* WHY: five tabs on a 390px iPhone leave ~78px each; "Exercises" must fit without wrapping. */
-  font-size: 0.85rem;
+  /* WHY: icon above a small label, iPhone-style: five tabs fit 390px and the bar fills its height. */
+  font-size: 10px;
   white-space: nowrap;
 }
 
