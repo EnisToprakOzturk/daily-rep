@@ -60,16 +60,6 @@ body {
   white-space: nowrap;
 }
 
-/* WHY: a short inset divider separates tabs without boxing them in like buttons. */
-.tab + .tab::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 25%;
-  height: 50%;
-  border-left: 1px solid #3a3a3a;
-}
-
 .tab.active { color: var(--accent); font-weight: 600; }
 
 /* Shared back control: a thumb-sized target, not just the width of the word "Back". */
