@@ -809,6 +809,67 @@ describe('SessionScreen — SummaryView', () => {
     expect(screen.getByText('25s / 28s')).toBeInTheDocument();
   });
 
+  // An earlier finished workout with Dips sets of the given reps, a day before T0.
+  async function earlierDips(s: AppServices, dipsId: string, reps: number[]) {
+    const at = new Date(T0 - 86_400_000).toISOString();
+    const earlier = await s.sessions.create(null, at);
+    for (const [i, r] of reps.entries()) {
+      await s.sessions.addSet({
+        session_id: earlier.id, exercise_id: dipsId, routine_exercise_id: null, set_number: i + 1, target_reps: null,
+        target_seconds: null, reps: r, duration_seconds: null, right_duration_seconds: null, rest_taken_seconds: null,
+        completed_at: at, weight_kg: null,
+      });
+    }
+    await s.sessions.end(earlier.id, at);
+  }
+
+  async function oneSetOfDips(s: AppServices, reps: number) {
+    const dips = await mkExercise(s, 'Dips', 'reps');
+    const routine = await s.routines.create('One');
+    await s.routines.addItem(routine.id, repsItem(dips.id, 1, 10, 90));
+    return { dips, finish: async () => { await state(s).startRoutine(routine.id); await state(s).completeReps(reps); } };
+  }
+
+  it('summary shows new records with what they beat', async () => {
+    const s = newServices();
+    const { dips, finish } = await oneSetOfDips(s, 12);
+    await earlierDips(s, dips.id, [11]);
+    await finish();
+    renderSession(s);
+    expect(await screen.findByText('🏆 2 new records')).toBeInTheDocument();
+    expect(screen.getByTestId('summary-records')).toHaveTextContent('Dips: 12 reps (was 11) · Dips: 12 reps in one workout (was 11)');
+    expect(within(screen.getByTestId('summary-list')).getByText('🏆')).toBeInTheDocument();
+  });
+
+  it('a single record says "1 new record"', async () => {
+    const s = newServices();
+    const { dips, finish } = await oneSetOfDips(s, 12);
+    await earlierDips(s, dips.id, [11, 5]); // best set 11, workout total 16: only the best set is beaten
+    await finish();
+    renderSession(s);
+    expect(await screen.findByText('🏆 1 new record')).toBeInTheDocument();
+    expect(screen.getByTestId('summary-records')).toHaveTextContent('Dips: 12 reps (was 11)');
+  });
+
+  it('first workout shows no records', async () => {
+    const s = newServices();
+    const { finish } = await oneSetOfDips(s, 12);
+    await finish();
+    renderSession(s);
+    expect(await screen.findByTestId('summary-list')).toBeInTheDocument();
+    expect(screen.queryByText(/new record/)).toBeNull();
+    expect(screen.queryByTestId('summary-records')).toBeNull();
+  });
+
+  it('a records failure still shows the summary', async () => {
+    const s = createAppServices(makeTestDb(), clock, { progress: { load: () => Promise.reject(new Error('boom')) } });
+    const { finish } = await oneSetOfDips(s, 12);
+    await finish();
+    renderSession(s);
+    expect(await screen.findByText('12 reps')).toBeInTheDocument();
+    expect(screen.queryByText(/new record/)).toBeNull();
+  });
+
   it('duration leaves out paused time', async () => {
     const s = newServices();
     const dips = await mkExercise(s, 'Dips', 'reps');

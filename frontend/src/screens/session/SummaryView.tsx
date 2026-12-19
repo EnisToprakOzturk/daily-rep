@@ -7,11 +7,13 @@ import type { Local, SetLog } from '../../db/types';
 import ErrorLine from './ErrorLine';
 import { formatClock, groupBlocks, setsText } from './format';
 import { useSessionAction } from './useSessionAction';
+import { recordsBeatenIn, type BeatenRecord } from '../../services/progress/views';
 
 // One move's sets in this workout. Superset partners alternate set by set, so listing sets in
 // time order scattered each move; one row per move with its sets side by side reads at a glance.
 interface MoveRow {
   key: string;
+  exerciseId: string;
   name: string;
   swapped: boolean;
   supersetGroup: string | null;
@@ -28,10 +30,10 @@ function sum(values: (number | null)[]): number {
   return values.reduce<number>((acc, v) => acc + (v ?? 0), 0);
 }
 
-function MoveItem({ move }: { move: MoveRow }) {
+function MoveItem({ move, record }: { move: MoveRow; record: boolean }) {
   return (
     <li className="summary-row">
-      <span className="summary-ex">{move.name}</span>
+      <span className="summary-ex">{move.name}{record && <span className="trophy" aria-label="new record"> 🏆</span>}</span>
       {move.swapped && <span className="summary-swapped">swapped</span>}
       <span className="summary-val">{setsText(move.sets)}</span>
     </li>
@@ -40,7 +42,7 @@ function MoveItem({ move }: { move: MoveRow }) {
 
 export default function SummaryView() {
   const services = useServices();
-  const { session, sessions, routines, exercises, clock } = services;
+  const { session, sessions, routines, exercises, clock, progress } = services;
   const sessionId = useStore(session, (s) => s.sessionId);
   const endedAt = useStore(session, (s) => s.endedAt);
   const pausedMs = useStore(session, (s) => s.pausedMs);
@@ -48,6 +50,23 @@ export default function SummaryView() {
   const { pending, error, run } = useSessionAction('SummaryView');
   const [summary, setSummary] = useState<Summary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [records, setRecords] = useState<BeatenRecord[]>([]);
+
+  // Separate from the summary load: records are a bonus, and failing to derive them must never
+  // hide the workout itself or block Save.
+  useEffect(() => {
+    if (!sessionId) return;
+    let cancelled = false;
+    progress.load({ includeSessionId: sessionId })
+      .then((hs) => {
+        const beaten = recordsBeatenIn(hs, sessionId);
+        logger.debug('SummaryView.records', 'records derived', { sessionId, beaten: beaten.length });
+        if (!cancelled) setRecords(beaten);
+      })
+      .catch((err: unknown) => logger.error('SummaryView.records', err, { sessionId }));
+    return () => { cancelled = true; };
+  }, [sessionId, progress]);
+  const recordExercises = new Set(records.map((r) => r.exerciseId));
 
   useEffect(() => {
     if (!sessionId) return;
@@ -95,7 +114,7 @@ export default function SummaryView() {
           }
           const slot = set.routine_exercise_id ? planned.get(set.routine_exercise_id) : undefined;
           moves.set(key, {
-            key, name: names.get(set.exercise_id)!, sets: [set],
+            key, exerciseId: set.exercise_id, name: names.get(set.exercise_id)!, sets: [set],
             swapped: slot !== undefined && slot.exerciseId !== set.exercise_id,
             supersetGroup: slot?.supersetGroup ?? null,
           });
@@ -157,9 +176,12 @@ export default function SummaryView() {
               </div>
             )}
           </dl>
+          {records.length > 0 && (
+            <p className="record-banner">🏆 {records.length} new {records.length === 1 ? 'record' : 'records'}</p>
+          )}
           <ul className="summary-list" data-testid="summary-list">
             {groupBlocks(summary.moves, (m) => m.supersetGroup).map((block) => {
-              const rows = block.map((m) => <MoveItem key={m.key} move={m} />);
+              const rows = block.map((m) => <MoveItem key={m.key} move={m} record={recordExercises.has(m.exerciseId)} />);
               if (block.length === 1) return rows;
               return (
                 <li key={`ss|${block[0].key}`} className="superset-block" data-testid="superset-block">
@@ -169,6 +191,9 @@ export default function SummaryView() {
               );
             })}
           </ul>
+          {records.length > 0 && (
+            <p className="summary-records" data-testid="summary-records">🏆 {records.map((r) => r.text).join(' · ')}</p>
+          )}
         </>
       )}
       <ErrorLine error={error} />

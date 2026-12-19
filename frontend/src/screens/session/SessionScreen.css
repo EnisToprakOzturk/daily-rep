@@ -159,3 +159,8 @@
 
 /* Per-side holds: which side is up, loud enough to read at arm's length. */
 .session-side { margin: 0; font-size: 1.2rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+
+/* New records on the summary: same yellow as the Progress tab's trophies. */
+.summary .record-banner { background: #3a3110; color: #facc15; border-radius: 12px; padding: 8px 12px; font-weight: 600; margin: 4px 0; }
+.summary .trophy { color: #facc15; }
+.summary-records { color: var(--muted); font-size: 0.85rem; margin: 6px 2px; }
