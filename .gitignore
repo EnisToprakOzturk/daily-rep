@@ -4,3 +4,10 @@ dist/
 .claude/settings.local.json
 *.pem
 *.crt
+backend/data/
+backend/photos/
+backend/backups/
+backend/logs/
+__pycache__/
+.venv/
+.pytest_cache/

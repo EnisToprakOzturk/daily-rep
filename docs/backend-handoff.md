@@ -19,7 +19,7 @@ FastAPI · SQLAlchemy 2.x · Alembic · PostgreSQL · psycopg 3 · pytest + http
 ---
 
 ## B1: Skeleton and schema
-- [ ] FastAPI app with every route under the `/api` prefix. `GET /api/health` returns `{"status": "ok"}`.
+- [x] FastAPI app with every route under the `/api` prefix. `GET /api/health` returns `{"status": "ok"}`.
 - [ ] Postgres tables via Alembic, **one per frontend table**, with the same names and columns:
   `exercises, routines, routine_exercises, workout_sessions, set_logs, habits, habit_logs, daily_logs`
   (Column lists are in `docs/superpowers/specs/2026-11-11-daily-rep-frontend-design.md` → Data model. Exact TS types: `frontend/src/db/types.ts` once Task 2 is done.)
