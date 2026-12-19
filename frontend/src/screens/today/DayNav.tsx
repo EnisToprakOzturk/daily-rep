@@ -28,17 +28,24 @@ interface Props {
 export default function DayNav({ date, today, onChange }: Props) {
   const oldest = addDays(today, -MAX_DAYS_BACK);
   const go = (d: LocalDate) => onChange(d === today ? null : d);
-  const label = parseLocalDate(date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const label = parseLocalDate(date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
   return (
     <div className="day-nav">
-      <button type="button" aria-label="Previous day" className="day-arrow" disabled={date <= oldest}
-        onClick={() => go(addDays(date, -1))}>‹</button>
-      <h1>
-        {dayTitle(date, today)} <span className="muted"><time dateTime={date}>{label}</time></span>
-      </h1>
-      <button type="button" aria-label="Next day" className="day-arrow" disabled={date >= today}
-        onClick={() => go(addDays(date, 1))}>›</button>
+      <div className="day-title">
+        <h1>{dayTitle(date, today)}</h1>
+        <time className="muted" dateTime={date}>{label}</time>
+      </div>
+      <div className="day-arrows">
+        <button type="button" aria-label="Previous day" className="day-arrow" disabled={date <= oldest}
+          onClick={() => go(addDays(date, -1))}>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
+        <button type="button" aria-label="Next day" className="day-arrow" disabled={date >= today}
+          onClick={() => go(addDays(date, 1))}>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg>
+        </button>
+      </div>
     </div>
   );
 }

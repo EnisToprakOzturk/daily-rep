@@ -65,7 +65,7 @@ export default function SleepNoteCard({ date }: Props) {
   }
 
   return (
-    <section className="today-card">
+    <section className="today-card sleep-note">
       <div className="today-sleep">
         <span aria-hidden="true">Sleep</span>
         <input type="number" inputMode="numeric" min={0} max={23} placeholder="h" aria-label="Sleep hours" disabled={!ready}
@@ -75,7 +75,7 @@ export default function SleepNoteCard({ date }: Props) {
           value={minutes} onChange={(e) => setMinutes(e.target.value)} onBlur={() => void saveSleep()} />
         <span className="muted">m</span>
       </div>
-      <textarea aria-label="Note" disabled={!ready} placeholder="Note..." rows={2}
+      <textarea aria-label="Note" disabled={!ready} placeholder="Note for the day" rows={2}
         value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => void saveNote()} />
     </section>
   );

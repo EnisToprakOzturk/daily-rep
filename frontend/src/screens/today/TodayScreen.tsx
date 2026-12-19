@@ -36,7 +36,9 @@ export default function TodayScreen() {
     <div className="today" {...swipe}>
       <header className={isToday ? 'today-header' : 'today-header past'}>
         <DayNav date={date} today={today} onChange={setPicked} />
-        <Link to="/settings" aria-label="Settings" className="gear">&#9881;</Link>
+        <Link to="/settings" aria-label="Settings" className="gear">
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" /></svg>
+        </Link>
       </header>
       <BackupNotice />
       {!isToday && (
@@ -50,8 +52,9 @@ export default function TodayScreen() {
         </div>
       )}
 
-      <SleepNoteCard date={date} />
-      <HabitChecklist date={date} />
+      <HabitChecklist date={date} today={today}>
+        <SleepNoteCard date={date} />
+      </HabitChecklist>
     </div>
   );
 }

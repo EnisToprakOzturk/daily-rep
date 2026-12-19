@@ -1,11 +1,11 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ServicesProvider, createAppServices } from '../../services/container';
 import { makeTestDb } from '../../../test/fixtures';
-import { addDays, todayLocal } from '../../lib/dates';
+import { addDays, parseLocalDate, todayLocal } from '../../lib/dates';
 import TodayScreen from './TodayScreen';
 import SleepNoteCard from './SleepNoteCard';
 import HabitChecklist from './HabitChecklist';
@@ -95,7 +95,7 @@ describe('TodayScreen', () => {
     expect(good).toHaveTextContent('Stretch');
     expect(good).not.toHaveTextContent('Smoking');
     expect(bad).toHaveTextContent('Smoking');
-    expect(bad).toHaveTextContent('🔥 2 days clean');
+    expect(bad).toHaveTextContent('2 days clean');
     expect(bad).not.toHaveTextContent('last: 2 days ago');
     expect(bad).toHaveTextContent('last: never');
     expect(screen.getByLabelText('Smoking').closest('label')).toHaveClass('bad');
@@ -113,9 +113,9 @@ describe('TodayScreen', () => {
     for (const n of [1, 2, 3]) await services.habits.setDone(stretch.id, addDays(todayLocal(), -n), true);
     await services.habits.setDone(read.id, todayLocal(), true);
     render(<ServicesProvider services={services}><MemoryRouter><TodayScreen /></MemoryRouter></ServicesProvider>);
-    const row = (await screen.findByLabelText('Stretch')).closest('.habit-line')!;
-    await vi.waitFor(() => expect(row).toHaveTextContent('🔥 3'));
-    expect(screen.getByLabelText('Read').closest('.habit-line')).not.toHaveTextContent('🔥');
+    const row = (await screen.findByLabelText('Stretch')).closest('.habit-item')!;
+    await vi.waitFor(() => expect(row).toHaveTextContent('3 days in a row'));
+    expect(screen.getByLabelText('Read').closest('.habit-item')).not.toHaveTextContent('in a row');
   });
 
   it('shows the workout week toward 4 and the weekly streak', async () => {
@@ -125,10 +125,25 @@ describe('TodayScreen', () => {
     render(<ServicesProvider services={services}><MemoryRouter><TodayScreen /></MemoryRouter></ServicesProvider>);
     const row = (await screen.findByRole('checkbox', { name: /Workout/ })).closest('.habit-line')!;
     await vi.waitFor(() => expect(row).toHaveTextContent('1/4'));
-    expect(row).not.toHaveTextContent('wk');
+    expect(within(row as HTMLElement).getByRole('img', { name: '1 of 4 workouts this week' })).toBeInTheDocument();
+    expect(row).not.toHaveTextContent('weeks in a row');
   });
 
-  it('shows the workout habit as (auto) and disabled', async () => {
+  it('shows this week as a grid: done days filled, the shown day marked, later days empty', async () => {
+    const services = createAppServices(makeTestDb());
+    const stretch = await services.habits.create('Stretch');
+    const today = todayLocal();
+    await services.habits.setDone(stretch.id, today, true);
+    render(<ServicesProvider services={services}><MemoryRouter><TodayScreen /></MemoryRouter></ServicesProvider>);
+    const grid = await screen.findByRole('table', { name: 'This week' });
+    const row = (await within(grid).findByRole('rowheader', { name: 'Stretch' })).closest('tr')!;
+    const weekday = parseLocalDate(today).toLocaleDateString('en-GB', { weekday: 'long' });
+    await vi.waitFor(() => expect(within(row).getByLabelText(`${weekday}, done`)).toBeInTheDocument());
+    // Monday-first, seven days.
+    expect(within(grid).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['', 'M', 'T', 'W', 'T', 'F', 'S', 'S']);
+  });
+
+  it('says the workout habit ticks itself, and disables it', async () => {
     const services = createAppServices(makeTestDb());
     await services.habits.ensureWorkoutHabit();
     render(
@@ -136,7 +151,7 @@ describe('TodayScreen', () => {
         <MemoryRouter><TodayScreen /></MemoryRouter>
       </ServicesProvider>,
     );
-    expect(await screen.findByText('(auto)')).toBeInTheDocument();
+    expect(await screen.findByText('Ticks itself after a workout')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: /Workout/ })).toBeDisabled();
   });
 
@@ -233,7 +248,7 @@ describe('TodayScreen', () => {
     const h = await services.habits.create('Stretch');
     await services.habits.setDone(h.id, '2026-11-11', true);
     const ui = (d: string) => (
-      <ServicesProvider services={services}><HabitChecklist date={d} /></ServicesProvider>
+      <ServicesProvider services={services}><HabitChecklist date={d} today={d} /></ServicesProvider>
     );
     const { rerender } = render(ui('2026-11-11'));
     await vi.waitFor(() => expect(screen.getByLabelText('Stretch')).toBeChecked());
@@ -249,7 +264,7 @@ describe('TodayScreen', () => {
       await services.habits.ensureActivityHabit();
       await seed?.(services);
       const ui = (d: string) => (
-        <ServicesProvider services={services}><HabitChecklist date={d} /></ServicesProvider>
+        <ServicesProvider services={services}><HabitChecklist date={d} today={d} /></ServicesProvider>
       );
       const view = render(ui(date));
       return { services, rerender: (d: string) => view.rerender(ui(d)), user: userEvent.setup() };
