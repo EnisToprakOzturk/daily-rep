@@ -259,6 +259,17 @@ describe('HistoryScreen', () => {
     expect(screen.getByRole('group', { name: 'Stretch 2026' })).toBeInTheDocument();
   });
 
+  it('year view says weeks slipped for a bad habit', async () => {
+    const { s } = await seed();
+    const smoking = await s.habits.create('Smoking', 'bad');
+    await s.habits.setDone(smoking.id, '2026-11-10', true);
+    renderScreen(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Year' }));
+    const group = await screen.findByRole('group', { name: 'Smoking 2026' });
+    expect(within(group).getByText('1 week slipped')).toBeInTheDocument();
+    expect(within(group).queryByText(/active/)).toBeNull();
+  });
+
   it('year view labels months, explains the squares and counts active weeks', async () => {
     const { s } = await seed();
     renderScreen(s);

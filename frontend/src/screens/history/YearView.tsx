@@ -24,7 +24,8 @@ export default function YearView({ year }: { year: number }) {
                 <div key={habit.id} role="group" aria-label={`${habit.name} ${year}`}>
                   <div className="muted strip-name">
                     <span>{habit.name}</span>
-                    <span>{activeWeeks} active {activeWeeks === 1 ? 'week' : 'weeks'}</span>
+                    {/* For a bad habit the same count is weeks it happened, so say so plainly. */}
+                    <span>{habit.kind === 'bad' ? `${activeWeeks} ${activeWeeks === 1 ? 'week' : 'weeks'} slipped` : `${activeWeeks} active ${activeWeeks === 1 ? 'week' : 'weeks'}`}</span>
                   </div>
                   {/* WHY: bucket count varies by year (53 or 54), so the strip is sized from the data. */}
                   <div className="strip">
