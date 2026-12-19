@@ -44,8 +44,6 @@ export function trackViewportGap(): void {
       const gap = bottomGap(info);
       const root = document.documentElement;
       root.style.setProperty('--viewport-gap', `${gap}px`);
-      // Paints the strip under the bar in the bar's colour instead of the page's.
-      root.classList.toggle('has-viewport-gap', gap > 0);
       logger.debug('trackViewportGap', 'measured', { gap, ...info });
     } catch (err) {
       logger.error('trackViewportGap', err);

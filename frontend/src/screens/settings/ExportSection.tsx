@@ -86,23 +86,33 @@ export default function ExportSection() {
     }
   }
 
+  const row = (label: string, sub: string, onClick: () => void, disabled = false) => (
+    <button type="button" className="set-row set-row-btn" disabled={disabled} onClick={onClick} aria-label={label}>
+      <span className="set-label">{label}</span>
+      <span className="set-sub">{sub}</span>
+    </button>
+  );
+
   return (
     <section>
-      <h2>Export &amp; import</h2>
-      <button type="button" disabled={busy} onClick={() => void exportExcel()}>Export Excel</button>
-      <button type="button" onClick={() => void copyForClaude()}>Copy for Claude</button>
-      <button type="button" onClick={() => void shareJson()}>Share JSON file</button>
-      {pending && (
-        <button type="button" onClick={() => {
+      <h2>Your data</h2>
+      <div className="set-group">
+        {row('Export Excel', 'A spreadsheet of every workout, habit and night of sleep', () => void exportExcel(), busy)}
+        {pending && row('Share file', 'The Excel file is ready: tap to share it', () => {
           setStatus(null);
           share(pending, 'Export').catch((err: unknown) => {
             logger.error('ExportSection.sharePending', err);
             setError(`Export failed: ${message(err)}`);
           });
-        }}>Share file</button>
-      )}
-      <Link to="/import" className="button-link">Import routines</Link>
-      {status && <p role="status">{status}</p>}
+        })}
+        {row('Copy for Claude', 'Paste into a Claude chat to review or plan your training', () => void copyForClaude())}
+        {row('Share JSON file', 'The same data as a file, for saving or sending', () => void shareJson())}
+        <Link to="/import" className="set-row set-row-btn" aria-label="Import routines">
+          <span className="set-label">Import routines</span>
+          <span className="set-sub">Add routines from a JSON file, e.g. one Claude wrote</span>
+        </Link>
+      </div>
+      {status && <p className="set-note" role="status">{status}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
     </section>
   );

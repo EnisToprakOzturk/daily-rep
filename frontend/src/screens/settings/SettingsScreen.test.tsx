@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ServicesProvider, createAppServices, type AppServices } from '../../services/container';
@@ -41,18 +41,20 @@ describe('SettingsScreen', () => {
   it('offers only 3, 5, 10 for countdown and saves to meta', async () => {
     const s = make();
     renderScreen(s);
-    const select = await screen.findByLabelText('Hold countdown');
-    await waitFor(() => expect(select).toBeEnabled());
-    const opts = Array.from((select as HTMLSelectElement).options).map((o) => o.value);
-    expect(opts).toEqual(['3', '5', '10']);
-    await userEvent.selectOptions(select, '5');
+    const group = await screen.findByRole('radiogroup', { name: 'Countdown before a hold' });
+    const radios = within(group).getAllByRole('radio');
+    await waitFor(() => expect(radios[0]).toBeEnabled());
+    expect(radios.map((r) => r.getAttribute('aria-label') ?? r.closest('label')!.textContent)).toEqual(['3 s', '5 s', '10 s']);
+    expect(within(group).getByRole('radio', { name: '3 s' })).toBeChecked();
+    await userEvent.click(within(group).getByRole('radio', { name: '5 s' }));
+    await waitFor(() => expect(within(group).getByRole('radio', { name: '5 s' })).toBeChecked());
     await waitFor(async () => expect((await s.meta.get('settings', DEFAULT_SETTINGS)).holdCountdown).toBe(5));
   });
 
   it('saves quick rest on blur, clamped to 10-600', async () => {
     const s = make();
     renderScreen(s);
-    const input = await screen.findByLabelText('Quick workout rest (s)');
+    const input = await screen.findByLabelText('Rest in quick workouts (seconds)');
     await waitFor(() => expect(input).toBeEnabled());
     expect(input).toHaveValue(90);
     await userEvent.clear(input);
@@ -139,7 +141,7 @@ describe('SettingsScreen', () => {
     renderScreen(s);
     const field = await screen.findByDisplayValue('Workout');
     expect(field).toHaveAttribute('readonly');
-    expect(screen.getByText('(auto)')).toBeInTheDocument();
+    expect(screen.getByText('ticks itself')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Archive Workout' })).toBeInTheDocument();
   });
 
@@ -178,7 +180,7 @@ describe('SettingsScreen', () => {
     const s = make(fakeSync(vi.fn().mockResolvedValue(RESULT), listeners));
     renderScreen(s);
     // Wait for the initial load so it cannot be what picks up the new value.
-    await waitFor(() => expect(screen.getByLabelText('Hold countdown')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('radio', { name: '3 s' })).toBeEnabled());
     expect(screen.getByText('Last synced: never')).toBeInTheDocument();
     await s.meta.set('last_synced_at', '2026-11-11T09:00:00.000Z');
     act(() => listeners.forEach((l) => l({ state: 'ok', at: '2026-11-11T09:00:00.000Z', pushed: 1, pulled: 0 })));

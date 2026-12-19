@@ -1,19 +1,39 @@
-.settings { display: flex; flex-direction: column; gap: 20px; }
-.settings h1 { font-size: 1.2rem; margin: 0; }
-.settings h2 { font-size: 1rem; margin: 0 0 8px; color: var(--muted); }
-.settings section { display: flex; flex-direction: column; gap: 8px; }
-.settings label { display: flex; flex-direction: column; gap: 4px; }
-.settings button { background: var(--surface); color: var(--text); border: 0; border-radius: 12px; padding: 10px 14px; font: inherit; min-height: 44px; }
-.settings button:disabled { opacity: 0.5; }
-.settings input, .settings select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; min-height: 44px; }
-.settings .habit-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.settings .habit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.settings .habit-row input { flex: 1; min-width: 0; }
-.settings .habit-add { display: flex; gap: 8px; }
-.settings .habit-add input { flex: 1; min-width: 0; }
-.settings .habit-add .bad-toggle { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.settings .habit-add .bad-toggle input { flex: none; width: 20px; height: 20px; }
-.settings .bad-tag { color: var(--warn); border: 1px solid var(--warn); border-radius: 999px; padding: 0 8px; font-size: 0.75rem; }
-.settings .muted { color: var(--muted); margin: 0; }
-.settings .form-error { color: var(--warn); margin: 0; flex-basis: 100%; }
-.settings .button-link { background: var(--surface); color: var(--text); border-radius: 12px; padding: 10px 14px; min-height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-decoration: none; }
+/* Settings: grouped rows (label left, control right), one group per topic. Own class names, so the
+   Today screen's habit styles never leak in. */
+.settings { display: flex; flex-direction: column; gap: 24px; padding-bottom: 12px; }
+.settings h1 { font-size: 2.6rem; line-height: 0.95; margin: 0; }
+.settings h2 { font-size: 0.95rem; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
+.settings section { display: flex; flex-direction: column; }
+.set-group { list-style: none; margin: 0; padding: 0; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.set-row { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 14px; box-sizing: border-box; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.set-group > .set-row:first-child { border-top: 0; }
+.set-label { flex: 1; min-width: 0; font-size: 1rem; }
+.set-sub { flex-basis: 100%; color: var(--muted); font-size: 0.85rem; margin-top: -4px; }
+.set-row-btn { width: 100%; background: transparent; color: var(--text); border: 0; border-top: 1px solid var(--line); font: inherit; text-align: left; text-decoration: none; align-content: center; }
+.set-row-btn:disabled { opacity: 0.5; }
+.set-row-btn:active { background: var(--surface); }
+.set-text-btn { background: transparent; border: 0; color: var(--text); font: inherit; font-weight: 600; min-height: 44px; padding: 0 4px; }
+.set-text-btn:disabled { opacity: 0.5; }
+.set-primary { background: var(--done); color: var(--on-done); border: 0; border-radius: 10px; font: inherit; font-weight: 600; min-height: 44px; padding: 0 14px; }
+.set-primary:disabled { opacity: 0.5; }
+
+/* Segmented choice: real radios, visually hidden, so it stays keyboard- and screen-reader-friendly. */
+.set-seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 2px; }
+.set-seg label { position: relative; min-height: 40px; min-width: 52px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; color: var(--muted); font-size: 0.95rem; }
+.set-seg label.on { background: var(--done); color: var(--on-done); font-weight: 600; }
+.set-seg label.on.bad { background: var(--warn); color: #fff; }
+.set-seg input { position: absolute; opacity: 0; inset: 0; margin: 0; }
+.set-seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.set-unit { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.set-num { width: 72px; height: 44px; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; text-align: center; font-family: var(--font-display); font-size: 1.4rem; font-weight: 800; }
+
+.set-habit-name { flex: 1; min-width: 0; background: transparent; color: var(--text); border: 1px solid transparent; border-radius: 8px; padding: 8px 6px; margin-left: -6px; font: inherit; font-size: 1.05rem; }
+.set-habit-name:focus { border-color: var(--line); background: var(--bg); outline: none; }
+.set-tag { color: var(--muted); font-size: 0.8rem; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }
+.set-tag.bad { color: var(--warn); border-color: var(--warn); }
+.set-add { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 14px; }
+.set-add-name { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; min-height: 44px; }
+.set-add-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.set-note { color: var(--muted); font-size: 0.85rem; margin: 8px 2px 0; }
+.settings .form-error { color: var(--warn); margin: 8px 2px 0; flex-basis: 100%; }

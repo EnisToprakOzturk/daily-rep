@@ -34,9 +34,6 @@ html, body, #root { height: 100%; }
 /* Screen titles and big numbers use the tall, narrow display face. */
 .app h1, .session h1 { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.3px; }
 
-/* The strip below a short viewport takes the root's colour: make it the bar's, not the page's. */
-html.has-viewport-gap { background: var(--surface); }
-
 body {
   margin: 0;
   background: var(--bg);
@@ -62,7 +59,9 @@ body {
   right: 0;
   bottom: 0;
   display: flex;
-  background: var(--surface);
+  /* WHY: page colour, not a raised grey. On the installed iPhone app iOS paints a strip below the
+     viewport in the page colour and we can't draw there; a matching bar makes bar + strip read as one. */
+  background: var(--bg);
   border-top: 1px solid var(--line);
   padding: 0 env(safe-area-inset-right) var(--tab-pad-bottom) env(safe-area-inset-left);
 }

@@ -53,23 +53,35 @@ function HabitRow({ habit, onChanged }: { habit: Local<Habit>; onChanged: () => 
   }
 
   return (
-    <li className="habit-row">
+    <li className="set-row set-habit">
+      {/* Looks like plain text until tapped: renaming is rare, reading the list is not. */}
       <input
+        className="set-habit-name"
         aria-label={`Habit name ${habit.name}`}
         value={name}
         readOnly={isWorkout}
         onChange={(e) => setName(e.target.value)}
         onBlur={() => void saveName()}
       />
-      {isWorkout && <span className="muted">(auto)</span>}
-      {habit.kind === 'bad' && <span className="bad-tag">bad</span>}
+      {isWorkout && <span className="set-tag">ticks itself</span>}
+      {habit.kind === 'bad' && <span className="set-tag bad">bad</span>}
       {/* WHY: there is no unarchive, so archiving Activity would remove activity logging for good. */}
       {habit.kind !== 'activity' && (
-        <button type="button" onClick={() => void archive()} aria-label={`Archive ${habit.name}`}>Archive</button>
+        <button type="button" className="set-text-btn" onClick={() => void archive()} aria-label={`Archive ${habit.name}`}>Archive</button>
       )}
       {error && <p className="form-error" role="alert">{error}</p>}
     </li>
   );
+}
+
+// "today, 23:47" for the usual case; a date only when it has been a while.
+function syncedText(iso: string | null): string {
+  if (!iso) return 'never';
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString()
+    ? `today, ${time}`
+    : `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${time}`;
 }
 
 export default function SettingsScreen() {
@@ -218,50 +230,72 @@ export default function SettingsScreen() {
 
       <section>
         <h2>Workout</h2>
-        <label>
-          Hold countdown
-          <select
-            disabled={!loaded}
-            value={settings.holdCountdown}
-            onChange={(e) => void persist({ ...settings, holdCountdown: Number(e.target.value) as Settings['holdCountdown'] })}
-          >
-            {COUNTDOWNS.map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </label>
-        <label>
-          Quick workout rest (s)
-          <input
-            type="number"
-            inputMode="numeric"
-            min={REST_MIN}
-            max={REST_MAX}
-            disabled={!loaded}
-            value={restText}
-            onChange={(e) => setRestText(e.target.value)}
-            onBlur={() => void saveRest()}
-          />
-        </label>
+        <div className="set-group">
+          <div className="set-row">
+            <span className="set-label" id="countdown-label">Countdown before a hold</span>
+            <div className="set-seg" role="radiogroup" aria-labelledby="countdown-label">
+              {COUNTDOWNS.map((n) => (
+                <label key={n} className={settings.holdCountdown === n ? 'on' : undefined}>
+                  <input type="radio" name="countdown" disabled={!loaded} checked={settings.holdCountdown === n}
+                    onChange={() => void persist({ ...settings, holdCountdown: n })} />
+                  {n} s
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="set-row">
+            <label className="set-label" htmlFor="quick-rest">Rest in quick workouts</label>
+            <span className="set-unit">
+              <input
+                id="quick-rest"
+                className="set-num"
+                aria-label="Rest in quick workouts (seconds)"
+                type="number"
+                inputMode="numeric"
+                min={REST_MIN}
+                max={REST_MAX}
+                disabled={!loaded}
+                value={restText}
+                onChange={(e) => setRestText(e.target.value)}
+                onBlur={() => void saveRest()}
+              />
+              s
+            </span>
+          </div>
+        </div>
         {settingsError && <p className="form-error" role="alert">{settingsError}</p>}
       </section>
 
       <section>
         <h2>Habits</h2>
-        <ul className="habit-list">
+        <ul className="set-group">
           {habitList.map((h) => <HabitRow key={`${h.id}:${h.updated_at}`} habit={h} onChanged={reloadHabits} />)}
+          <li className="set-row set-add">
+            <input
+              className="set-add-name"
+              aria-label="New habit name"
+              placeholder="New habit"
+              disabled={!loaded}
+              value={newHabit}
+              onChange={(e) => setNewHabit(e.target.value)}
+            />
+            <div className="set-add-actions">
+              {/* A bad habit is one you log when it happens (a slip), shown in red and never counted as done. */}
+              <div className="set-seg" role="radiogroup" aria-label="Habit type">
+                <label className={!newIsBad ? 'on' : undefined}>
+                  <input type="radio" name="habit-type" disabled={!loaded} checked={!newIsBad} onChange={() => setNewIsBad(false)} />
+                  Good habit
+                </label>
+                <label className={newIsBad ? 'on bad' : undefined}>
+                  <input type="radio" name="habit-type" disabled={!loaded} checked={newIsBad} onChange={() => setNewIsBad(true)} />
+                  Bad habit
+                </label>
+              </div>
+              <button type="button" className="set-primary" disabled={!loaded} onClick={() => void addHabit()}>Add habit</button>
+            </div>
+          </li>
         </ul>
-        <div className="habit-add">
-          <input
-            aria-label="New habit name"
-            disabled={!loaded}
-            value={newHabit}
-            onChange={(e) => setNewHabit(e.target.value)}
-          />
-          <label className="bad-toggle">
-            <input type="checkbox" disabled={!loaded} checked={newIsBad} onChange={(e) => setNewIsBad(e.target.checked)} />
-            Bad habit
-          </label>
-          <button type="button" disabled={!loaded} onClick={() => void addHabit()}>Add habit</button>
-        </div>
+        <p className="set-note">Tap a name to rename it.</p>
         {habitError && <p className="form-error" role="alert">{habitError}</p>}
       </section>
 
@@ -269,11 +303,19 @@ export default function SettingsScreen() {
 
       <section>
         <h2>Sync</h2>
-        <p>Last synced: {lastSynced ? new Date(lastSynced).toLocaleString() : 'never'}</p>
-        <button type="button" disabled={!sync || syncing} onClick={() => void doSync()}>Sync now</button>
-        <button type="button" disabled={!sync || syncing} onClick={() => void resendAll()}>Send everything again</button>
-        {!sync && <p className="muted">Sync not configured</p>}
-        {syncMsg && <p role="status">{syncMsg}</p>}
+        <div className="set-group">
+          <div className="set-row">
+            <span className="set-label">Last synced: {syncedText(lastSynced)}</span>
+            <button type="button" className="set-text-btn" disabled={!sync || syncing} onClick={() => void doSync()}>Sync now</button>
+          </div>
+          <button type="button" className="set-row set-row-btn" disabled={!sync || syncing} onClick={() => void resendAll()}
+            aria-label="Send everything again" aria-describedby="resend-why">
+            <span className="set-label">Send everything again</span>
+            <span className="set-sub" id="resend-why">Only needed after restoring the PC from a backup</span>
+          </button>
+        </div>
+        {!sync && <p className="set-note">Sync not configured</p>}
+        {syncMsg && <p className="set-note" role="status">{syncMsg}</p>}
       </section>
     </main>
   );

@@ -1,7 +1,7 @@
-.today-header { display: flex; align-items: center; gap: 4px; }
+.today-header { display: flex; align-items: flex-end; gap: 8px; }
 .today-header .day-nav { flex: 1; }
 .today .muted { color: var(--muted); font-size: 0.85rem; font-weight: normal; }
-.gear { color: var(--muted); width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.gear { color: var(--text); width: 44px; height: 44px; border-radius: 22px; background: var(--surface); display: inline-flex; align-items: center; justify-content: center; }
 .today-card { background: var(--surface); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
 .today-card h2 { font-size: 0.85rem; color: var(--muted); margin: 0 0 8px; }
 .today-sleep { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
