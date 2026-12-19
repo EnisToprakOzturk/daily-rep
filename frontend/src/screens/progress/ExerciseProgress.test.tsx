@@ -89,4 +89,11 @@ describe('ExerciseProgress', () => {
     await userEvent.setup().click(screen.getByRole('link', { name: /Progress/ }));
     expect(await screen.findByText('progress page')).toBeInTheDocument();
   });
+
+  it('Back is the shared thumb-sized back button', async () => {
+    const { s, wp } = await seedWeighted();
+    renderDetail(s, wp.id);
+    const back = await screen.findByRole('link', { name: /Progress/ });
+    expect(back).toHaveClass('back-btn');
+  });
 });

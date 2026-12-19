@@ -16,7 +16,7 @@ const chartTitle = (kind: Exercise['kind'], bucket: number) =>
 export default function ExerciseProgress() {
   const { exerciseId } = useParams();
   const state = useProgress();
-  const back = <Link className="progress-back" to="/progress">‹ Progress</Link>;
+  const back = <Link className="back-btn" to="/progress"><span className="chev" aria-hidden="true">‹</span>Progress</Link>;
   if (state.status === 'loading') return <div className="progress">{back}</div>;
   if (state.status === 'error') return <div className="progress">{back}<p className="progress-error" role="alert">Could not load progress.</p></div>;
   const h = exerciseId ? state.histories.get(exerciseId) : undefined;

@@ -10,7 +10,6 @@
 /* Trend bars: weighted purple matches the detail chart; height is relative to the exercise's best. */
 .trend { display: inline-flex; align-items: flex-end; gap: 2px; height: 24px; flex-shrink: 0; }
 .trend i { width: 5px; background: var(--accent); border-radius: 1px; opacity: 0.8; }
-.progress-back { color: var(--muted); text-decoration: none; display: inline-block; margin-bottom: 4px; }
 .record-list { list-style: none; margin: 0; padding: 8px 12px; background: var(--surface); border-radius: 12px; }
 .record-list li { display: flex; justify-content: space-between; padding: 4px 0; }
 .record-value { font-weight: 600; display: inline-flex; gap: 4px; }
