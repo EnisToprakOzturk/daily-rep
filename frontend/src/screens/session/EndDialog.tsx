@@ -13,7 +13,7 @@ export default function EndDialog() {
   // Discarding logged sets cannot be undone, so it takes a second, explicit tap.
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
-  const message = quick ? `End workout? ${logged} sets done` : `End workout? ${logged} of ${total} sets done`;
+  const done = quick ? `${logged} ${logged === 1 ? 'set' : 'sets'} done` : `${logged} of ${total} sets done`;
   const cont = () => void run('cancelEnd', () => session.getState().cancelEnd());
   const discard = () => void run('discard', () => session.getState().discard());
   // An accidental start has nothing logged: nothing to lose, so no second question.
@@ -44,7 +44,8 @@ export default function EndDialog() {
           </>
         ) : (
           <>
-            <h2 id="end-dialog-title" className="dialog-title">{message}</h2>
+            <h2 id="end-dialog-title" className="dialog-title">End workout?</h2>{' '}
+            <p className="dialog-sub">{done}</p>
             <ErrorLine error={error} />
             {/* Continue is the default and the bigger target: ending is the irreversible choice. */}
             <button type="button" className="session-btn primary" autoFocus onClick={cont}>
@@ -58,7 +59,7 @@ export default function EndDialog() {
             >
               End &amp; save
             </button>
-            <button type="button" className="session-btn ghost" disabled={pending} onClick={askDiscard}>
+            <button type="button" className="session-btn quiet" disabled={pending} onClick={askDiscard}>
               Discard workout
             </button>
           </>

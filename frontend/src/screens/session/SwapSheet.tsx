@@ -80,6 +80,7 @@ export default function SwapSheet({ step, onClose }: Props) {
         )}
         {invalid && <p className="session-error" role="alert">Enter a whole number above 0</p>}
         <fieldset className="sheet-scope">
+          <span className="sheet-scope-title" aria-hidden="true">Swap for</span>
           <legend className="sr-only">Swap scope</legend>
           <label>
             <input type="radio" name="swap-scope" checked={scope === 'set'} onChange={() => setScope('set')} />
@@ -95,7 +96,7 @@ export default function SwapSheet({ step, onClose }: Props) {
         </fieldset>
         <ErrorLine error={error} />
         <div className="sheet-actions">
-          <button type="button" className="session-btn ghost" onClick={onClose}>
+          <button type="button" className="session-btn" onClick={onClose}>
             Cancel
           </button>
           <button type="button" className="session-btn primary" disabled={!picked || pending} onClick={() => void confirm()}>

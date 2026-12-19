@@ -22,7 +22,7 @@ export default function QuickPicker() {
       {logged > 0 && (
         <button
           type="button"
-          className="session-btn ghost"
+          className="session-btn"
           disabled={pending}
           onClick={() => void run('finishQuick', () => session.getState().finishQuick())}
         >

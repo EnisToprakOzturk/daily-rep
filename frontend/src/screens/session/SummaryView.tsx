@@ -162,7 +162,7 @@ export default function SummaryView() {
             </div>
             {repSets.length > 0 && (
               <div>
-                <dt>{plannedReps > 0 ? 'Reps (actual / planned)' : 'Reps'}</dt>
+                <dt>{plannedReps > 0 ? 'Reps done / planned' : 'Reps'}</dt>
                 <dd data-testid="summary-reps">
                   {plannedReps > 0 ? `${sum(repSets.map((s) => s.reps))} / ${plannedReps}` : sum(repSets.map((s) => s.reps))}
                 </dd>
@@ -170,7 +170,7 @@ export default function SummaryView() {
             )}
             {holdSets.length > 0 && (
               <div>
-                <dt>{plannedSecs > 0 ? 'Hold seconds (actual / planned)' : 'Hold seconds'}</dt>
+                <dt>{plannedSecs > 0 ? 'Seconds held / planned' : 'Hold seconds'}</dt>
                 <dd data-testid="summary-holds">
                   {plannedSecs > 0 ? `${heldSecs} / ${plannedSecs}` : heldSecs}
                 </dd>

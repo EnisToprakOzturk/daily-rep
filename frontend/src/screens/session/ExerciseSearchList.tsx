@@ -58,8 +58,9 @@ export default function ExerciseSearchList({ excludeId, selectedId = null, disab
               disabled={disabled}
               onClick={() => onPick(ex)}
             >
-              {ex.name}
+              <span className="pick-name">{ex.name}</span>
               <span className="kind-badge" aria-hidden="true">{ex.kind === 'reps' ? 'reps' : 'time'}</span>
+              <svg className="pick-check" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
             </button>
           </li>
         ))}

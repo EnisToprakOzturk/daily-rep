@@ -556,13 +556,13 @@ describe('SessionScreen — quick mode', () => {
     expect(block).not.toHaveTextContent('Pushups');
   });
 
-  it('EndDialog in quick mode says "X sets done"', async () => {
+  it('EndDialog in quick mode says "X sets done", singular for one', async () => {
     const { s, push } = await seedQuick();
     await state(s).pickQuickExercise(push.id);
     await state(s).completeReps(5);
     renderSession(s);
     await userEvent.setup().click(await screen.findByRole('button', { name: 'End workout' }));
-    expect(await screen.findByRole('dialog')).toHaveTextContent('End workout? 1 sets done');
+    expect(await screen.findByRole('dialog')).toHaveTextContent('End workout? 1 set done');
   });
 });
 
