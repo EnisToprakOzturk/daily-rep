@@ -18,6 +18,7 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
   const [name, setName] = useState(exercise?.name ?? '');
   const [kind, setKind] = useState<Exercise['kind']>(exercise?.kind ?? 'reps');
   const [notes, setNotes] = useState(exercise?.notes ?? '');
+  const [perSide, setPerSide] = useState(exercise?.per_side ?? false);
   const [weighted, setWeighted] = useState(exercise?.weight_kg != null);
   // A string draft so the field can be cleared while typing.
   const [weight, setWeight] = useState(exercise?.weight_kg == null ? '0' : String(exercise.weight_kg));
@@ -92,7 +93,7 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
     }
     setSaving(true);
     try {
-      const fields = { name: name.trim(), kind, notes, weight_kg: weightKg };
+      const fields = { name: name.trim(), kind, notes, weight_kg: weightKg, per_side: perSide };
       let id = exerciseId ?? createdId.current;
       if (id) await exercises.update(id, fields);
       else {
@@ -144,6 +145,11 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
           Time
         </label>
       </fieldset>
+      {/* Per side: the target counts EACH side (5 reps = 5 left + 5 right); timed ones get a timer per side. */}
+      <label className="checkbox-row">
+        <input type="checkbox" checked={perSide} onChange={(e) => setPerSide(e.target.checked)} />
+        Per side
+      </label>
       <fieldset>
         <legend>Load</legend>
         <label>

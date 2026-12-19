@@ -88,6 +88,7 @@ export default function ExercisesScreen() {
             <button type="button" className="exercise-row" onClick={() => setEditing({ exercise: ex })}>
               <Thumb exercise={ex} />
               <span className="exercise-name">{ex.name}</span>
+              {ex.per_side && <span className="kind-badge">per side</span>}
               <span className="kind-badge">{ex.kind}</span>
             </button>
           </li>

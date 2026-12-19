@@ -274,4 +274,29 @@ describe('ExercisesScreen', () => {
       expect(await services.exercises.list()).toHaveLength(0);
     });
   });
+
+  describe('per side', () => {
+    it('the Per side checkbox saves per_side, and the edit form shows it checked', async () => {
+      const services = renderScreen();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Add exercise' }));
+      await user.type(screen.getByLabelText('Name'), 'Side plank');
+      expect(screen.getByLabelText('Per side')).not.toBeChecked();
+      await user.click(screen.getByLabelText('Per side'));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(async () => expect((await services.exercises.list())[0]?.per_side).toBe(true));
+      await user.click(await screen.findByText('Side plank'));
+      expect(await screen.findByLabelText('Per side')).toBeChecked();
+    });
+
+    it('the list shows a per side tag only on per-side exercises', async () => {
+      const services = createAppServices(makeTestDb());
+      await services.exercises.create({ name: 'Pistol squat', kind: 'reps', notes: '', has_photo: false, per_side: true });
+      await services.exercises.create({ name: 'Dips', kind: 'reps', notes: '', has_photo: false });
+      renderScreen(services);
+      const pistol = (await screen.findByText('Pistol squat')).closest('li')!;
+      expect(pistol).toHaveTextContent('per side');
+      expect(screen.getByText('Dips').closest('li')!).not.toHaveTextContent('per side');
+    });
+  });
 });

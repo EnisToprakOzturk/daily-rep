@@ -16,7 +16,7 @@
 .exercise-form { display: flex; flex-direction: column; gap: 12px; }
 .exercise-form label { display: flex; flex-direction: column; gap: 4px; }
 .exercise-form fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 16px; }
-.exercise-form fieldset label { flex-direction: row; align-items: center; gap: 6px; }
+.exercise-form fieldset label, .exercise-form .checkbox-row { flex-direction: row; align-items: center; gap: 6px; }
 .exercise-preview { display: flex; align-items: center; gap: 12px; }
 .exercise-preview img { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; }
 .form-error { color: var(--warn); margin: 0; }
