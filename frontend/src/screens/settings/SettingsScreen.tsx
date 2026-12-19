@@ -7,6 +7,7 @@ import type { Habit, Local } from '../../db/types';
 import type { Settings } from '../../db/repos/metaRepo';
 import './SettingsScreen.css';
 import ExportSection from './ExportSection';
+import { markAllForResend } from '../../services/sync/resend';
 
 const REST_MIN = 10;
 const REST_MAX = 600;
@@ -72,7 +73,7 @@ function HabitRow({ habit, onChanged }: { habit: Local<Habit>; onChanged: () => 
 }
 
 export default function SettingsScreen() {
-  const { meta, habits, sync } = useServices();
+  const { meta, habits, sync, db } = useServices();
   const [loaded, setLoaded] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [restText, setRestText] = useState(String(DEFAULT_SETTINGS.quickRestSeconds));
@@ -192,6 +193,24 @@ export default function SettingsScreen() {
     }
   }
 
+  // Used after restoring the PC database from a backup: rows synced since that backup must be sent again.
+  async function resendAll() {
+    if (!sync) return;
+    setSyncing(true);
+    setSyncMsg(null);
+    try {
+      await markAllForResend(db);
+      const r = await sync.syncNow();
+      setSyncMsg(`Sending everything: pushed ${r.pushed}`);
+      setLastSynced(await meta.get<string | null>('last_synced_at', null));
+    } catch (err) {
+      logger.error('SettingsScreen.resendAll', err);
+      setSyncMsg(`Sync failed: ${message(err)}`);
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   return (
     <main className="settings">
       <Link to="/" className="back-btn"><span className="chev" aria-hidden="true">‹</span>Back</Link>
@@ -252,6 +271,7 @@ export default function SettingsScreen() {
         <h2>Sync</h2>
         <p>Last synced: {lastSynced ? new Date(lastSynced).toLocaleString() : 'never'}</p>
         <button type="button" disabled={!sync || syncing} onClick={() => void doSync()}>Sync now</button>
+        <button type="button" disabled={!sync || syncing} onClick={() => void resendAll()}>Send everything again</button>
         {!sync && <p className="muted">Sync not configured</p>}
         {syncMsg && <p role="status">{syncMsg}</p>}
       </section>

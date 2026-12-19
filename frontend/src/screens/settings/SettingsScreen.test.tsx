@@ -190,3 +190,17 @@ describe('SettingsScreen', () => {
     expect(await screen.findByRole('link', { name: /back/i })).toHaveAttribute('href', '/');
   });
 });
+
+describe('SettingsScreen: send everything again', () => {
+  it('marks all rows dirty and syncs', async () => {
+    const syncNow = vi.fn().mockResolvedValue({ ...RESULT, pushed: 1 });
+    const s = make(fakeSync(syncNow));
+    const ex = await s.exercises.create({ name: 'Pull-up', kind: 'reps', notes: '', has_photo: false });
+    await s.db.exercises.update(ex.id, { _dirty: 0 });
+    renderScreen(s);
+    await userEvent.click(await screen.findByRole('button', { name: 'Send everything again' }));
+    await waitFor(() => expect(syncNow).toHaveBeenCalled());
+    expect((await s.db.exercises.get(ex.id))?._dirty).toBe(1);
+    expect(await screen.findByText('Sending everything: pushed 1')).toBeInTheDocument();
+  });
+});

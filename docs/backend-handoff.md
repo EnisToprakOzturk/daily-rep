@@ -79,7 +79,7 @@ Rules:
 - [x] A soft-deleted row comes back with `deleted_at`.
 
 ## B3: Photos
-- `PUT /api/exercises/{id}/photo` with the raw `image/jpeg` body (≤ 2 MB) returns `204`. Store it on disk (`backend/photos/{id}.jpg`); the DB only has `has_photo`.
+- `PUT /api/exercises/{id}/photo` with the raw `image/jpeg` body (≤ 2 MB) returns `204`. Store it on disk (`%LOCALAPPDATA%\daily-rep\photos\{id}.jpg`); the DB only has `has_photo`.
 - `GET /api/exercises/{id}/photo` returns `200 image/jpeg`, or `404 {"detail": "No photo"}`.
 - When a sync sets `exercises.has_photo = false` (and that row wins last-writer-wins), delete the file.
 - Over 2 MB → `413`, other content type → `415`, an id that isn't a UUID → `422`.
@@ -91,7 +91,7 @@ Export now happens on the phone, so it works away from home: Excel for reading a
 ## B5: Running at home
 - [x] uvicorn on `127.0.0.1:8000`; Caddy (`frontend/Caddyfile`) serves the app and proxies `/api`. Both start at sign-in via Task Scheduler (`backend/scripts/install-autostart.ps1`).
 - [x] Permanent name: `toprak.local`.
-- Daily snapshot of the database in `backend/backups/`, newest 14 kept.
+- Data lives in `%LOCALAPPDATA%\daily-rep` (override: `DAILYREP_HOME`): `data/`, `photos/`, `backups/` (daily snapshot, newest 14), `logs/`.
 
 ## Conventions we share
 - Errors: `{"detail": "…"}` (FastAPI default), always meaningful text.

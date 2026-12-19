@@ -27,5 +27,8 @@ class Settings:
 
 
 def get_settings() -> Settings:
-    # WHY: tests and a future second install point DAILYREP_HOME elsewhere; the default keeps data next to the code.
-    return Settings(home=Path(os.environ.get("DAILYREP_HOME", BACKEND_DIR)))
+    # WHY: data lives outside the git checkout, so cleaning or deleting the code can't take the database,
+    # its backups and the photos with it. DAILYREP_HOME overrides (tests, a second install).
+    if "DAILYREP_HOME" in os.environ:
+        return Settings(home=Path(os.environ["DAILYREP_HOME"]))
+    return Settings(home=Path(os.environ.get("LOCALAPPDATA", Path.home())) / "daily-rep")

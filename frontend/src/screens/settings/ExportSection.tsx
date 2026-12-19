@@ -17,6 +17,23 @@ export default function ExportSection() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A file built but not yet shared because iOS refused share() after the awaits (it needs a fresh tap).
+  const [pending, setPending] = useState<File | null>(null);
+
+  async function share(file: File, kind: string) {
+    try {
+      const outcome = await shareFile(file);
+      setPending(null);
+      if (outcome === 'downloaded') setStatus(`${kind} file downloaded.`);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        setPending(file);
+        setStatus('File ready. Tap Share file.');
+        return;
+      }
+      throw err;
+    }
+  }
 
   async function exportExcel() {
     setBusy(true);
@@ -25,8 +42,7 @@ export default function ExportSection() {
     try {
       const blob = await buildWorkbook(await buildExportViews(db));
       const file = new File([blob], `daily-rep-${todayLocal(new Date(clock()))}.xlsx`, { type: XLSX_TYPE });
-      const outcome = await shareFile(file);
-      if (outcome === 'downloaded') setStatus('Excel file downloaded.');
+      await share(file, 'Excel');
     } catch (err) {
       logger.error('ExportSection.exportExcel', err);
       setError(`Export failed: ${message(err)}`);
@@ -63,8 +79,7 @@ export default function ExportSection() {
     setError(null);
     try {
       const file = new File([await claudeJson()], `daily-rep-${todayLocal(new Date(clock()))}.json`, { type: 'application/json' });
-      const outcome = await shareFile(file);
-      if (outcome === 'downloaded') setStatus('JSON file downloaded.');
+      await share(file, 'JSON');
     } catch (err) {
       logger.error('ExportSection.shareJson', err);
       setError(`Export failed: ${message(err)}`);
@@ -77,6 +92,15 @@ export default function ExportSection() {
       <button type="button" disabled={busy} onClick={() => void exportExcel()}>Export Excel</button>
       <button type="button" onClick={() => void copyForClaude()}>Copy for Claude</button>
       <button type="button" onClick={() => void shareJson()}>Share JSON file</button>
+      {pending && (
+        <button type="button" onClick={() => {
+          setStatus(null);
+          share(pending, 'Export').catch((err: unknown) => {
+            logger.error('ExportSection.sharePending', err);
+            setError(`Export failed: ${message(err)}`);
+          });
+        }}>Share file</button>
+      )}
       <Link to="/import" className="button-link">Import routines</Link>
       {status && <p role="status">{status}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}

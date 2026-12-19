@@ -151,7 +151,7 @@ powershell -ExecutionPolicy Bypass -File scripts\status.ps1 # both "Running", "B
 
 This registers two Task Scheduler tasks, **DailyRep Backend** and **DailyRep Caddy**. They start hidden when you sign in to Windows. Re-running the install replaces them; `install-autostart.ps1 -Uninstall` removes them. `stop.ps1` stops both.
 
-**Where your data lives** (all inside `backend/`, none of it in git):
+**Where your data lives:** `%LOCALAPPDATA%\daily-rep` (e.g. `C:\Users\<you>\AppData\Local\daily-rep`), outside the code folder, so cleaning or deleting the repo can't take it with it. Set the `DAILYREP_HOME` environment variable to use another folder.
 
 | Folder | What |
 |---|---|
@@ -160,7 +160,11 @@ This registers two Task Scheduler tasks, **DailyRep Backend** and **DailyRep Cad
 | `backups/` | One copy of the database per day (taken at that day's first sync), newest 14 kept. |
 | `logs/backend.log` | Backend log, rotated at 1 MB. |
 
-**Restore a daily backup** (if the database is damaged): run `stop.ps1`, copy `backups\daily-rep-YYYY-MM-DD.sqlite3` over `data\daily-rep.sqlite3`, delete `data\daily-rep.sqlite3-wal` and `-shm` if present, then `start.ps1`. The phone keeps its own copy and pushes anything newer at its next sync.
+**Restore a daily backup** (if the database is damaged):
+1. Run `stop.ps1`.
+2. In `%LOCALAPPDATA%\daily-rep`, copy `backups\daily-rep-YYYY-MM-DD.sqlite3` over `data\daily-rep.sqlite3`, and delete `data\daily-rep.sqlite3-wal` and `-shm` if present.
+3. Run `start.ps1`.
+4. **On the phone, at home:** Settings → Sync → **Send everything again**. The phone only sends what it hasn't sent before, so without this step anything synced after the backup date would stay missing from the PC.
 
 **New or wiped phone:** install the app (step 8), open it at home, and it pulls everything from the PC on its first sync.
 

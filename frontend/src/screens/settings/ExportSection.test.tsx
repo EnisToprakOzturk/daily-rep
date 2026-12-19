@@ -82,3 +82,19 @@ describe('ExportSection: JSON for Claude', () => {
     expect(file.type).toBe('application/json');
   });
 });
+
+describe('ExportSection: share needs a fresh tap', () => {
+  it('offers a Share file button when iOS refuses the first share', async () => {
+    buildWorkbook.mockResolvedValue(new Blob(['PK']));
+    shareFile
+      .mockRejectedValueOnce(new DOMException('needs a tap', 'NotAllowedError'))
+      .mockResolvedValueOnce('shared');
+    renderSection();
+    await userEvent.click(screen.getByRole('button', { name: 'Export Excel' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Share file' }));
+    expect(shareFile).toHaveBeenCalledTimes(2);
+    expect((shareFile.mock.calls[1][0] as File).name).toBe('daily-rep-2026-12-19.xlsx');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Share file' })).not.toBeInTheDocument());
+  });
+});

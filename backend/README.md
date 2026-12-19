@@ -11,4 +11,4 @@ uv run pytest           # tests
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000   # run by hand
 ```
 
-Layout: `app/` (routes, sync, photos, snapshots), `migrations/` (Alembic, run automatically at startup), `tests/`, `scripts/` (Task Scheduler install, start, stop, status). `data/`, `photos/`, `backups/` and `logs/` are created at runtime and not in git.
+Layout: `app/` (routes, sync, photos, snapshots), `migrations/` (Alembic, run automatically at startup), `tests/`, `scripts/` (Task Scheduler install, start, stop, status). Data (`data/`, `photos/`, `backups/`, `logs/`) lives in `%LOCALAPPDATA%\daily-rep`, outside the repo; set `DAILYREP_HOME` to move it.

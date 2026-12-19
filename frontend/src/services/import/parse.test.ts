@@ -91,3 +91,17 @@ describe('parseImport', () => {
     expect(errors(doc([routine(Array.from({ length: 15 }, () => item({ sets: 0 })))]))).toHaveLength(10);
   });
 });
+
+describe('parseImport: fenced blocks', () => {
+  it('reads the json block even when the prose has braces', () => {
+    const text = 'Use {bodyweight} progressions.\n```json\n' + doc([routine([item()])]) + '\n```\nKeep {form} strict.';
+    expect(parseImport(text).ok).toBe(true);
+  });
+
+  it('uses the last valid block when there are several', () => {
+    const a = doc([routine([item()], 'Option A')]);
+    const b = doc([routine([item()], 'Option B')]);
+    const r = parseImport('Option A:\n```json\n' + a + '\n```\nOr option B:\n```\n' + b + '\n```');
+    expect(r.ok && r.doc.routines.map((x) => x.name)).toEqual(['Option B']);
+  });
+});

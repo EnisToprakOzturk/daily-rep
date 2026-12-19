@@ -29,17 +29,27 @@ const wholeIn = (v: unknown, min: number, max: number) => Number.isInteger(v) &&
 const numIn = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 export const nameKey = (name: string) => name.trim().toLowerCase();
 
-// Claude usually wraps the JSON in a sentence and a ```json fence; the object itself is everything
-// between the first "{" and the last "}".
-function extract(text: string): unknown {
-  const start = text.indexOf('{');
-  const end = text.lastIndexOf('}');
-  if (start < 0 || end <= start) return undefined;
+function tryParse(text: string): unknown {
   try {
-    return JSON.parse(text.slice(start, end + 1));
+    return JSON.parse(text);
   } catch {
     return undefined;
   }
+}
+
+// Claude usually wraps the JSON in a sentence and a ```json fence. Fenced blocks are tried first, last one
+// first, because prose can contain stray braces and a reply may offer several options (the final one wins).
+// Without a usable fence, the object is everything between the first "{" and the last "}".
+function extract(text: string): unknown {
+  const fenced = [...text.matchAll(/```[a-zA-Z]*\s*\n([\s\S]*?)```/g)].map((m) => m[1]);
+  for (const block of fenced.reverse()) {
+    const data = tryParse(block.trim());
+    if (isObj(data) && 'routines' in data) return data;
+  }
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) return undefined;
+  return tryParse(text.slice(start, end + 1));
 }
 
 function unknownKeys(obj: Obj, allowed: Set<string>, where: string, warnings: string[]) {
