@@ -8,6 +8,11 @@ export function useSwipe({ onLeft, onRight }: { onLeft: () => void; onRight: () 
   const start = useRef<{ x: number; y: number } | null>(null);
   return {
     onTouchStart(e: TouchEvent) {
+      // Dragging inside a text field moves the cursor or selects text; it must never flip the day.
+      if (e.target instanceof Element && e.target.closest('input, textarea, select')) {
+        start.current = null;
+        return;
+      }
       const t = e.touches[0];
       start.current = t ? { x: t.clientX, y: t.clientY } : null;
     },

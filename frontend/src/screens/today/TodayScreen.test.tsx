@@ -475,6 +475,21 @@ describe('TodayScreen — swipe between days', () => {
     await vi.waitFor(() => expect(heading()).toHaveTextContent('Today'));
   });
 
+  it('swiping while typing a note saves it to the day it was typed on', async () => {
+    const { services } = setup();
+    const user = userEvent.setup();
+    await user.type(await enabled('Note'), 'Felt strong');
+    swipe(screen.getByRole('heading', { level: 1 }).closest('.today')!, [200, 300], [300, 300]);
+    await vi.waitFor(() => expect(heading()).toHaveTextContent('Yesterday'));
+    await vi.waitFor(async () => expect((await services.dailyLogs.get(todayLocal()))?.note).toBe('Felt strong'));
+  });
+
+  it('a sideways drag inside a text field does not change the day', async () => {
+    setup();
+    swipe(await enabled('Note'), [200, 300], [300, 300]);
+    expect(heading()).toHaveTextContent('Today');
+  });
+
   it('swipe left on today stays on today', async () => {
     setup();
     const root = (await screen.findByRole('heading', { level: 1 })).closest('.today')!;

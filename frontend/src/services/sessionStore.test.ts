@@ -5,7 +5,7 @@ import { createRoutineRepo } from '../db/repos/routineRepo';
 import { createExerciseRepo } from '../db/repos/exerciseRepo';
 import { createHabitRepo } from '../db/repos/habitRepo';
 import { createMetaRepo } from '../db/repos/metaRepo';
-import { createSessionStore, type SessionDeps } from './sessionStore';
+import { canUndo, createSessionStore, type SessionDeps } from './sessionStore';
 import { holdPhase, restRemainingMs } from './timer';
 import { SwapTargetRequiredError, ValidationError } from '../lib/errors';
 import { toLocalDate } from '../lib/dates';
@@ -1086,6 +1086,30 @@ describe('sessionStore — undo last set', () => {
     await store.getState().undoLastSet();
     expect(store.getState()).toMatchObject({ mode: 'set', index: 0, leftSeconds: null, hold: null });
     expect(await lastSets(store.getState().sessionId!)).toEqual([]);
+  });
+
+  it('after a skipped superset partner there is nothing to undo', async () => {
+    const store = createSessionStore(deps);
+    const st = () => store.getState();
+    await st().startRoutine(mainRoutine);
+    await st().completeReps(10);
+    await st().nextSet();
+    await st().completeReps(10);
+    await st().nextSet();
+    await st().completeReps(8); // D1, rest 0 → straight to S1
+    await st().skipSet(); // S1 skipped: the round's rest starts, but the last LOGGED set is D1, not S1
+    expect(st().mode).toBe('rest');
+    expect(canUndo(st())).toBe(false);
+    await expect(st().undoLastSet()).rejects.toThrow(/undoLastSet/);
+    expect(await lastSets(st().sessionId!)).toHaveLength(3);
+  });
+
+  it('canUndo is true in the rest right after a logged set', async () => {
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    expect(canUndo(store.getState())).toBe(false);
+    await store.getState().completeReps(8);
+    expect(canUndo(store.getState())).toBe(true);
   });
 
   it('undo outside rest is refused', async () => {

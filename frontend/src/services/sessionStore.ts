@@ -43,6 +43,9 @@ export interface SessionData {
   rest: Rest | null;
   hold: Hold | null;
   lastSetId: string | null;
+  // Step index of lastSetId's set. Undo is only safe while it is the step right before `index`:
+  // a skip after it (superset partner) moves index on without logging anything.
+  lastSetIndex: number | null;
   quick: boolean;
   prevMode: Mode | null;
   loggedSetCount: number;
@@ -54,6 +57,11 @@ export interface SessionData {
   pausedMs: number;
   // Seconds held on the LEFT side of a per-side timed set while the right side is still to do; null otherwise.
   leftSeconds: number | null;
+}
+
+// True in the rest that directly follows a logged set: the only time "Undo set" is offered.
+export function canUndo(s: Pick<SessionData, 'mode' | 'lastSetId' | 'lastSetIndex' | 'index' | 'pausedAt'>): boolean {
+  return s.mode === 'rest' && s.pausedAt === null && s.lastSetId !== null && s.lastSetIndex === s.index - 1;
 }
 
 export interface SessionActions {
@@ -103,6 +111,7 @@ export interface ActiveSession {
   mode: Mode;
   lastSetId: string | null;
   // Optional: snapshots written before this field existed lack it.
+  lastSetIndex?: number | null;
   endedAt?: ISO | null;
   pausedAt?: number | null;
   pausedMs?: number;
@@ -113,7 +122,7 @@ export const DEFAULT_SETTINGS: Settings = { holdCountdown: 3, quickRestSeconds: 
 
 const IDLE: SessionData = {
   mode: 'idle', sessionId: null, steps: [], index: 0, rest: null, hold: null,
-  lastSetId: null, quick: false, prevMode: null, loggedSetCount: 0, endedAt: null,
+  lastSetId: null, lastSetIndex: null, quick: false, prevMode: null, loggedSetCount: 0, endedAt: null,
   pausedAt: null, pausedMs: 0, leftSeconds: null,
 };
 
@@ -184,7 +193,7 @@ export function createSessionStore(deps: SessionDeps) {
       if (!s.sessionId) return writeChain;
       const snapshot: ActiveSession = {
         sessionId: s.sessionId, steps: s.steps, index: s.index, quick: s.quick,
-        rest: s.rest, mode: s.mode, lastSetId: s.lastSetId, endedAt: s.endedAt,
+        rest: s.rest, mode: s.mode, lastSetId: s.lastSetId, lastSetIndex: s.lastSetIndex, endedAt: s.endedAt,
         pausedAt: s.pausedAt, pausedMs: s.pausedMs, leftSeconds: s.leftSeconds,
       };
       writeChain = writeChain
@@ -273,7 +282,7 @@ export function createSessionStore(deps: SessionDeps) {
         rest = { startedAt: completedAt, durationMs: step.restAfterSeconds * 1000 };
       }
       landMode(mode, {
-        rest, hold: null, leftSeconds: null, lastSetId: row.id, index: index + 1, loggedSetCount: get().loggedSetCount + 1,
+        rest, hold: null, leftSeconds: null, lastSetId: row.id, lastSetIndex: index, index: index + 1, loggedSetCount: get().loggedSetCount + 1,
         endedAt: isFinal ? fields.completed_at : null,
       });
       logger.debug('sessionStore.logSet', 'set logged', { setId: row.id, index, mode, ...performed, weightKg });
@@ -486,12 +495,12 @@ export function createSessionStore(deps: SessionDeps) {
       undoLastSet: () => exclusive('undoLastSet', async () => {
         requireMode('undoLastSet', ['rest']);
         const { lastSetId, index, quick } = get();
-        if (!lastSetId) throw new ValidationError('undoLastSet(): there is no set to undo');
+        if (!lastSetId || !canUndo(get())) throw new ValidationError('undoLastSet(): the step before this rest was not logged, so there is no set to undo');
         await sessions.deleteSet(lastSetId);
         // Back to the logged step. A quick workout has no planned steps past it, so nothing else to keep.
         set((s) => ({ steps: quick ? s.steps.slice(0, index) : s.steps }));
         landMode('set', {
-          index: index - 1, rest: null, hold: null, leftSeconds: null, lastSetId: null,
+          index: index - 1, rest: null, hold: null, leftSeconds: null, lastSetId: null, lastSetIndex: null,
           loggedSetCount: Math.max(0, get().loggedSetCount - 1),
         });
         logger.debug('sessionStore.undoLastSet', 'last set undone', { setId: lastSetId, index: index - 1 });
@@ -665,7 +674,7 @@ export function createSessionStore(deps: SessionDeps) {
         const endedAt = mode === 'summary' ? (saved.endedAt ?? sets[sets.length - 1]?.completed_at ?? nowIso()) : null;
         set({
           ...IDLE, mode, sessionId: saved.sessionId, steps: saved.steps, index: saved.index, quick: saved.quick,
-          rest: saved.rest, lastSetId: saved.lastSetId ?? null, loggedSetCount, endedAt,
+          rest: saved.rest, lastSetId: saved.lastSetId ?? null, lastSetIndex: saved.lastSetIndex ?? null, loggedSetCount, endedAt,
           // Older snapshots predate pausing: not paused, nothing paused yet.
           pausedAt: mode === 'summary' ? null : (saved.pausedAt ?? null), pausedMs: saved.pausedMs ?? 0,
           // Older snapshots predate per-side sets.

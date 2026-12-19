@@ -25,6 +25,9 @@ export default function TodayScreen() {
   // inside the same window as the arrows; reaching today goes back to following today.
   const goTo = (d: LocalDate) => {
     const next = clampDay(d, today);
+    // Fields save on blur, and iOS doesn't blur when you touch plain page: blur first, so a half-typed
+    // note or sleep time is saved to the day it was typed on before the day changes.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     setPicked(next === today ? null : next);
   };
   const swipe = useSwipe({ onLeft: () => goTo(addDays(date, 1)), onRight: () => goTo(addDays(date, -1)) });
