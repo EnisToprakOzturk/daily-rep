@@ -60,3 +60,9 @@ def test_bad_habit_kind_rejected(settings, client):
 def test_distance_unit_needs_distance(settings, client):
     with pytest.raises(IntegrityError):
         _insert(settings, "habit_logs", _habit_log("a", distance_unit="km"))
+
+
+def test_migration_adds_per_side_columns(settings, client):
+    insp = sqlalchemy.inspect(make_engine(settings.db_path))
+    assert "per_side" in {c["name"] for c in insp.get_columns("exercises")}
+    assert "right_duration_seconds" in {c["name"] for c in insp.get_columns("set_logs")}

@@ -27,6 +27,8 @@ class ExerciseRow(_Row):
     notes: str
     has_photo: bool
     weight_kg: float | None
+    # Defaults let a phone still on the previous app version keep syncing.
+    per_side: bool = False
 
 
 class RoutineRow(_Row):
@@ -64,6 +66,7 @@ class SetLogRow(_Row):
     rest_taken_seconds: int | None
     completed_at: Ts
     weight_kg: float | None
+    right_duration_seconds: int | None = None
 
 
 class HabitRow(_Row):

@@ -143,3 +143,20 @@ def test_clock_seeded_from_db(settings):
     past = ServerClock(now=lambda: datetime(2020, 1, 1, tzinfo=timezone.utc))
     with TestClient(create_app(settings, clock=past)) as c:
         assert sync(c)["server_time"] > first
+
+
+def test_per_side_round_trips(client):
+    ex = exercise(per_side=True)
+    s = set_log(reps=None, duration_seconds=30, right_duration_seconds=28)
+    sync(client, {"exercises": [ex], "set_logs": [s]})
+    body = sync(client)["changes"]
+    assert body["exercises"][0]["per_side"] is True
+    assert body["set_logs"][0]["right_duration_seconds"] == 28
+
+
+def test_old_client_without_new_fields_accepted(client):
+    # A phone that hasn't loaded the new app version yet still sends the old row shape.
+    sync(client, {"exercises": [exercise()], "set_logs": [set_log()]})
+    body = sync(client)["changes"]
+    assert body["exercises"][0]["per_side"] is False
+    assert body["set_logs"][0]["right_duration_seconds"] is None

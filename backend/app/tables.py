@@ -22,6 +22,7 @@ exercises = Table(
     Column("notes", String, nullable=False, server_default=""),
     Column("has_photo", Boolean, nullable=False, server_default="0"),
     Column("weight_kg", Float, nullable=True),
+    Column("per_side", Boolean, nullable=False, server_default="0"),
     CheckConstraint("kind IN ('reps','time')", name="ck_exercises_kind"),
     CheckConstraint("weight_kg >= 0", name="ck_exercises_weight"),
 )
@@ -66,6 +67,8 @@ set_logs = Table(
     Column("rest_taken_seconds", Integer, nullable=True),
     Column("completed_at", String, nullable=False),
     Column("weight_kg", Float, nullable=True),
+    # Right side of a per-side timed set; duration_seconds is then the left side.
+    Column("right_duration_seconds", Integer, nullable=True),
     CheckConstraint("weight_kg >= 0", name="ck_set_logs_weight"),
 )
 
