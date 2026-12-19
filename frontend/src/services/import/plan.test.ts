@@ -13,7 +13,7 @@ let db: DailyRepDB;
 const ex = (name: string, extra: Partial<Exercise> = {}) =>
   newRow<Exercise>({ name, kind: 'reps', notes: '', has_photo: false, weight_kg: null, per_side: false, ...extra });
 const it_ = (exercise: string, extra: Partial<ImportItem> = {}): ImportItem =>
-  ({ exercise, sets: 3, reps: 8, seconds: null, rest_seconds: 90, superset: null, weight_kg: null, ...extra });
+  ({ exercise, sets: 3, reps: 8, seconds: null, rest_seconds: 90, superset: null, weight_kg: null, per_side: null, ...extra });
 const docOf = (...routines: [string, ImportItem[]][]): ImportDoc => ({ routines: routines.map(([name, items]) => ({ name, items })) });
 const importer = () => createImporter(db, () => NOW);
 
@@ -33,8 +33,8 @@ describe('importer.plan', () => {
       ['B', [it_('face pull')]],
     ), {});
     expect(plan.newExercises).toEqual([
-      { key: 'face pull', name: 'Face pull', kind: 'reps', weight_kg: 15 },
-      { key: 'plank', name: 'Plank', kind: 'time', weight_kg: null },
+      { key: 'face pull', name: 'Face pull', kind: 'reps', weight_kg: 15, per_side: false },
+      { key: 'plank', name: 'Plank', kind: 'time', weight_kg: null, per_side: false },
     ]);
   });
 
@@ -87,6 +87,17 @@ describe('importer.plan', () => {
 });
 
 describe('importer.apply', () => {
+  it('a new exercise takes per_side from the import; an existing one keeps its own', async () => {
+    const pull = ex('Pull-up');
+    await db.exercises.add(pull);
+    await importer().apply(docOf(['Legs', [
+      it_('Pistol squat', { reps: 5, per_side: true }), it_('Pistol squat', { reps: 5 }), it_('Pull-up', { per_side: true }),
+    ]]), {});
+    const all = await db.exercises.toArray();
+    expect(all.find((e) => e.name === 'Pistol squat')?.per_side).toBe(true);
+    expect(all.find((e) => e.name === 'Pull-up')).toEqual(pull);
+  });
+
   it('never modifies existing routines or items', async () => {
     const e = ex('Pull-up');
     const r = newRow<Routine>({ name: 'Pull Day', position: 0 });

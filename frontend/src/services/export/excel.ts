@@ -11,11 +11,11 @@ const SHEETS: { key: keyof ExportViews; name: string }[] = [
 ];
 
 // Column order comes from the first row; an empty sheet still gets its headers from this list.
-const HEADERS: Record<keyof ExportViews, string[]> = {
+export const HEADERS: Record<keyof ExportViews, string[]> = {
   daily: ['date', 'sleep_minutes', 'note', 'workout_done', 'activity', 'activity_minutes', 'activity_distance_m', 'activity_distance_unit'],
   habits: ['date', 'habit', 'kind', 'done'],
   workouts: ['date', 'start_time', 'routine', 'duration_minutes', 'sets'],
-  sets: ['date', 'routine', 'exercise', 'set_number', 'target_reps', 'reps', 'target_seconds', 'duration_seconds', 'rest_taken_seconds', 'swapped', 'weight_kg'],
+  sets: ['date', 'routine', 'exercise', 'set_number', 'target_reps', 'reps', 'target_seconds', 'duration_seconds', 'right_duration_seconds', 'rest_taken_seconds', 'swapped', 'weight_kg', 'per_side'],
   activities: ['date', 'activity', 'duration_minutes', 'distance_m', 'distance_unit', 'distance_km'],
 };
 

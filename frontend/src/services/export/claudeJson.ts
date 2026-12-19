@@ -17,6 +17,8 @@ export const CLAUDE_INSTRUCTIONS = [
   '"sets" is a whole number 1-20. "rest_seconds" is 0-900 (default 90).',
   '"superset": exercises done back to back share the same letter ("A", "B", ...); they must be next to each other, at least 2, with the same number of sets. Otherwise null.',
   '"weight_kg" (0-1000) is optional: leave it out to keep my current weight; it becomes that exercise\'s weight in all my routines.',
+  'Exercises with "per_side": true are done one side at a time; their reps or seconds mean EACH side. You may add "per_side": true to a NEW exercise (existing ones keep their setting).',
+  'In my history, "right_seconds" is the right side of a per-side hold; "seconds" is then the left side.',
   'Use the exact exercise names below for exercises I already have; a new name creates a new exercise.',
   'Every routine you send is added as a new routine; nothing I have is overwritten.',
 ].join('\n');
@@ -26,14 +28,14 @@ export interface ClaudeExport {
   instructions_for_claude: string;
   exported_at: string;
   tz: string;
-  exercises: { name: string; kind: Exercise['kind']; weight_kg: number | null; notes: string }[];
+  exercises: { name: string; kind: Exercise['kind']; weight_kg: number | null; per_side: boolean; notes: string }[];
   routines: {
     name: string;
     exercises: { exercise: string; sets: number; reps: number | null; seconds: number | null; rest_seconds: number; superset: string | null }[];
   }[];
   history: {
     date: LocalDate; routine: string; duration_minutes: number;
-    sets: { exercise: string; set: number; reps: number | null; seconds: number | null; weight_kg: number | null }[];
+    sets: { exercise: string; set: number; reps: number | null; seconds: number | null; right_seconds: number | null; weight_kg: number | null }[];
   }[];
 }
 
@@ -83,7 +85,7 @@ export async function buildClaudeExport(db: DailyRepDB, now: Date, tz: string): 
         .sort((a, b) => a.completed_at.localeCompare(b.completed_at) || a.set_number - b.set_number)
         .map((x) => ({
           exercise: exerciseName.get(x.exercise_id) ?? '', set: x.set_number, reps: x.reps,
-          seconds: x.duration_seconds, weight_kg: x.weight_kg,
+          seconds: x.duration_seconds, right_seconds: x.right_duration_seconds ?? null, weight_kg: x.weight_kg,
         })),
     }));
 
@@ -95,7 +97,7 @@ export async function buildClaudeExport(db: DailyRepDB, now: Date, tz: string): 
     exercises: exercises
       .filter(isLive)
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((e) => ({ name: e.name, kind: e.kind, weight_kg: e.weight_kg, notes: e.notes })),
+      .map((e) => ({ name: e.name, kind: e.kind, weight_kg: e.weight_kg, per_side: e.per_side ?? false, notes: e.notes })),
     routines: routineDocs,
     history,
   };

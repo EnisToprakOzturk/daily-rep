@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildWorkbook } from './excel';
+import { HEADERS, buildWorkbook } from './excel';
 
 describe('buildWorkbook', () => {
   it('returns a non-empty xlsx blob', async () => {
@@ -17,5 +17,11 @@ describe('buildWorkbook', () => {
     });
     const head = new Uint8Array(buf);
     expect(String.fromCharCode(...head)).toBe('PK');
+  });
+
+  it('the Sets sheet has the right side next to duration, and per_side last', () => {
+    const h = HEADERS.sets;
+    expect(h[h.indexOf('duration_seconds') + 1]).toBe('right_duration_seconds');
+    expect(h[h.length - 1]).toBe('per_side');
   });
 });

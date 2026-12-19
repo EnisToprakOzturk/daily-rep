@@ -46,6 +46,18 @@ describe('buildClaudeExport', () => {
     expect(CLAUDE_INSTRUCTIONS).toContain('"format":"daily-rep/1"');
   });
 
+  it('exports per_side on exercises and right_seconds on history sets', async () => {
+    const e = ex('Side plank', { kind: 'time', per_side: true });
+    const s = session('2026-12-18T08:00:00.000Z');
+    await db.exercises.add(e);
+    await db.workout_sessions.add(s);
+    await db.set_logs.add(set(s, e, 1, { reps: null, target_reps: null, duration_seconds: 30, right_duration_seconds: 28 }));
+    const doc = await buildClaudeExport(db, NOW, 'Europe/Istanbul');
+    expect(doc.exercises[0]).toMatchObject({ name: 'Side plank', per_side: true });
+    expect(doc.history[0].sets[0]).toMatchObject({ seconds: 30, right_seconds: 28 });
+    expect(CLAUDE_INSTRUCTIONS).toContain('"per_side": true');
+  });
+
   it('uses names, not ids', async () => {
     const e = ex('Pull-up', { weight_kg: 20 });
     const r = newRow<Routine>({ name: 'Pull Day', position: 0 });
@@ -57,12 +69,12 @@ describe('buildClaudeExport', () => {
     await db.set_logs.add(set(s, e, 1, { weight_kg: 20 }));
     const doc = await buildClaudeExport(db, NOW, 'Europe/Istanbul');
     expect(keysDeep(doc).filter((k) => /id$/.test(k))).toEqual([]);
-    expect(doc.exercises).toEqual([{ name: 'Pull-up', kind: 'reps', weight_kg: 20, notes: '' }]);
+    expect(doc.exercises).toEqual([{ name: 'Pull-up', kind: 'reps', weight_kg: 20, per_side: false, notes: '' }]);
     expect(doc.routines).toEqual([{ name: 'Pull Day', exercises: [
       { exercise: 'Pull-up', sets: 3, reps: 8, seconds: null, rest_seconds: 90, superset: null },
     ] }]);
     expect(doc.history).toEqual([{ date: '2026-12-18', routine: 'Pull Day', duration_minutes: 30, sets: [
-      { exercise: 'Pull-up', set: 1, reps: 8, seconds: null, weight_kg: 20 },
+      { exercise: 'Pull-up', set: 1, reps: 8, seconds: null, right_seconds: null, weight_kg: 20 },
     ] }]);
   });
 

@@ -18,10 +18,21 @@ describe('parseImport', () => {
     expect(r).toEqual({
       ok: true, warnings: [],
       doc: { routines: [{ name: 'Pull Day', items: [
-        { exercise: 'Pull-up', sets: 3, reps: 8, seconds: null, rest_seconds: 90, superset: null, weight_kg: 22.5 },
-        { exercise: 'Plank', sets: 3, reps: null, seconds: 60, rest_seconds: 90, superset: null, weight_kg: null },
+        { exercise: 'Pull-up', sets: 3, reps: 8, seconds: null, rest_seconds: 90, superset: null, weight_kg: 22.5, per_side: null },
+        { exercise: 'Plank', sets: 3, reps: null, seconds: 60, rest_seconds: 90, superset: null, weight_kg: null, per_side: null },
       ] }] },
     });
+  });
+
+  it('accepts per_side true or false without a warning', () => {
+    const r = parseImport(doc([routine([item({ exercise: 'Pistol squat', per_side: true }), item({ per_side: false })])]));
+    if (!r.ok) throw new Error(r.errors.join());
+    expect(r.warnings).toEqual([]);
+    expect(r.doc.routines[0].items.map((i) => i.per_side)).toEqual([true, false]);
+  });
+
+  it('rejects a per_side that is not true or false', () => {
+    expect(errors(doc([routine([item({ per_side: 'yes' })])])).join()).toMatch('per_side must be true or false');
   });
 
   it('extracts JSON from surrounding text and fences', () => {

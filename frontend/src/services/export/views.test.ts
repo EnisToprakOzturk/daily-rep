@@ -41,6 +41,16 @@ describe('buildExportViews', () => {
     expect(v.sets).toHaveLength(1);
   });
 
+  it('carries the right side and per_side on sets', async () => {
+    const e = ex('Side plank', { kind: 'time', per_side: true });
+    const s = session('2026-11-10T08:00:00.000Z', '2026-11-10T08:30:00.000Z');
+    await db.exercises.add(e);
+    await db.workout_sessions.add(s);
+    await db.set_logs.add(set(s, e, 1, { reps: null, target_reps: null, duration_seconds: 30, right_duration_seconds: 28 }));
+    const [row] = (await buildExportViews(db)).sets;
+    expect(row).toMatchObject({ duration_seconds: 30, right_duration_seconds: 28, per_side: true });
+  });
+
   it('names quick workouts and routine workouts', async () => {
     const r = newRow<Routine>({ name: 'Pull Day', position: 0 });
     await db.routines.add(r);

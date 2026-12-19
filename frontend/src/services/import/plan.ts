@@ -12,7 +12,7 @@ export type ExerciseChoice = Record<string, string | null>;
 
 export interface ImportPlan {
   routines: { sourceName: string; savedName: string }[];
-  newExercises: { key: string; name: string; kind: Exercise['kind']; weight_kg: number | null }[];
+  newExercises: { key: string; name: string; kind: Exercise['kind']; weight_kg: number | null; per_side: boolean }[];
   weightChanges: { exerciseId: string; name: string; from: number | null; to: number }[];
   errors: string[];
 }
@@ -56,9 +56,11 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
         }
         continue;
       }
-      const entry = newByKey.get(key) ?? { key, name: item.exercise, kind, weight_kg: null, kinds: new Set() };
+      const entry = newByKey.get(key) ?? { key, name: item.exercise, kind, weight_kg: null, per_side: false, kinds: new Set() };
       entry.kinds.add(kind);
       if (entry.weight_kg === null) entry.weight_kg = item.weight_kg;
+      // One mention is enough: Claude may only flag the first use of a new per-side exercise.
+      if (item.per_side === true) entry.per_side = true;
       newByKey.set(key, entry);
     }
     for (const entry of newByKey.values()) {
@@ -81,7 +83,7 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
 
     return {
       routines,
-      newExercises: [...newByKey.values()].map(({ key, name, kind, weight_kg }) => ({ key, name, kind, weight_kg })),
+      newExercises: [...newByKey.values()].map(({ key, name, kind, weight_kg, per_side }) => ({ key, name, kind, weight_kg, per_side })),
       weightChanges,
       errors,
     };
@@ -97,7 +99,7 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
       const idByKey = new Map(live.map((e) => [nameKey(e.name), e.id]));
       for (const [key, id] of Object.entries(choices)) if (id) idByKey.set(key, id);
       for (const n of p.newExercises) {
-        const row = newRow<Exercise>({ name: n.name, kind: n.kind, notes: '', has_photo: false, weight_kg: n.weight_kg, per_side: false }, now);
+        const row = newRow<Exercise>({ name: n.name, kind: n.kind, notes: '', has_photo: false, weight_kg: n.weight_kg, per_side: n.per_side }, now);
         await db.exercises.add(row);
         idByKey.set(n.key, row.id);
       }

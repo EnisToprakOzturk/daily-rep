@@ -14,6 +14,8 @@ export interface SetRow {
   date: LocalDate; routine: string; exercise: string; set_number: number; target_reps: number | null; reps: number | null;
   target_seconds: number | null; duration_seconds: number | null; rest_taken_seconds: number | null; swapped: boolean;
   weight_kg: number | null;
+  // right side of a per-side hold; per_side is the exercise's CURRENT flag (rep sets don't store it).
+  right_duration_seconds: number | null; per_side: boolean;
 }
 export interface ActivityRow {
   date: LocalDate; activity: string; duration_minutes: number | null; distance_m: number | null;
@@ -39,6 +41,7 @@ export async function buildExportViews(db: DailyRepDB): Promise<ExportViews> {
   ]);
   // Names come from every row, deleted included: history keeps the name the thing had.
   const exerciseName = new Map(exercises.map((e) => [e.id, e.name]));
+  const exercisePerSide = new Map(exercises.map((e) => [e.id, e.per_side ?? false]));
   const routineName = new Map(routines.map((r) => [r.id, r.name]));
   const itemExercise = new Map(items.map((i) => [i.id, i.exercise_id]));
   const liveHabits = new Map(habits.filter(isLive).map((h) => [h.id, h]));
@@ -68,6 +71,7 @@ export async function buildExportViews(db: DailyRepDB): Promise<ExportViews> {
           set_number: x.set_number, target_reps: x.target_reps, reps: x.reps, target_seconds: x.target_seconds,
           duration_seconds: x.duration_seconds, rest_taken_seconds: x.rest_taken_seconds,
           swapped: slotExercise !== undefined && slotExercise !== x.exercise_id, weight_kg: x.weight_kg,
+          right_duration_seconds: x.right_duration_seconds ?? null, per_side: exercisePerSide.get(x.exercise_id) ?? false,
         },
         order: `${s.started_at}|${x.completed_at}|${String(x.set_number).padStart(4, '0')}`,
       };

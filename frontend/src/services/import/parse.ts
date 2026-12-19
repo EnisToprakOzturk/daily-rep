@@ -10,6 +10,7 @@ export interface ImportItem {
   rest_seconds: number;
   superset: string | null;
   weight_kg: number | null; // null = none given (keep the current weight)
+  per_side: boolean | null; // null = not given; only used when this import creates the exercise
 }
 export interface ImportRoutine { name: string; items: ImportItem[] }
 export interface ImportDoc { routines: ImportRoutine[] }
@@ -20,7 +21,7 @@ const NOT_JSON = "That doesn't look like JSON from Claude. Paste the whole reply
 const DEFAULT_REST = 90;
 const TOP_KEYS = new Set(['format', 'routines']);
 const ROUTINE_KEYS = new Set(['name', 'exercises']);
-const ITEM_KEYS = new Set(['exercise', 'sets', 'reps', 'seconds', 'rest_seconds', 'superset', 'weight_kg']);
+const ITEM_KEYS = new Set(['exercise', 'sets', 'reps', 'seconds', 'rest_seconds', 'superset', 'weight_kg', 'per_side']);
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -80,6 +81,7 @@ function parseItem(raw: unknown, where: string, errors: string[], warnings: stri
   if (!wholeIn(rest, 0, 900)) fail('rest_seconds must be a whole number from 0 to 900');
   if (given(raw.superset) && (typeof raw.superset !== 'string' || !raw.superset.trim())) fail('superset must be a letter or null');
   if (given(raw.weight_kg) && !numIn(raw.weight_kg, 0, 1000)) fail('weight_kg must be a number from 0 to 1000');
+  if (given(raw.per_side) && typeof raw.per_side !== 'boolean') fail('per_side must be true or false');
   if (errors.length > before) return null;
 
   return {
@@ -90,6 +92,7 @@ function parseItem(raw: unknown, where: string, errors: string[], warnings: stri
     rest_seconds: rest as number,
     superset: given(raw.superset) ? (raw.superset as string).trim() : null,
     weight_kg: given(raw.weight_kg) ? (raw.weight_kg as number) : null,
+    per_side: given(raw.per_side) ? (raw.per_side as boolean) : null,
   };
 }
 
