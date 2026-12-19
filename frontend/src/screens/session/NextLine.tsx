@@ -12,11 +12,11 @@ function summary(step: SessionStep): string {
 export default function NextLine({ step, quick, restSeconds }: { step: SessionStep | undefined; quick: boolean; restSeconds: number }) {
   const ex = useExercise(step?.exerciseId);
   if (quick) return null;
-  const rest = step && restSeconds > 0 ? `Rest ${restSeconds}s → ` : '';
+  if (!step) return <p className="session-next" data-testid="next-line">Last set</p>;
+  const rest = restSeconds > 0 ? `rest ${restSeconds}s, then ` : '';
   return (
-    <div className="session-next" data-testid="next-line">
-      <span className="session-next-label">NEXT</span>
-      <span>{step ? `${rest}${exerciseName(ex)} ${summary(step)}` : 'Last set'}</span>
-    </div>
+    <p className="session-next" data-testid="next-line">
+      Next: {rest}<strong>{exerciseName(ex)}</strong> {summary(step)}
+    </p>
   );
 }

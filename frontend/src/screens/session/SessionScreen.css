@@ -20,15 +20,22 @@
 .session-header { gap: 8px; }
 .session-progress { margin-right: auto; }
 .paused { text-align: center; }
-.paused-timer { font-size: 3rem; font-weight: 800; font-variant-numeric: tabular-nums; margin: 8px 0 16px; }
+.paused-timer { font-family: var(--font-display); font-size: 4.5rem; font-weight: 800; font-variant-numeric: tabular-nums; margin: 8px 0 16px; }
 .session-close {
   width: 48px; height: 48px; border: 0; border-radius: 24px;
   background: var(--surface); color: var(--text); font-size: 1.3rem;
+  display: inline-flex; align-items: center; justify-content: center;
 }
 
 .session-photo { width: 100%; height: 28vh; max-height: 240px; border-radius: 14px; object-fit: cover; }
 .photo-empty { background: repeating-linear-gradient(45deg, #2A2E33 0 10px, var(--surface) 10px 20px); }
-.session-name { font-size: 1.6rem; font-weight: 800; }
+.session-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.session-name { font-size: 2.75rem; line-height: 0.95; }
+.session-title .session-set { color: var(--muted); font-size: 0.95rem; white-space: nowrap; }
+.set-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.set-bars i { height: 6px; border-radius: 3px; background: var(--line); }
+.set-bars i.done { background: var(--done); }
+.set-bars i.now { background: var(--accent); }
 .session-set { font-size: 1.1rem; }
 .session-target { color: var(--muted); font-size: 1rem; }
 .session-muted { color: var(--muted); }
@@ -38,7 +45,7 @@
   min-height: 56px; width: 100%; border: 0; border-radius: 14px;
   background: var(--surface); color: var(--text); font: inherit; font-size: 1.15rem; font-weight: 600;
 }
-.session-btn.primary { min-height: 64px; background: var(--done); color: var(--on-done); font-size: 1.3rem; font-weight: 800; }
+.session-btn.primary { min-height: 68px; border-radius: 18px; background: var(--done); color: var(--on-done); font-size: 1.25rem; font-weight: 700; }
 .session-btn.stop { min-height: 64px; background: var(--warn); color: #fff; font-size: 1.3rem; font-weight: 800; }
 .session-btn.start { min-height: 96px; font-size: 2rem; margin-top: 12px; }
 .session-btn.danger { background: transparent; color: var(--warn); border: 1px solid var(--warn); }
@@ -50,7 +57,7 @@
 /* Superset partners boxed together with an accent edge, so they read as one unit. */
 .superset-block { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 4px 10px; margin: 4px 0; }
 .superset-block > ul { list-style: none; margin: 0; padding: 0; }
-.superset-label { display: block; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; color: var(--accent); line-height: 1.6; }
+.superset-label { display: block; font-size: 0.7rem; font-weight: 700; color: var(--accent); line-height: 1.6; }
 .session-tools { display: flex; justify-content: space-between; gap: 12px; }
 .session-btn.tool { flex: 1; min-height: 44px; background: transparent; color: var(--muted); border: 1px solid var(--line); font-size: 0.95rem; }
 .sheet-head { display: flex; align-items: center; gap: 8px; }
@@ -58,18 +65,19 @@
 
 .rep-counter { display: flex; align-items: center; justify-content: center; gap: 24px; margin: 8px 0; }
 .counter-btn {
-  width: 72px; height: 72px; border: 0; border-radius: 18px;
+  width: 80px; height: 80px; border: 0; border-radius: 20px;
   background: var(--surface); color: var(--text); font-size: 2.2rem; font-weight: 700;
 }
 .counter-btn:disabled { opacity: 0.4; }
-.counter-value { min-width: 2.5ch; text-align: center; font-size: 4.5rem; font-weight: 800; letter-spacing: -2px; font-variant-numeric: tabular-nums; }
+/* The one bold thing: the count, readable from a metre away mid-set. */
+.counter-value { min-width: 2ch; text-align: center; font-family: var(--font-display); font-size: 7.5rem; font-weight: 800; line-height: 0.85; font-variant-numeric: tabular-nums; }
 
-.session-next { margin-top: auto; display: flex; flex-direction: column; gap: 2px; background: var(--surface); border-radius: 12px; padding: 12px; }
-.session-next-label { color: var(--muted); font-size: 0.75rem; letter-spacing: 2px; }
+.session-next { margin-top: auto; color: var(--muted); font-size: 0.95rem; line-height: 1.4; }
+.session-next strong { color: var(--text); font-weight: 600; }
 
 /* Hold */
-.hold-timer { text-align: center; font-size: 5rem; font-weight: 800; letter-spacing: -2px; font-variant-numeric: tabular-nums; }
-.hold-timer.countdown { font-size: 8rem; color: var(--accent); }
+.hold-timer { text-align: center; font-family: var(--font-display); font-size: 7rem; font-weight: 800; line-height: 0.9; font-variant-numeric: tabular-nums; }
+.hold-timer.countdown { font-size: 10rem; color: var(--accent); }
 .hold-bar { height: 12px; border-radius: 6px; background: var(--line); overflow: hidden; }
 .hold-bar i { display: block; height: 100%; background: var(--accent); transition: width 0.25s linear; }
 .hold-bar.over-target i { background: var(--done); }
@@ -80,9 +88,9 @@
 .session-rest .session-close, .rest-btn { background: #1e3a8a; color: var(--text); }
 .session-rest.done { background: var(--accent-dim); }
 .session-rest.done .session-close, .session-rest.done .rest-btn { background: #574A1A; }
-.rest-label { text-align: center; color: #bcd; font-size: 0.85rem; letter-spacing: 3px; }
+.rest-label { text-align: center; color: #bcd; font-size: 1rem; }
 .rest-next .rest-label { text-align: left; }
-.rest-timer { text-align: center; font-size: 6rem; font-weight: 800; line-height: 1; letter-spacing: -3px; font-variant-numeric: tabular-nums; }
+.rest-timer { text-align: center; font-family: var(--font-display); font-size: 8rem; font-weight: 800; line-height: 0.9; font-variant-numeric: tabular-nums; }
 .rest-actions { display: flex; gap: 10px; }
 .rest-quick { display: flex; flex-direction: column; gap: 10px; margin-top: auto; }
 .rest-next { flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
@@ -158,7 +166,7 @@
 .weight-input { width: 7ch; border: 1px solid var(--accent); border-radius: 10px; background: var(--surface); }
 
 /* Per-side holds: which side is up, loud enough to read at arm's length. */
-.session-side { margin: 0; font-size: 1.2rem; font-weight: 700; letter-spacing: 0.05em; color: var(--accent); }
+.session-side { margin: 0; font-size: 1.2rem; font-weight: 700; color: var(--accent); }
 
 /* New records on the summary: same yellow as the Progress tab's trophies. */
 .summary .record-banner { background: var(--accent-dim); color: var(--accent); border-radius: 12px; padding: 8px 12px; font-weight: 600; margin: 4px 0; }

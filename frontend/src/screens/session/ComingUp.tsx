@@ -20,7 +20,7 @@ function Row({ group }: { group: RemainingGroup }) {
 // leaving it out made the first move look one set short of its partner.
 export default function ComingUp({ left }: { left: SessionStep[] }) {
   const [open, setOpen] = useState(false);
-  // Only the up-next set left: UP NEXT already says everything.
+  // Only the up-next set left: Up next already says everything.
   if (left.length <= 1) return null;
   const groups = groupRemaining(left);
   const moves = `${groups.length} ${groups.length === 1 ? 'move' : 'moves'}`;

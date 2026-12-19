@@ -70,7 +70,7 @@ function renderSession(s: AppServices) {
 const state = (s: AppServices) => s.session.getState();
 
 describe('SessionScreen — SetView', () => {
-  it('shows photo, set, target, prefilled counter and a text-only Next line; − then Done set logs 9', async () => {
+  it('shows photo, set, set bars, target, prefilled counter and a text-only Next line; − then Log 9 reps logs 9', async () => {
     const { s } = await seedDips();
     await state(s).completeReps(10);
     await state(s).nextSet();
@@ -80,18 +80,20 @@ describe('SessionScreen — SetView', () => {
 
     expect(await screen.findByText('Set 2 of 4')).toBeInTheDocument();
     expect(screen.getByText('Target 10 reps · Rest 90s')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '1 of 4 sets done' })).toBeInTheDocument();
     expect(screen.getByLabelText('Reps')).toHaveTextContent('10');
+    expect(screen.getByRole('button', { name: 'Log 10 reps' })).toBeInTheDocument();
     expect(await screen.findByAltText('Dips')).toHaveAttribute('src', 'blob:fake');
 
     const next = screen.getByTestId('next-line');
-    await vi.waitFor(() => expect(next).toHaveTextContent('Rest 90s → Dips 4 × 10'));
+    await vi.waitFor(() => expect(next).toHaveTextContent('Next: rest 90s, then Dips 4 × 10'));
     expect(within(next).queryByRole('img')).toBeNull();
     expect(next.querySelector('img')).toBeNull();
 
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Decrease reps' }));
     expect(screen.getByLabelText('Reps')).toHaveTextContent('9');
-    await user.click(screen.getByRole('button', { name: 'Done set' }));
+    await user.click(screen.getByRole('button', { name: 'Log 9 reps' }));
     expect(completeReps).toHaveBeenCalledWith(9);
     await vi.waitFor(() => expect(state(s).mode).toBe('rest'));
     const sets = await s.sessions.setsFor(state(s).sessionId!);
@@ -110,8 +112,8 @@ describe('SessionScreen — SetView', () => {
     renderSession(s);
     expect(await screen.findByText('Target 6 reps · Superset')).toBeInTheDocument();
     // No rest between superset partners, so NEXT goes straight to the partner.
-    await vi.waitFor(() => expect(screen.getByTestId('next-line')).toHaveTextContent(/NEXT\s*Rows 1 × 8$/));
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Done set' }));
+    await vi.waitFor(() => expect(screen.getByTestId('next-line')).toHaveTextContent(/^Next: Rows 1 × 8$/));
+    await userEvent.setup().click(screen.getByRole('button', { name: /^Log \d+ reps?$/ }));
     expect(await screen.findByText('Target 8 reps')).toBeInTheDocument();
     expect(screen.getByTestId('next-line')).toHaveTextContent('Last set');
   });
@@ -121,10 +123,10 @@ describe('SessionScreen — SetView', () => {
     const debug = vi.spyOn(logger, 'debug');
     s.session.setState({ completeReps: vi.fn().mockRejectedValue(new ValidationError('completeReps() called while completeReps() is still running')) });
     renderSession(s);
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Done set' }));
+    await userEvent.setup().click(await screen.findByRole('button', { name: /^Log \d+ reps?$/ }));
     await vi.waitFor(() => expect(debug).toHaveBeenCalledWith(expect.stringContaining('SetView'), expect.any(String), expect.anything()));
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Done set' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Log \d+ reps?$/ })).toBeEnabled();
   });
 
   it('shows an inline error for an unexpected failure and logs it', async () => {
@@ -132,17 +134,17 @@ describe('SessionScreen — SetView', () => {
     const error = vi.spyOn(logger, 'error');
     s.session.setState({ completeReps: vi.fn().mockRejectedValue(new Error('disk full')) });
     renderSession(s);
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Done set' }));
+    await userEvent.setup().click(await screen.findByRole('button', { name: /^Log \d+ reps?$/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('disk full');
     expect(error).toHaveBeenCalled();
   });
 
-  it('disables Done set while its call is pending', async () => {
+  it('disables Log reps while its call is pending', async () => {
     const { s } = await seedDips();
     s.session.setState({ completeReps: vi.fn(() => new Promise<void>(() => {})) });
     renderSession(s);
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Done set' }));
-    expect(screen.getByRole('button', { name: 'Done set' })).toBeDisabled();
+    await userEvent.setup().click(await screen.findByRole('button', { name: /^Log \d+ reps?$/ }));
+    expect(screen.getByRole('button', { name: /^Log \d+ reps?$/ })).toBeDisabled();
   });
 });
 
@@ -154,7 +156,7 @@ describe('SessionScreen — HoldView', () => {
     await s.routines.addItem(routine.id, { exercise_id: plank.id, target_sets: 2, target_reps: null, target_seconds: 20, rest_seconds: 60, superset_group: null });
     await state(s).startRoutine(routine.id);
     renderSession(s);
-    await vi.waitFor(() => expect(screen.getByTestId('next-line')).toHaveTextContent('Rest 60s → Plank 2 × 20s'));
+    await vi.waitFor(() => expect(screen.getByTestId('next-line')).toHaveTextContent('Next: rest 60s, then Plank 2 × 20s'));
   });
 
   it('counts 3-2-1, then up; Stop before the target logs the time held', async () => {
@@ -344,9 +346,9 @@ describe('SessionScreen — RestView', () => {
     renderSession(s);
 
     expect(await screen.findByTestId('rest-view')).toBeInTheDocument();
-    expect(screen.getByText('REST')).toBeInTheDocument();
+    expect(screen.getByText('Rest')).toBeInTheDocument();
     expect(screen.getByRole('timer')).toHaveTextContent('1:30');
-    expect(screen.getByText('UP NEXT')).toBeInTheDocument();
+    expect(screen.getByText('Up next')).toBeInTheDocument();
     const photo = await screen.findByAltText('Dips');
     expect(photo).toHaveClass('rest-photo');
     expect(screen.getByText('Set 3 of 4 · 10 reps')).toBeInTheDocument();
@@ -445,7 +447,7 @@ describe('SessionScreen — RestView', () => {
     await state(s).startRoutine(routine.id);
     await state(s).completeReps(10);
     renderSession(s);
-    expect(await screen.findByText('UP NEXT')).toBeInTheDocument();
+    expect(await screen.findByText('Up next')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Show remaining/ })).not.toBeInTheDocument();
   });
 
@@ -493,14 +495,14 @@ describe('SessionScreen — quick mode', () => {
     await vi.waitFor(() => expect(state(s).mode).toBe('set'));
     expect(await screen.findByLabelText('Reps')).toHaveTextContent('0');
     await user.click(screen.getByRole('button', { name: 'Increase reps' }));
-    await user.click(screen.getByRole('button', { name: 'Done set' }));
+    await user.click(screen.getByRole('button', { name: /^Log \d+ reps?$/ }));
     await screen.findByTestId('rest-view');
-    expect(screen.queryByText('UP NEXT')).toBeNull();
+    expect(screen.queryByText('Up next')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Next set' }));
     expect(await screen.findByText('Set 2')).toBeInTheDocument();
     expect(state(s).steps[state(s).index].exerciseId).toBe(push.id);
-    await user.click(screen.getByRole('button', { name: 'Done set' }));
+    await user.click(screen.getByRole('button', { name: /^Log \d+ reps?$/ }));
     await user.click(await screen.findByRole('button', { name: 'Next exercise' }));
     expect(await screen.findByLabelText('Search exercises')).toBeInTheDocument();
     expect(state(s).mode).toBe('pick-exercise');
@@ -643,13 +645,13 @@ describe('SessionScreen — EndDialog', () => {
 describe('SessionScreen — Skip set and Swap placement', () => {
   const follows = (a: HTMLElement, b: HTMLElement) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-  it('Swap and Skip set sit above the rep counter, far from Done set', async () => {
+  it('Swap and Skip set sit above the rep counter, far from Log reps', async () => {
     const { s } = await seedDips();
     renderSession(s);
     const swap = await screen.findByRole('button', { name: 'Swap exercise' });
     const skip = screen.getByRole('button', { name: 'Skip set' });
     const minus = screen.getByRole('button', { name: 'Decrease reps' });
-    const done = screen.getByRole('button', { name: 'Done set' });
+    const done = screen.getByRole('button', { name: /^Log \d+ reps?$/ });
     expect(follows(swap, minus)).toBe(true);
     expect(follows(skip, minus)).toBe(true);
     expect(follows(minus, done)).toBe(true);
@@ -681,7 +683,7 @@ describe('SessionScreen — Skip set and Swap placement', () => {
     await state(s).startQuick();
     await state(s).pickQuickExercise(dips.id);
     renderSession(s);
-    expect(await screen.findByRole('button', { name: 'Done set' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Log \d+ reps?$/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Skip set' })).not.toBeInTheDocument();
   });
 });
@@ -1012,7 +1014,7 @@ describe('SessionScreen — weight', () => {
     return { s, ex };
   }
 
-  it('weighted set shows the weight; + then Done set logs 12.5 and the next set starts at 12.5', async () => {
+  it('weighted set shows the weight; + then Log reps logs 12.5 and the next set starts at 12.5', async () => {
     const { s, ex } = await seedWeighted('reps', 10);
     renderSession(s);
     const group = await screen.findByRole('group', { name: 'Weight' });
@@ -1020,7 +1022,7 @@ describe('SessionScreen — weight', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Increase weight' }));
     expect(group).toHaveTextContent('12.5 kg');
-    await user.click(screen.getByRole('button', { name: 'Done set' }));
+    await user.click(screen.getByRole('button', { name: /^Log \d+ reps?$/ }));
     await vi.waitFor(() => expect(state(s).mode).toBe('rest'));
     await user.click(screen.getByRole('button', { name: /skip/i }));
     expect(await screen.findByRole('group', { name: 'Weight' })).toHaveTextContent('12.5 kg');

@@ -9,6 +9,7 @@ import ErrorLine from './ErrorLine';
 import SwapSheet from './SwapSheet';
 import SetTools from './SetTools';
 import WeightControl from './WeightControl';
+import SetBars from './SetBars';
 import { exerciseName, useExercise } from './exerciseHooks';
 import { setLabel, targetLine } from './format';
 import { useSessionAction } from './useSessionAction';
@@ -31,8 +32,11 @@ export default function SetView({ step }: { step: SessionStep }) {
     <div className="session">
       <SessionHeader />
       <ExercisePhoto className="session-photo" exerciseId={step.exerciseId} name={name} />
-      <h1 className="session-name">{name}</h1>
-      <p className="session-set">{setLabel(step)}</p>
+      <div className="session-title">
+        <h1 className="session-name">{name}</h1>
+        <p className="session-set">{setLabel(step)}</p>
+      </div>
+      <SetBars setNumber={step.setNumber} totalSets={step.totalSets} />
       {line && <p className="session-target">{line}</p>}
       <WeightControl exerciseId={step.exerciseId} disabled={pending} />
       <SetTools onSwap={() => setSwapping(true)} disabled={pending} />
@@ -51,7 +55,8 @@ export default function SetView({ step }: { step: SessionStep }) {
         disabled={pending}
         onClick={() => void run('completeReps', () => session.getState().completeReps(count))}
       >
-        Done set
+        {/* WHY: the button says exactly what it saves, so a mis-set counter is noticed before the tap. */}
+        Log {count} {count === 1 ? 'rep' : 'reps'}
       </button>
       <ErrorLine error={error} />
       <NextLine step={next} quick={quick} restSeconds={step.restAfterSeconds} />

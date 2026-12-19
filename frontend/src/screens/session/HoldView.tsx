@@ -4,6 +4,7 @@ import { useServices } from '../../services/container';
 import type { SessionStep } from '../../services/sequencer';
 import { holdPhase } from '../../services/timer';
 import SessionHeader from './SessionHeader';
+import SetBars from './SetBars';
 import ExercisePhoto from './ExercisePhoto';
 import NextLine from './NextLine';
 import ErrorLine from './ErrorLine';
@@ -87,8 +88,11 @@ export default function HoldView({ step, running }: { step: SessionStep; running
     <div className="session">
       <SessionHeader />
       <ExercisePhoto className="session-photo" exerciseId={step.exerciseId} name={name} />
-      <h1 className="session-name">{name}</h1>
-      <p className="session-set">{setLabel(step)}</p>
+      <div className="session-title">
+        <h1 className="session-name">{name}</h1>
+        <p className="session-set">{setLabel(step)}</p>
+      </div>
+      <SetBars setNumber={step.setNumber} totalSets={step.totalSets} />
       {line && <p className="session-target">{line}</p>}
       {step.perSide && (
         <p className="session-side">{leftSeconds === null ? 'Left side' : 'Right side'}</p>

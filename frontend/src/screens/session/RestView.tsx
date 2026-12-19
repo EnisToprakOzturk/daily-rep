@@ -74,7 +74,7 @@ export default function RestView() {
           {undoArmed ? 'Tap again to undo' : 'Undo set'}
         </button>
       )}
-      <p className="rest-label">REST</p>
+      <p className="rest-label">Rest</p>
       <div className="rest-timer" role="timer" aria-live="off">{display}</div>
       <div className="rest-actions">
         <button type="button" className="session-btn rest-btn" disabled={pending} onClick={() => call('extendRest', () => session.getState().extendRest())}>
@@ -101,7 +101,7 @@ export default function RestView() {
         </div>
       ) : upcoming ? (
         <section className="rest-next" aria-label="Up next">
-          <p className="rest-label">UP NEXT</p>
+          <p className="rest-label">Up next</p>
           <ExercisePhoto className="rest-photo" exerciseId={upcoming.exerciseId} name={name} />
           <h2 className="rest-next-name">{name}</h2>
           <p className="rest-next-detail">{`${setLabel(upcoming)} · ${targetText(upcoming)}`}</p>
