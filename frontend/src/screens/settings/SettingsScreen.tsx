@@ -6,6 +6,7 @@ import { logger } from '../../lib/logger';
 import type { Habit, Local } from '../../db/types';
 import type { Settings } from '../../db/repos/metaRepo';
 import './SettingsScreen.css';
+import ExportSection from './ExportSection';
 
 const REST_MIN = 10;
 const REST_MAX = 600;
@@ -244,6 +245,8 @@ export default function SettingsScreen() {
         </div>
         {habitError && <p className="form-error" role="alert">{habitError}</p>}
       </section>
+
+      <ExportSection />
 
       <section>
         <h2>Sync</h2>
