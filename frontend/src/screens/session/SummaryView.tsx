@@ -120,7 +120,10 @@ export default function SummaryView() {
   const repSets = sets.filter((s) => s.reps !== null);
   const holdSets = sets.filter((s) => s.duration_seconds !== null);
   const plannedReps = sum(repSets.map((s) => s.target_reps));
-  const plannedSecs = sum(holdSets.map((s) => s.target_seconds));
+  // A per-side set held both sides, so it counts both times and twice the per-side target.
+  const sides = (s: SetLog) => ((s.right_duration_seconds ?? null) === null ? 1 : 2);
+  const plannedSecs = sum(holdSets.map((s) => (s.target_seconds === null ? null : s.target_seconds * sides(s))));
+  const heldSecs = sum(holdSets.map((s) => (s.duration_seconds ?? 0) + (s.right_duration_seconds ?? 0)));
 
   return (
     <div className="session summary">
@@ -149,9 +152,7 @@ export default function SummaryView() {
               <div>
                 <dt>{plannedSecs > 0 ? 'Hold seconds (actual / planned)' : 'Hold seconds'}</dt>
                 <dd data-testid="summary-holds">
-                  {plannedSecs > 0
-                    ? `${sum(holdSets.map((s) => s.duration_seconds))} / ${plannedSecs}`
-                    : sum(holdSets.map((s) => s.duration_seconds))}
+                  {plannedSecs > 0 ? `${heldSecs} / ${plannedSecs}` : heldSecs}
                 </dd>
               </div>
             )}

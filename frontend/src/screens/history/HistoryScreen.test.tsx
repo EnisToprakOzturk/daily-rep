@@ -121,6 +121,22 @@ describe('HistoryScreen', () => {
     expect(await screen.findByRole('grid', { name: 'Habits this week' })).toBeInTheDocument();
   });
 
+  it('session detail shows both sides of a per-side hold', async () => {
+    const { s } = await seed();
+    const side = await s.exercises.create({ name: 'Side plank', kind: 'time', notes: '', has_photo: false, per_side: true });
+    const session = await s.sessions.create(null, at(2026, 11, 10, 9, 0));
+    await s.sessions.end(session.id, at(2026, 11, 10, 9, 10));
+    await s.sessions.addSet({
+      session_id: session.id, exercise_id: side.id, routine_exercise_id: null, set_number: 1, target_reps: null,
+      target_seconds: null, reps: null, duration_seconds: 30, right_duration_seconds: 28, rest_taken_seconds: null,
+      weight_kg: null, completed_at: at(2026, 11, 10, 9, 5),
+    });
+    renderScreen(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Quick workout/ }));
+    expect(await screen.findByText('30s / 28s')).toBeInTheDocument();
+  });
+
   it('a session starting exactly at the next period midnight is not shown in this week', async () => {
     const { s } = await seed();
     const edge = await s.sessions.create(null, at(2026, 11, 16, 0, 0));

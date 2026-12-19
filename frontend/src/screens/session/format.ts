@@ -62,9 +62,16 @@ export function groupBlocks<T>(items: T[], groupOf: (item: T) => string | null):
   return blocks;
 }
 
+// "30s", or "30s / 28s" (left / right) for a per-side hold. `?? null`: rows from before the field lack it.
+export function holdValue(s: Pick<SetLog, 'duration_seconds' | 'right_duration_seconds'>): string {
+  const right = s.right_duration_seconds ?? null;
+  const left = `${s.duration_seconds ?? 0}s`;
+  return right === null ? left : `${left} / ${right}s`;
+}
+
 // "10 · 10 · 8 reps @ 20 kg" or "5 × 8 reps"; per-set weights only when they changed mid-exercise.
 export function setsText(sets: SetLog[]): string {
-  const value = (s: SetLog) => (s.reps !== null ? `${s.reps}` : `${s.duration_seconds ?? 0}s`);
+  const value = (s: SetLog) => (s.reps !== null ? `${s.reps}` : holdValue(s));
   const unit = (s: SetLog) => (s.reps !== null ? ' reps' : '');
   const weights = new Set(sets.map((s) => s.weight_kg ?? null));
   const sameKind = new Set(sets.map((s) => s.reps !== null)).size === 1;

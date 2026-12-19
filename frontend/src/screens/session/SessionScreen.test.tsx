@@ -777,6 +777,22 @@ describe('SessionScreen — SummaryView', () => {
     expect(session.ended_at).toBe(new Date(T0 + 210_000).toISOString());
   });
 
+  it('hold totals count both sides of a per-side set', async () => {
+    const s = newServices();
+    const side = await s.exercises.create({ name: 'Side plank', kind: 'time', notes: '', has_photo: false, per_side: true });
+    const routine = await s.routines.create('Sides');
+    await s.routines.addItem(routine.id, { exercise_id: side.id, target_sets: 1, target_reps: null, target_seconds: 30, rest_seconds: 60, superset_group: null });
+    await state(s).startRoutine(routine.id);
+    for (const held of [25, 28]) {
+      state(s).startHold();
+      now += 3000 + held * 1000;
+      await state(s).stopHold();
+    }
+    renderSession(s);
+    expect(await screen.findByTestId('summary-holds')).toHaveTextContent('53 / 60');
+    expect(screen.getByText('25s / 28s')).toBeInTheDocument();
+  });
+
   it('duration leaves out paused time', async () => {
     const s = newServices();
     const dips = await mkExercise(s, 'Dips', 'reps');

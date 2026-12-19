@@ -6,6 +6,7 @@ import { toLocalDate } from '../../lib/dates';
 import { withWeight } from '../../lib/weight';
 import type { SetLog, WorkoutSession } from '../../db/types';
 import { dayMonth, durationMinutes } from './format';
+import { holdValue } from '../session/format';
 
 interface Loaded {
   sets: SetLog[];
@@ -18,7 +19,7 @@ const DELETED = 'Deleted exercise';
 
 function valueText(s: SetLog): string {
   // ?? null: rows synced before weight_kg existed lack the field.
-  if (s.duration_seconds !== null) return withWeight(`${s.duration_seconds}s`, s.weight_kg ?? null);
+  if (s.duration_seconds !== null) return withWeight(holdValue(s), s.weight_kg ?? null);
   return s.reps !== null ? withWeight(`${s.reps} reps`, s.weight_kg ?? null) : '—';
 }
 

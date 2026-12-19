@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionStep } from '../../services/sequencer';
 import type { SetLog } from '../../db/types';
-import { groupBlocks, groupRemaining, setsText, targetText } from './format';
+import { groupBlocks, groupRemaining, holdValue, setsText, targetText } from './format';
 
 const step = (exerciseId: string, setNumber: number, over: Partial<SessionStep> = {}): SessionStep => ({
   routineExerciseId: `item-${exerciseId}`, exerciseId, kind: 'reps', setNumber, totalSets: 3,
@@ -51,6 +51,13 @@ describe('setsText', () => {
     rest_taken_seconds: null, completed_at: '', weight_kg: null, right_duration_seconds: null, ...over,
   });
 
+  it('per-side holds show left / right', () => {
+    expect(setsText([log({ duration_seconds: 30, right_duration_seconds: 28 }), log({ duration_seconds: 30, right_duration_seconds: 30 })]))
+      .toBe('30s / 28s · 30s / 30s');
+    expect(setsText([log({ duration_seconds: 30, right_duration_seconds: 30 }), log({ duration_seconds: 30, right_duration_seconds: 30 })]))
+      .toBe('2 × 30s / 30s');
+  });
+
   it('joins the sets of a move with one unit', () => {
     expect(setsText([log({ reps: 10 }), log({ reps: 8 })])).toBe('10 · 8 reps');
     expect(setsText([log({ duration_seconds: 30 }), log({ duration_seconds: 25 })])).toBe('30s · 25s');
@@ -81,5 +88,16 @@ describe('targetText', () => {
 
   it('stays plain otherwise', () => {
     expect(targetText(step('P', 1))).toBe('10 reps');
+  });
+});
+
+describe('holdValue', () => {
+  it('shows one time, or left / right for a per-side hold', () => {
+    expect(holdValue({ duration_seconds: 30, right_duration_seconds: null })).toBe('30s');
+    expect(holdValue({ duration_seconds: 30, right_duration_seconds: 28 })).toBe('30s / 28s');
+  });
+
+  it('treats a missing right side (older rows) as a single time', () => {
+    expect(holdValue({ duration_seconds: 12 } as never)).toBe('12s');
   });
 });
