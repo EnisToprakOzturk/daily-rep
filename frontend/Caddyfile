@@ -1,7 +1,18 @@
-# Replace <pc-name> with the PC's hostname (see docs/hosting.md).
-# Run `caddy run` from frontend/ so `root * dist` resolves.
-toprak.local {
+# The address phones use comes from the DAILYREP_HOST environment variable (see README, Step 4),
+# e.g. "mypc.local" or "mypc.local, 192.168.1.50". It is read when Caddy starts.
+# Run `caddy run` from frontend/ so `root * dist` and the cert paths resolve.
+{$DAILYREP_HOST} {
 	tls cert.pem key.pem
+
+	# Hardening, no visible change: never shown inside another site's frame (clickjacking),
+	# files used only as the type they claim, no address leaked to links, no server version.
+	header {
+		X-Frame-Options DENY
+		Content-Security-Policy "frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
 
 	# Entry points the service worker and browser use to discover new builds.
 	# They must never be served stale, or installed PWAs would not update.
@@ -11,6 +22,11 @@ toprak.local {
 
 	# Same origin as the PWA so the app needs no CORS and iOS keeps one storage origin.
 	handle /api/* {
+		# WHY: years of workouts are a few MB and photos are capped at 2 MB; anything larger is not from the app,
+		# so refuse it before it reaches the backend.
+		request_body {
+			max_size 20MB
+		}
 		reverse_proxy 127.0.0.1:8000
 	}
 

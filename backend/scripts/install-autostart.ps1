@@ -22,6 +22,12 @@ try {
         exit 0
     }
 
+    # Caddy reads the address from this user variable; unset, it fails with a confusing "unrecognized global option" error.
+    $hostName = [Environment]::GetEnvironmentVariable('DAILYREP_HOST', 'User')
+    if (-not $hostName) {
+        throw "DAILYREP_HOST is not set. Run: [Environment]::SetEnvironmentVariable('DAILYREP_HOST', '<pc-name>.local', 'User')  (README, Step 4)"
+    }
+
     # Full paths: Task Scheduler does not get the PATH additions of an interactive shell.
     $uv = (Get-Command uv -ErrorAction Stop).Source
     $caddy = (Get-Command caddy -ErrorAction Stop).Source
