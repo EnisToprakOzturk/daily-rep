@@ -1,6 +1,6 @@
 import type { ISO, SyncMeta, TableName } from '../../db/types';
 
-// Contract with the FastAPI backend (docs/backend-handoff.md B2). Keep in sync with the pydantic models.
+// Contract with the FastAPI backend ("How sync works" in backend/README.md). Keep in sync with backend/app/schemas.py.
 export const TABLES: readonly TableName[] = [
   'exercises', 'routines', 'routine_exercises', 'workout_sessions',
   'set_logs', 'habits', 'habit_logs', 'daily_logs',
