@@ -30,6 +30,15 @@
 		reverse_proxy 127.0.0.1:8000
 	}
 
+	# Lets a phone download the CA certificate straight from the PC (it taps past one warning, since it
+	# doesn't trust the PC yet). Exact path only: nothing else in frontend/, like key.pem, is reachable.
+	# The CA certificate is public by design; its private key never leaves mkcert's folder.
+	handle /rootCA.crt {
+		root * .
+		header Content-Type application/x-x509-ca-cert
+		file_server
+	}
+
 	handle {
 		root * dist
 		# SPA fallback so deep links load the app shell.
