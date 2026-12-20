@@ -1,4 +1,5 @@
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'pause-if-explorer.ps1')
 $problems = 0
 
 foreach ($n in 'DailyRep Backend', 'DailyRep Caddy') {
@@ -29,6 +30,7 @@ try {
 }
 catch {
     Write-Host "Backend health: not reachable ($($_.Exception.Message))" -ForegroundColor Yellow
-    exit 1
+    $problems++
 }
+Wait-IfStartedFromExplorer 'status'
 if ($problems -gt 0) { exit 1 }
