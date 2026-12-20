@@ -1,7 +1,7 @@
 node_modules/
 dist/
 .superpowers/
-.claude/settings.local.json
+.claude/
 *.pem
 *.crt
 backend/data/
