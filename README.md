@@ -80,3 +80,7 @@ Open the app from the Home Screen → Settings (cog) → **Sync**. Type the pair
 | New phone, or lost one | **[Security](docs/security.md)** → "Lost a phone" |
 
 **Learn more:** [Troubleshooting](docs/troubleshooting.md) · [Security](docs/security.md) · [Manual setup and backups](docs/hosting.md) · [Backend](backend/README.md)
+
+## License
+
+[GPL-3.0-or-later](LICENSE). You're free to use, change and share Daily Rep. If you share a changed version, it has to stay open source under the same licence.
