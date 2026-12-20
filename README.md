@@ -17,6 +17,7 @@ Your data lives on the phone, so the app works at the gym and in airplane mode. 
 - **Today:** tick habits, log activities, sleep and notes, and track bad habits. Shows streaks and a weekly workout goal.
 - **Routines:** build routines and run workouts with rep sets, timed holds, per-side moves, weights, supersets, a rest timer with beeps, pause, skip, swap and undo.
 - **History and Progress:** week, month and year views, plus best sets and weight over time for each exercise.
+- **AI coach:** send your training to Claude or another AI chat, ask for a review or a new plan, and import the routines it writes in two taps. [How it works ↓](#plan-your-training-with-ai)
 - **Settings:** habits, sync, export (Excel or JSON) and importing routines.
 
 > One PC holds **one person's** data. Your own phones can share it. Someone else should run their own copy on their own PC.
@@ -69,6 +70,24 @@ Open the app from the Home Screen → Settings (cog) → **Sync**. Type the pair
 
 ---
 
+## Plan your training with AI
+
+Get a training review or a new plan from Claude (or any AI chat), then import it straight into the app.
+
+1. **In the app:** Settings → Your data → **Copy for Claude**. This copies your exercises, routines and last 8 weeks of workouts, plus instructions for the AI.
+2. **In an AI chat:** paste it, then ask, for example:
+   - *"Review my last 8 weeks. What should I change?"*
+   - *"Make me a 3-day plan with my exercises, 45 minutes max."*
+   - *"Add 2.5 kg where I hit all my reps."*
+3. **Copy the AI's whole reply.**
+4. **In the app:** Settings → **Import routines** → paste → **Check** → review → **Import**.
+
+Imported routines are always added as **new** routines, so nothing you have is overwritten. You confirm any weight changes, and you can match unfamiliar exercise names to ones you already have.
+
+More prompts, privacy notes and fixes for import errors: **[AI guide](docs/ai.md)**.
+
+---
+
 ## Day to day
 
 | | |
@@ -79,7 +98,7 @@ Open the app from the Home Screen → Settings (cog) → **Sync**. Type the pair
 | Something's wrong | Double-click **`setup.cmd`** again (it repairs), or see **[Troubleshooting](docs/troubleshooting.md)** |
 | New phone, or lost one | **[Security](docs/security.md)** → "Lost a phone" |
 
-**Learn more:** [Troubleshooting](docs/troubleshooting.md) · [Security](docs/security.md) · [Manual setup and backups](docs/hosting.md) · [Backend](backend/README.md)
+**Learn more:** [AI guide](docs/ai.md) · [Troubleshooting](docs/troubleshooting.md) · [Security](docs/security.md) · [Manual setup and backups](docs/hosting.md) · [Backend](backend/README.md)
 
 ## License
 
