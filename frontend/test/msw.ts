@@ -18,7 +18,7 @@ export function setupMswServer(): void {
 
 type WireRow = Record<string, unknown>;
 
-// Mirrors the backend's unique constraints (docs/backend-handoff.md B1). Postgres checks them per statement
+// Mirrors the backend's unique constraints (backend/app/tables.py). The database checks them per statement
 // and counts tombstones too, so a soft-deleted row still blocks a second row with the same key.
 const UNIQUE_KEYS: Partial<Record<TableName, (r: WireRow) => string>> = {
   habit_logs: (r) => `${String(r.habit_id)}|${String(r.date)}`,
