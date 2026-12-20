@@ -7,7 +7,7 @@ Mockups (session only): `.superpowers/brainstorm/770-1797686228/content/where.ht
 
 The owner wants to **see their progress and feel motivated**: how far each exercise has come, and a moment of celebration when they beat themselves. It is **not** a planning tool. It doesn't suggest what to do next workout.
 
-Inspiration the owner supplied (in `Desktop/daily-rep-design`):
+Inspiration the owner supplied (kept outside the repo):
 - **yellowdude:** a per-exercise Progress view with the best set, All / Bodyweight / Weighted filters, and a "best set, last 12 sessions" bar chart.
 - **Giri Gains:** a workout card with "🏆 3 new records" and a trophy next to the exercise.
 

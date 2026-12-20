@@ -30,7 +30,7 @@ This guide puts the app on your own Windows PC and installs it on your iPhone as
 hostname
 ```
 
-Use the result in **lowercase** wherever this guide says `<pc-name>`. For example, `Toprak` becomes `toprak`, and the address is `https://toprak.local`.
+Use the result in **lowercase** wherever this guide says `<pc-name>`. For example, `MyPC` becomes `mypc`, and the address is `https://<pc-name>.local`.
 
 ## 1. Install the tools
 
@@ -70,20 +70,21 @@ openssl x509 -in cert.pem -noout -ext subjectAltName   # should print DNS:<pc-na
 
 (`openssl` comes with Git for Windows. If you don't have it, skip this check.)
 
-## 3. Put your hostname in the Caddyfile
+## 3. Tell Caddy your hostname
 
-In `frontend/Caddyfile`, replace the site address on line 3 with your name:
+The Caddyfile reads its address from the `DAILYREP_HOST` user environment variable, so no PC name is stored in the repo:
 
-```diff
-- <pc-name>.local {
-+ toprak.local {
+```powershell
+[Environment]::SetEnvironmentVariable('DAILYREP_HOST', '<pc-name>.local', 'User')
 ```
 
-Check it:
+Open a new PowerShell window, then check it:
 
 ```powershell
 caddy validate --config Caddyfile   # should end with "Valid configuration"
 ```
+
+If the variable is missing, Caddy fails with "unrecognized global option: tls". `start.ps1` and `status.ps1` check for it and say so.
 
 ## 4. Export the root CA for the iPhone
 
@@ -173,6 +174,7 @@ This registers two Task Scheduler tasks, **DailyRep Backend** and **DailyRep Cad
 1. Open **Safari** (it has to be Safari) and go to `https://<pc-name>.local`.
 2. Tap Share → **Add to Home Screen**.
 3. From now on, open it from the Home Screen icon.
+4. Pair it: on the PC run `backend\scripts\show-token.ps1`, then in the app go to Settings → Sync, type the code and tap **Pair**. The PC refuses data from any phone that isn't paired.
 
 ---
 
@@ -205,4 +207,4 @@ On the iPhone, with the app opened from the Home Screen:
 - [ ] (b) The screen stays on through a 2-minute rest.
 - [ ] (c) Locking the phone for 30s during a rest and coming back shows the correct time.
 - [ ] (d) Force-quitting mid-session and reopening offers Resume.
-- [ ] (e) After reconnecting to Wi-Fi, the rows appear in Postgres. *(Needs the backend's `/api/sync`.)*
+- [ ] (e) After reconnecting to Wi-Fi, Settings → Sync now shows "Pushed …, pulled …".

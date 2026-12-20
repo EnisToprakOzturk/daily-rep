@@ -328,7 +328,7 @@ Rules (each failure is one message; return at most the first 10):
 ### Task 12: End-to-end check on the PC
 
 - [ ] **Step 1:** `backend/scripts/start.ps1`; `status.ps1` → health ok.
-- [ ] **Step 2:** From `frontend/`, `npm run build`; open `https://toprak.local` on the PC browser with a fresh profile; add an exercise, finish a quick workout; Settings → **Sync now** → `Pushed N, pulled 0`.
+- [ ] **Step 2:** From `frontend/`, `npm run build`; open `https://<pc-name>.local` on the PC browser with a fresh profile; add an exercise, finish a quick workout; Settings → **Sync now** → `Pushed N, pulled 0`.
 - [ ] **Step 3:** Check `backend/data/daily-rep.sqlite3` has the rows (`uv run python -c "…select count(*) from set_logs…"`) and `backend/backups/` has today's snapshot.
 - [ ] **Step 4:** In a second fresh browser profile open the app, **Sync now** → the workout appears (restore path).
 - [ ] **Step 5:** Copy for Claude → paste into a scratch file and check it parses; paste it back into Import with a `routines` block → confirm screen → Import → routine appears with the date suffix.

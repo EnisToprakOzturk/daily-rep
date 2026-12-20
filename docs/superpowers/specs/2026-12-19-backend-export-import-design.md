@@ -19,7 +19,7 @@ Two more needs come with this:
 
 ## Non-goals
 
-- Reaching the PC away from home. `toprak.local` stays home-Wi-Fi only; the app keeps working offline and catches up next time.
+- Reaching the PC away from home. `<pc-name>.local` stays home-Wi-Fi only; the app keeps working offline and catches up next time.
 - A native iOS app (needs a Mac and/or $99/yr; the PWA stays).
 - Full-backup **restore from JSON**. Restore is done by sync. JSON import only adds routines (and the exercises they need).
 - Importing workout history, habits or daily logs.
@@ -36,7 +36,7 @@ Two more needs come with this:
 
 - Free and open source only. Native Windows, no WSL/Docker.
 - Existing sync contract (`docs/backend-handoff.md` B2) and photo contract (B3) are kept, so the frontend sync client needs no protocol change.
-- Hostname `toprak.local` is permanent (iOS keys the app's data to it).
+- Hostname `<pc-name>.local` is permanent (iOS keys the app's data to it).
 - Owner preferences: TDD, explicit errors with readable messages, `[DEBUG] <timestamp> <function>:` logs, comments explain why.
 
 ## Approaches considered (owner picked the ✅ ones)
@@ -61,7 +61,7 @@ Two more needs come with this:
 ```
  iPhone (offline-first, Dexie)
    │ POST /api/sync, PUT/GET /api/exercises/{id}/photo
-   ▼  https://toprak.local  (Caddy, started at sign-in)
+   ▼  https://<pc-name>.local  (Caddy, started at sign-in)
  FastAPI on 127.0.0.1:8000 (started at sign-in)
    └── backend/data/daily-rep.sqlite3   + backend/photos/{id}.jpg
        └── backend/backups/  (daily snapshot, last 14 kept)

@@ -11,6 +11,14 @@ FastAPI · SQLAlchemy 2.x (Core) · Alembic · SQLite (WAL mode) · pytest + `fa
 
 ---
 
+## Pairing code (added 2026-12-20)
+
+- [x] Every route except `GET /api/health` requires `Authorization: Bearer <code>`. The code is 32 lowercase hex characters (128 bits) in `%LOCALAPPDATA%\daily-rep\token.txt`, created on first start (`app/pairing.py`).
+- [x] Missing header → 401 "This phone isn't paired…". Wrong code → 401 "The pairing code is wrong…". Both are shown as-is in the app's sync error.
+- [x] Compared in constant time, and the file is read on every request, so `show-token.ps1 -New` takes effect without a restart.
+- [x] The phone stores the code in meta key `sync_token` (normalized: lowercase, dashes and spaces removed) and the API client adds the header to every sync and photo request.
+- [x] Caddy caps `/api/*` request bodies at 20 MB (413).
+
 ## B1: Skeleton and schema
 - [x] FastAPI app with every route under the `/api` prefix. `GET /api/health` returns `{"status": "ok"}`.
 - [x] SQLite tables via Alembic, **one per frontend table**, with the same names and columns:
@@ -91,7 +99,7 @@ Export now happens on the phone, so it works away from home: Excel for reading a
 
 ## B5: Running at home
 - [x] uvicorn on `127.0.0.1:8000`; Caddy (`frontend/Caddyfile`) serves the app and proxies `/api`. Both start at sign-in via Task Scheduler (`backend/scripts/install-autostart.ps1`).
-- [x] Permanent name: `toprak.local`.
+- [x] Permanent name: `<pc-name>.local`.
 - Data lives in `%LOCALAPPDATA%\daily-rep` (override: `DAILYREP_HOME`): `data/`, `photos/`, `backups/` (daily snapshot, newest 14), `logs/`.
 
 ## Conventions we share
