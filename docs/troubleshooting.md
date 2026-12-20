@@ -11,6 +11,8 @@
 | Setup: "Run setup in a normal window" | Don't right-click "Run as administrator". Double-click `setup.cmd`; it asks for admin rights itself. |
 | Setup: "firewall rule was not created" | You said No to the admin prompt. Run setup again and choose **Yes**. |
 | Setup: "'caddy' is still not found" (or mkcert, uv, node) | Close the window and run setup again. A new window sees newly installed tools. |
+| Setup: "… wasn't installed through winget, so setup can't update it" | That tool was installed another way, for example Node.js from nodejs.org, or an older Node line such as `OpenJS.NodeJS.20`. Uninstall it (Settings → Apps), then run setup again: it installs the current version through winget, and keeps it updated from then on. |
+| Setup: "Couldn't update …, carrying on with the installed version" | Usually you're offline, or the program was busy. The app still works. Run setup again later. |
 | Setup: "The backend didn't start" | Open `%LOCALAPPDATA%\daily-rep\logs\backend.log`. The last lines say why. |
 | Status: "DAILYREP_HOST is not set" | Run `setup.cmd` again. |
 | Status: network "is Public" | Run `setup.cmd` again and answer **y** when it asks to set the network to Private. |

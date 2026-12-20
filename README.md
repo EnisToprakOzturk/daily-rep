@@ -94,7 +94,7 @@ More prompts, privacy notes and fixes for import errors: **[AI guide](docs/ai.md
 |---|---|
 | Away from home | Nothing to do. It works offline and syncs when you're back. |
 | PC restarted | Nothing to do. It starts when you sign in. |
-| Get the newest version | Double-click **`setup.cmd`** again. It downloads the update, rebuilds and restarts. *(ZIP download: get the new ZIP and run `setup.cmd` in it.)* |
+| Get the newest version and security fixes | Double-click **`setup.cmd`** again, say once a month. It updates the app *and* the tools it runs on (Caddy, Node.js, uv, mkcert), rebuilds and restarts. *(ZIP download: get the new ZIP and run `setup.cmd` in it.)* |
 | Something's wrong | Double-click **`setup.cmd`** again (it repairs), or see **[Troubleshooting](docs/troubleshooting.md)** |
 | New phone, or lost one | **[Security](docs/security.md)** → "Lost a phone" |
 

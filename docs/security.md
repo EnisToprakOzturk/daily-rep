@@ -28,7 +28,8 @@ Daily Rep never leaves your home network. Here's what protects your data, and th
 1. **Never forward a port to the PC in your router.** The app is designed for your home Wi-Fi only.
 2. **Keep the pairing code private.** Treat it like a password.
 3. **Keep `rootCA-key.pem` secret.** It's in the folder that `mkcert -CAROOT` prints. With it, someone could fake *any* website on your devices. After setup, you can move it to a USB stick. It's only needed to make a new certificate.
-4. **Use a lock screen on your phone.** The app's data is on the phone, and the app has no lock of its own.
+4. **Run `setup.cmd` now and then, say monthly.** It brings in security fixes for the app and for the tools it runs on, including Caddy, the part your Wi-Fi talks to.
+5. **Use a lock screen on your phone.** The app's data is on the phone, and the app has no lock of its own.
 
 ## Lost a phone, or the code leaked
 

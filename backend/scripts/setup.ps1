@@ -46,6 +46,39 @@ function Install-Tool([string]$command, [string]$wingetId, [string]$label) {
     Write-Ok "$label installed"
 }
 
+# WHY: install-once left Caddy (the only part the Wi-Fi talks to) and the other tools on whatever version
+# they first got. Re-running setup now also brings them up to date, so security fixes reach every PC.
+function Get-WingetState([string]$wingetId) {
+    # 'missing' = winget doesn't manage it (installed another way); 'update' = newer version available; else 'current'.
+    $ErrorActionPreference = 'Continue'
+    $listing = winget list --id $wingetId --exact --accept-source-agreements 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) { return 'missing' }
+    # winget adds an "Available" column only when a newer version exists.
+    if ($listing -match '\bAvailable\b') { return 'update' }
+    return 'current'
+}
+
+function Update-Tool($tool) {
+    try {
+        $ErrorActionPreference = 'Continue'
+        if ($tool.State -eq 'update') {
+            $out = winget upgrade --id $tool.Id --exact --silent --accept-package-agreements --accept-source-agreements 2>&1 | Out-String
+        }
+        else {
+            # uv's own installer (not winget) keeps itself up to date with this command.
+            $out = uv self update 2>&1 | Out-String
+        }
+        if ($LASTEXITCODE -ne 0) { throw "exit code $LASTEXITCODE`n$($out.Trim())" }
+        Update-SessionPath
+        if ($tool.State -eq 'self' -and $out -match 'latest version') { Write-Ok "$($tool.Label) is up to date" }
+        else { Write-Ok "$($tool.Label) updated" }
+    }
+    catch {
+        # An update that fails must not block setup: the installed version still works.
+        Write-Warn "Couldn't update $($tool.Label), carrying on with the installed version. ($($_.Exception.Message))"
+    }
+}
+
 function Get-HomeIPv4 {
     # The adapter with a default gateway is the one on the home network (not VPN or virtual switches).
     $cfg = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } | Select-Object -First 1
@@ -111,10 +144,33 @@ try {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
         throw 'winget is missing. Install "App Installer" from the Microsoft Store, then run setup again.'
     }
-    Install-Tool 'node' 'OpenJS.NodeJS.LTS' 'Node.js'
-    Install-Tool 'caddy' 'CaddyServer.Caddy' 'Caddy'
-    Install-Tool 'mkcert' 'FiloSottile.mkcert' 'mkcert'
-    Install-Tool 'uv' 'astral-sh.uv' 'uv'
+    $tools = @(
+        @{ Command = 'node'; Id = 'OpenJS.NodeJS.LTS'; Label = 'Node.js'; Running = $false },
+        @{ Command = 'caddy'; Id = 'CaddyServer.Caddy'; Label = 'Caddy'; Running = $true },
+        @{ Command = 'mkcert'; Id = 'FiloSottile.mkcert'; Label = 'mkcert'; Running = $false },
+        @{ Command = 'uv'; Id = 'astral-sh.uv'; Label = 'uv'; Running = $true }
+    )
+    foreach ($t in $tools) { Install-Tool $t.Command $t.Id $t.Label }
+
+    Write-Note 'Checking for updates...'
+    $pending = @()
+    foreach ($t in $tools) {
+        $t.State = Get-WingetState $t.Id
+        if ($t.State -eq 'update') { $pending += $t }
+        elseif ($t.State -eq 'missing') {
+            if ($t.Command -eq 'uv') { $t.State = 'self'; $pending += $t }
+            else { Write-Warn "$($t.Label) wasn't installed through winget ($($t.Id)), so setup can't update it. Update it yourself, or uninstall it and run setup again." }
+        }
+        else { Write-Ok "$($t.Label) is up to date" }
+    }
+    if ($pending.Count -gt 0) {
+        # Caddy and uv are in use while the app runs, and Windows won't replace a running program.
+        # Step 6 restarts both anyway.
+        if (@($pending | Where-Object { $_.Running }).Count -gt 0) {
+            powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $backend 'scripts\stop.ps1') | Out-Null
+        }
+        foreach ($t in $pending) { Update-Tool $t }
+    }
 
     # 2 -------------------------------------------------------------------------------------------
     Write-Step '2/7  Address the phones will use'
