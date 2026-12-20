@@ -23,4 +23,14 @@ catch {
 }
 finally {
     Pop-Location
+    # WHY: started by double-click or "Run with PowerShell", the window closes the moment the script ends,
+    # before the code can be read. Only pause then; from an open terminal (or scripted) it exits normally.
+    try {
+        $parentId = (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
+        $parent = (Get-Process -Id $parentId -ErrorAction Stop).ProcessName
+        if ($parent -eq 'explorer') { Read-Host 'Press Enter to close' | Out-Null }
+    }
+    catch {
+        Write-Host "[DEBUG] $(Get-Date -Format o) show-token: pause check skipped ($($_.Exception.Message))"
+    }
 }
