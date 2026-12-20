@@ -23,6 +23,33 @@ async function caught(p: Promise<unknown>): Promise<SyncError> {
 }
 
 describe('apiClient', () => {
+  describe('pairing code', () => {
+    const CODE = 'abcdef0123456789abcdef0123456789';
+    const auth: (string | null)[] = [];
+    beforeEach(() => {
+      auth.length = 0;
+      const seen = ({ request }: { request: Request }) => { auth.push(request.headers.get('Authorization')); };
+      server.use(
+        http.post(`${API}/sync`, (info) => { seen(info); return HttpResponse.json({ server_time: '2026-11-11T19:00:00.123Z', changes: {} }); }),
+        http.put(`${API}/exercises/:id/photo`, (info) => { seen(info); return new HttpResponse(null, { status: 204 }); }),
+        http.get(`${API}/exercises/:id/photo`, (info) => { seen(info); return new HttpResponse(null, { status: 404 }); }),
+      );
+    });
+
+    it('sends the stored code as a Bearer token on every request', async () => {
+      const api = createApiClient(API, undefined, undefined, async () => CODE);
+      await api.sync({ last_synced_at: null, changes: {} });
+      await api.putPhoto('x', new Blob([new Uint8Array([1])], { type: 'image/jpeg' }));
+      await api.getPhoto('x');
+      expect(auth).toEqual([`Bearer ${CODE}`, `Bearer ${CODE}`, `Bearer ${CODE}`]);
+    });
+
+    it('sends no Authorization header before the phone is paired', async () => {
+      await createApiClient(API, undefined, undefined, async () => null).sync({ last_synced_at: null, changes: {} });
+      expect(auth).toEqual([null]);
+    });
+  });
+
   it('POSTs the sync body as JSON and returns the response', async () => {
     let seen: unknown = null;
     server.use(http.post(`${API}/sync`, async ({ request }) => {

@@ -14,4 +14,6 @@ def settings(tmp_path):
 def client(settings):
     # Context manager so the startup hook (logging + migrations) runs.
     with TestClient(create_app(settings)) as c:
+        # A paired phone: the startup hook has just written the token.
+        c.headers["Authorization"] = f"Bearer {settings.token_path.read_text().strip()}"
         yield c

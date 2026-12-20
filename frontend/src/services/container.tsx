@@ -70,7 +70,7 @@ export function createAppServices(
       sync?.syncNow().catch((err: unknown) => logger.error('session.onSaved.sync', err));
     },
   });
-  const api = createApiClient(options.apiBaseUrl, options.fetchFn);
+  const api = createApiClient(options.apiBaseUrl, options.fetchFn, undefined, () => meta.get<string | null>('sync_token', null));
   sync = createSyncService({ db, api, meta, clock });
   const beeper = options.beeper ?? createWebBeeper();
   const importer = createImporter(db, clock);

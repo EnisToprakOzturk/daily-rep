@@ -22,6 +22,10 @@ class Settings:
         return self.home / "backups"
 
     @property
+    def token_path(self) -> Path:
+        return self.home / "token.txt"
+
+    @property
     def logs_dir(self) -> Path:
         return self.home / "logs"
 

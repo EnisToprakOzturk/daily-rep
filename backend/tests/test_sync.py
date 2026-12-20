@@ -138,10 +138,12 @@ def test_timestamps_out_have_z(client):
 
 def test_clock_seeded_from_db(settings):
     with TestClient(create_app(settings)) as c:
+        c.headers["Authorization"] = f"Bearer {settings.token_path.read_text().strip()}"
         first = sync(c, {"exercises": [exercise()]})["server_time"]
     # A PC clock set years back must still not hand out a server_time below what is stored.
     past = ServerClock(now=lambda: datetime(2020, 1, 1, tzinfo=timezone.utc))
     with TestClient(create_app(settings, clock=past)) as c:
+        c.headers["Authorization"] = f"Bearer {settings.token_path.read_text().strip()}"
         assert sync(c)["server_time"] > first
 
 

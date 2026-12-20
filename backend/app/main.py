@@ -2,14 +2,14 @@ import logging
 from datetime import date
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 
 from .clock import ServerClock
 
 from .config import Settings, get_settings
 from .db import make_engine, run_migrations
 from .logging_setup import configure_logging
-from . import snapshots
+from . import pairing, snapshots
 from .photos import make_router
 from .schemas import SyncRequest, SyncResponse
 from .sync import SyncWriteError, apply_sync, latest_server_time
@@ -25,6 +25,7 @@ def create_app(settings: Settings, clock: ServerClock | None = None) -> FastAPI:
         configure_logging(settings.logs_dir)
         # WHY: upgrading on every start means a schema change never needs a manual step on the PC.
         run_migrations(settings.db_path)
+        pairing.ensure_token(settings.token_path)
         app.state.engine = make_engine(settings.db_path)
         with app.state.engine.connect() as conn:
             # Survives restarts: never issue a server_time below one already stored.
@@ -40,9 +41,11 @@ def create_app(settings: Settings, clock: ServerClock | None = None) -> FastAPI:
     def health_check():
         return {"status": "ok"}
 
-    app.include_router(make_router(settings.photos_dir))
+    # Everything but /api/health needs the pairing code; health stays open for status.ps1 and reveals nothing.
+    paired = [Depends(pairing.make_dependency(settings.token_path))]
+    app.include_router(make_router(settings.photos_dir), dependencies=paired)
 
-    @app.post("/api/sync", response_model=SyncResponse)
+    @app.post("/api/sync", response_model=SyncResponse, dependencies=paired)
     def post_sync(req: SyncRequest) -> SyncResponse:
         try:
             with app.state.engine.begin() as conn:

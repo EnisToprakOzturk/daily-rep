@@ -8,12 +8,85 @@ import type { Settings } from '../../db/repos/metaRepo';
 import './SettingsScreen.css';
 import ExportSection from './ExportSection';
 import { markAllForResend } from '../../services/sync/resend';
+import { normalizePairingCode, PAIRING_CODE_LENGTH } from '../../lib/pairing';
 
 const REST_MIN = 10;
 const REST_MAX = 600;
 const COUNTDOWNS: Settings['holdCountdown'][] = [3, 5, 10];
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+// The PC refuses data requests without this code (backend/app/pairing.py), so another device on the Wi-Fi can't read or change the data.
+function PairingRow({ onPaired }: { onPaired: () => Promise<void> }) {
+  const { meta } = useServices();
+  const [paired, setPaired] = useState<boolean | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let stale = false;
+    meta.get<string | null>('sync_token', null)
+      .then((t) => { if (!stale) setPaired(t !== null); })
+      .catch((err: unknown) => {
+        logger.error('PairingRow.load', err);
+        if (!stale) setError(`Could not read the pairing code: ${message(err)}`);
+      });
+    return () => { stale = true; };
+  }, [meta]);
+
+  async function pair() {
+    const clean = normalizePairingCode(code);
+    if (clean.length !== PAIRING_CODE_LENGTH) {
+      setError(`The code has ${PAIRING_CODE_LENGTH} characters (0-9, a-f); this one has ${clean.length}. Run show-token.ps1 on the PC to see it.`);
+      return;
+    }
+    try {
+      await meta.set('sync_token', clean);
+    } catch (err) {
+      logger.error('PairingRow.pair', err, { length: clean.length });
+      setError(`Could not save the code: ${message(err)}`);
+      return;
+    }
+    setError(null);
+    setCode('');
+    setEditing(false);
+    setPaired(true);
+    // Sync straight away: a wrong code shows up as "Sync failed: The pairing code is wrong…".
+    await onPaired();
+  }
+
+  if (paired === null) return null;
+  return (
+    <>
+      {paired && !editing ? (
+        <div className="set-row">
+          <span className="set-label">Paired with the PC</span>
+          <button type="button" className="set-text-btn" onClick={() => setEditing(true)}>Change code</button>
+        </div>
+      ) : (
+        <div className="set-row set-add">
+          {!paired && <span className="set-label">Not paired with the PC</span>}
+          <input
+            className="set-add-name"
+            aria-label="Pairing code"
+            placeholder="abcd-ef01-… (run show-token.ps1 on the PC)"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+          <div className="set-add-actions">
+            {paired && <button type="button" className="set-text-btn" onClick={() => { setEditing(false); setError(null); }}>Cancel</button>}
+            <button type="button" className="set-primary" onClick={() => void pair()}>Pair</button>
+          </div>
+        </div>
+      )}
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </>
+  );
+}
 
 function HabitRow({ habit, onChanged }: { habit: Local<Habit>; onChanged: () => Promise<void> }) {
   const { habits } = useServices();
@@ -304,6 +377,7 @@ export default function SettingsScreen() {
       <section>
         <h2>Sync</h2>
         <div className="set-group">
+          {sync && <PairingRow onPaired={doSync} />}
           <div className="set-row">
             <span className="set-label">Last synced: {syncedText(lastSynced)}</span>
             <button type="button" className="set-text-btn" disabled={!sync || syncing} onClick={() => void doSync()}>Sync now</button>

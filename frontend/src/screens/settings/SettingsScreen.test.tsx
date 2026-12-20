@@ -187,6 +187,36 @@ describe('SettingsScreen', () => {
     expect(await screen.findByText(/Last synced: (?!never)/)).toBeInTheDocument();
   });
 
+  it('pairing: unpaired phone saves a typed code, cleaned up, then syncs to check it', async () => {
+    const syncNow = vi.fn().mockResolvedValue(RESULT);
+    const s = make(fakeSync(syncNow));
+    renderScreen(s);
+    expect(await screen.findByText('Not paired with the PC')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Pairing code'), 'ABCD-EF01-2345-6789-abcd-ef01-2345-6789');
+    await userEvent.click(screen.getByRole('button', { name: 'Pair' }));
+    expect(await screen.findByText('Paired with the PC')).toBeInTheDocument();
+    expect(await s.meta.get('sync_token', null)).toBe('abcdef0123456789abcdef0123456789');
+    expect(syncNow).toHaveBeenCalled();
+  });
+
+  it('pairing: rejects a code that is not 32 characters', async () => {
+    const s = make(fakeSync(vi.fn().mockResolvedValue(RESULT)));
+    renderScreen(s);
+    await userEvent.type(await screen.findByLabelText('Pairing code'), 'abcd-ef01');
+    await userEvent.click(screen.getByRole('button', { name: 'Pair' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('32 characters');
+    expect(await s.meta.get('sync_token', null)).toBeNull();
+  });
+
+  it('pairing: a paired phone can change its code', async () => {
+    const s = make(fakeSync(vi.fn().mockResolvedValue(RESULT)));
+    await s.meta.set('sync_token', 'abcdef0123456789abcdef0123456789');
+    renderScreen(s);
+    expect(await screen.findByText('Paired with the PC')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Change code' }));
+    expect(screen.getByLabelText('Pairing code')).toBeInTheDocument();
+  });
+
   it('has a back link to Today', async () => {
     renderScreen(make());
     expect(await screen.findByRole('link', { name: /back/i })).toHaveAttribute('href', '/');

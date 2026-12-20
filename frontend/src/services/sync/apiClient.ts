@@ -3,6 +3,8 @@ import { logger } from '../../lib/logger';
 import type { ApiClient, SyncRequest, SyncResponse } from './types';
 
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
+// Returns the pairing code from Settings, or null before the phone is paired.
+export type TokenSource = () => Promise<string | null>;
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
@@ -53,6 +55,7 @@ export function createApiClient(
   baseUrl = '/api',
   fetchFn: FetchFn = globalFetch,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  getToken: TokenSource = async () => null,
 ): ApiClient {
   // WHY: the timer is cleared only after `read` has consumed the body. Clearing at response headers left
   // a stalled body hanging forever, which kept syncService's inFlight promise unsettled and blocked every later sync.
@@ -69,7 +72,11 @@ export function createApiClient(
       controller.abort();
     }, timeoutMs);
     try {
-      const res = await fetchFn(`${baseUrl}${path}`, { ...init, signal: controller.signal });
+      // WHY: read per request, so pairing in Settings takes effect on the very next sync.
+      const token = await getToken();
+      const headers = new Headers(init.headers);
+      if (token) headers.set('Authorization', `Bearer ${token}`);
+      const res = await fetchFn(`${baseUrl}${path}`, { ...init, headers, signal: controller.signal });
       // WHY: race the abort explicitly; not every Response (e.g. a mocked or polyfilled one) ties its
       // body stream to the request signal, so relying on res.json() to reject would still hang.
       const aborted = new Promise<never>((_, reject) => {
