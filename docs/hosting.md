@@ -1,6 +1,6 @@
 # Deploying daily-rep at home (Windows PC + iPhone)
 
-> **Most people don't need this page:** `setup.cmd` does steps 0–7b for you (see the [README](../README.md)). Use this page to see what setup does, to do it by hand, or to [restore a backup](#7b-start-automatically-at-sign-in).
+> **Most people don't need this page:** `setup.cmd` (in the project folder) does steps 0–7b for you, and running it again also updates the app (see the [README](../README.md)). Use this page to see what setup does, to do it by hand, or to [restore a backup](#7b-start-automatically-at-sign-in).
 
 This guide puts the app on your own Windows PC and installs it on your iPhone as a home-screen app (PWA). Everything is free and open source. Nothing is hosted on the internet: the phone talks to your PC over your home Wi-Fi.
 

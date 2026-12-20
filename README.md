@@ -28,7 +28,7 @@ Your data lives on the phone, so the app works at the gym and in airplane mode. 
 **You need:** Windows 10 or 11, and a phone on the same Wi-Fi.
 
 1. **Download** this project: green **Code** button → **Download ZIP**, then unzip it. Or use `git clone`.
-2. **Double-click `setup.cmd`.** It does everything else:
+2. **Double-click `setup.cmd`.** It's the only file you need, and it does everything else:
    - installs the tools it needs
    - picks your PC's address, and asks you to confirm it
    - creates the HTTPS certificate
@@ -75,8 +75,8 @@ Open the app from the Home Screen → Settings (cog) → **Sync**. Type the pair
 |---|---|
 | Away from home | Nothing to do. It works offline and syncs when you're back. |
 | PC restarted | Nothing to do. It starts when you sign in. |
-| Get the newest version | Double-click **`update.cmd`** |
-| Something's wrong | Double-click `backend\scripts\status.ps1`, or see **[Troubleshooting](docs/troubleshooting.md)** |
+| Get the newest version | Double-click **`setup.cmd`** again. It downloads the update, rebuilds and restarts. *(ZIP download: get the new ZIP and run `setup.cmd` in it.)* |
+| Something's wrong | Double-click **`setup.cmd`** again (it repairs), or see **[Troubleshooting](docs/troubleshooting.md)** |
 | New phone, or lost one | **[Security](docs/security.md)** → "Lost a phone" |
 
 **Learn more:** [Troubleshooting](docs/troubleshooting.md) · [Security](docs/security.md) · [Manual setup and backups](docs/hosting.md) · [Backend](backend/README.md)

@@ -1,10 +1,10 @@
-# One-step PC setup for Daily Rep. Safe to run again: every step checks first and skips what is already done,
-# so it also repairs a broken install. Start it with setup.cmd (double-click) or:
-#   powershell -ExecutionPolicy Bypass -File setup.ps1
+# One-step PC setup for Daily Rep: installs, repairs and updates. Safe to run again: every step checks first
+# and skips what is already done. Start it with setup.cmd in the project folder (double-click), or:
+#   powershell -ExecutionPolicy Bypass -File backend\scripts\setup.ps1
 #   -AddAndroidIp  adds this PC's IP to an existing install, for Android phones that can't find '.local' names.
 param([switch]$AddAndroidIp)
 $ErrorActionPreference = 'Stop'
-$repo = $PSScriptRoot
+$repo = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $frontend = Join-Path $repo 'frontend'
 $backend = Join-Path $repo 'backend'
 
@@ -77,6 +77,34 @@ try {
 
     Write-Host 'Daily Rep setup' -ForegroundColor Cyan
     Write-Host 'Every step checks first, so running this again is safe.'
+
+    # 0 -------------------------------------------------------------------------------------------
+    # WHY: one button for install, repair and update; updating is just "newest code, then the usual steps".
+    Write-Step 'Newest version'
+    if ((Test-Path (Join-Path $repo '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+        Push-Location $repo
+        try {
+            $before = git rev-parse HEAD
+            $ErrorActionPreference = 'Continue'
+            # --ff-only: never merge or overwrite files you changed yourself.
+            # Git's stderr arrives as PowerShell error records; keep their plain text and drop blank lines
+            # (which PowerShell 5.1 renders as "System.Management.Automation.RemoteException").
+            $pullOutput = (git pull --ff-only 2>&1 | ForEach-Object { "$_".Trim() } |
+                Where-Object { $_ -and $_ -notmatch '^System\.Management\.Automation' } | Select-Object -First 2) -join "`n   "
+            $pullCode = $LASTEXITCODE
+            $ErrorActionPreference = 'Stop'
+            if ($pullCode -ne 0) {
+                Write-Warn "Couldn't download the newest version, so carrying on with this one. Git said:"
+                Write-Note $pullOutput.Trim()
+            }
+            elseif ((git rev-parse HEAD) -ne $before) { Write-Ok 'Updated to the newest version' }
+            else { Write-Ok 'Already the newest version' }
+        }
+        finally { Pop-Location }
+    }
+    else {
+        Write-Note 'Not a git download (ZIP): to update, download the new ZIP and run setup.cmd in it.'
+    }
 
     # 1 -------------------------------------------------------------------------------------------
     Write-Step '1/7  Tools'
