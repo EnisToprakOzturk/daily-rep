@@ -59,8 +59,8 @@ describe('importer.plan', () => {
     await db.exercises.bulkAdd([ex('Pull-up'), ex('Plank', { kind: 'time' })]);
     const plan = await importer().plan(docOf(['A', [it_('Pull-up', { reps: null, seconds: 30 }), it_('plank')]]), {});
     expect(plan.errors).toEqual([
-      '"Pull-up" is a reps exercise but Claude gave seconds',
-      '"Plank" is a timed exercise but Claude gave reps',
+      '"Pull-up" is a reps exercise but the AI gave seconds',
+      '"Plank" is a timed exercise but the AI gave reps',
     ]);
   });
 

@@ -41,12 +41,12 @@ describe('parseImport', () => {
   });
 
   it('rejects text with no JSON', () => {
-    expect(errors('hello there')).toEqual(["That doesn't look like JSON from Claude. Paste the whole reply."]);
-    expect(errors('{ not json }')).toEqual(["That doesn't look like JSON from Claude. Paste the whole reply."]);
+    expect(errors('hello there')).toEqual(["That doesn't look like JSON from an AI chat. Paste the whole reply."]);
+    expect(errors('{ not json }')).toEqual(["That doesn't look like JSON from an AI chat. Paste the whole reply."]);
   });
 
   it('rejects a wrong format', () => {
-    expect(errors(doc([routine([item()])], { format: 'other/2' }))).toEqual(['Unknown format "other/2". Ask Claude to use format daily-rep/1.']);
+    expect(errors(doc([routine([item()])], { format: 'other/2' }))).toEqual(['Unknown format "other/2". Ask the AI to use format daily-rep/1.']);
   });
 
   it('requires routines with names and exercises', () => {

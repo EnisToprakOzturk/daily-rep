@@ -1,6 +1,6 @@
-// Reads a routine plan pasted from a Claude chat. The format is the one described in
-// services/export/claudeJson.ts (CLAUDE_INSTRUCTIONS); keep the two in step.
-import { FORMAT } from '../export/claudeJson';
+// Reads a routine plan pasted from an AI chat. The format is the one described in
+// services/export/aiExport.ts (AI_INSTRUCTIONS); keep the two in step.
+import { FORMAT } from '../export/aiExport';
 
 export interface ImportItem {
   exercise: string;
@@ -17,7 +17,7 @@ export interface ImportDoc { routines: ImportRoutine[] }
 export type ParseResult = { ok: true; doc: ImportDoc; warnings: string[] } | { ok: false; errors: string[] };
 
 const MAX_ERRORS = 10;
-const NOT_JSON = "That doesn't look like JSON from Claude. Paste the whole reply.";
+const NOT_JSON = "That doesn't look like JSON from an AI chat. Paste the whole reply.";
 const DEFAULT_REST = 90;
 const TOP_KEYS = new Set(['format', 'routines']);
 const ROUTINE_KEYS = new Set(['name', 'exercises']);
@@ -38,7 +38,7 @@ function tryParse(text: string): unknown {
   }
 }
 
-// Claude usually wraps the JSON in a sentence and a ```json fence. Fenced blocks are tried first, last one
+// AI chats usually wrap the JSON in a sentence and a ```json fence. Fenced blocks are tried first, last one
 // first, because prose can contain stray braces and a reply may offer several options (the final one wins).
 // Without a usable fence, the object is everything between the first "{" and the last "}".
 function extract(text: string): unknown {
@@ -125,7 +125,7 @@ export function parseImport(text: string): ParseResult {
   const data = extract(text);
   if (!isObj(data)) return { ok: false, errors: [NOT_JSON] };
   if (data.format !== FORMAT) {
-    return { ok: false, errors: [`Unknown format "${String(data.format)}". Ask Claude to use format ${FORMAT}.`] };
+    return { ok: false, errors: [`Unknown format "${String(data.format)}". Ask the AI to use format ${FORMAT}.`] };
   }
   const errors: string[] = [];
   const warnings: string[] = [];

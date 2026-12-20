@@ -4,7 +4,7 @@ import { useServices } from '../../services/container';
 import { buildExportViews } from '../../services/export/views';
 import { buildWorkbook } from '../../services/export/excel';
 import { shareFile } from '../../services/export/share';
-import { buildClaudeExport } from '../../services/export/claudeJson';
+import { buildAiExport } from '../../services/export/aiExport';
 import { todayLocal } from '../../lib/dates';
 import { logger } from '../../lib/logger';
 
@@ -52,13 +52,13 @@ export default function ExportSection() {
   }
 
   const phoneZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const claudeJson = async () => JSON.stringify(await buildClaudeExport(db, new Date(clock()), phoneZone()), null, 2);
+  const aiJson = async () => JSON.stringify(await buildAiExport(db, new Date(clock()), phoneZone()), null, 2);
 
-  async function copyForClaude() {
+  async function copyForAi() {
     setStatus(null);
     setError(null);
     try {
-      const text = claudeJson();
+      const text = aiJson();
       // WHY: Safari only allows clipboard writes during the tap. Reading the data takes an await, which
       // ends the tap, so where ClipboardItem exists it is handed the pending text instead of waiting first.
       if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
@@ -67,9 +67,9 @@ export default function ExportSection() {
       } else {
         await navigator.clipboard.writeText(await text);
       }
-      setStatus('Copied. Paste it into a Claude chat.');
+      setStatus('Copied. Paste it into an AI chat.');
     } catch (err) {
-      logger.error('ExportSection.copyForClaude', err);
+      logger.error('ExportSection.copyForAi', err);
       setError(COPY_FAILED);
     }
   }
@@ -78,7 +78,7 @@ export default function ExportSection() {
     setStatus(null);
     setError(null);
     try {
-      const file = new File([await claudeJson()], `daily-rep-${todayLocal(new Date(clock()))}.json`, { type: 'application/json' });
+      const file = new File([await aiJson()], `daily-rep-${todayLocal(new Date(clock()))}.json`, { type: 'application/json' });
       await share(file, 'JSON');
     } catch (err) {
       logger.error('ExportSection.shareJson', err);
@@ -105,11 +105,11 @@ export default function ExportSection() {
             setError(`Export failed: ${message(err)}`);
           });
         })}
-        {row('Copy for Claude', 'Paste into a Claude chat to review or plan your training', () => void copyForClaude())}
+        {row('Copy for AI', 'Paste into any AI chat to review or plan your training', () => void copyForAi())}
         {row('Share JSON file', 'The same data as a file, for saving or sending', () => void shareJson())}
         <Link to="/import" className="set-row set-row-btn" aria-label="Import routines">
           <span className="set-label">Import routines</span>
-          <span className="set-sub">Add routines from a JSON file, e.g. one Claude wrote</span>
+          <span className="set-sub">Add routines from a JSON file, e.g. one an AI chat wrote</span>
         </Link>
       </div>
       {status && <p className="set-note" role="status">{status}</p>}

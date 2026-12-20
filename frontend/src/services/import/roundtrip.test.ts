@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createAppServices } from '../container';
 import { makeTestDb } from '../../../test/fixtures';
-import { buildClaudeExport } from '../export/claudeJson';
+import { buildAiExport } from '../export/aiExport';
 import { parseImport } from './parse';
 
 const NOW = new Date(2026, 11, 19, 12, 0, 0).getTime();
@@ -19,7 +19,7 @@ describe('export → import round trip', () => {
     await s.routines.addItem(r.id, { exercise_id: plank.id, ...base, target_reps: null, target_seconds: 45 });
     await s.routines.groupSuperset([a.id, b.id], 3);
 
-    const exported = await buildClaudeExport(s.db, new Date(NOW), 'Europe/Istanbul');
+    const exported = await buildAiExport(s.db, new Date(NOW), 'Europe/Istanbul');
     const parsed = parseImport(`Sure!\n\`\`\`json\n${JSON.stringify(exported, null, 2)}\n\`\`\``);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
@@ -30,7 +30,7 @@ describe('export → import round trip', () => {
     expect(plan.weightChanges).toEqual([]);
     const { routineIds } = await s.importer.apply(parsed.doc, {});
 
-    const again = await buildClaudeExport(s.db, new Date(NOW), 'Europe/Istanbul');
+    const again = await buildAiExport(s.db, new Date(NOW), 'Europe/Istanbul');
     const copy = again.routines.find((x) => x.name === 'Upper (Dec 19)')!;
     expect(copy.exercises).toEqual(exported.routines[0].exercises);
     expect(routineIds).toHaveLength(1);

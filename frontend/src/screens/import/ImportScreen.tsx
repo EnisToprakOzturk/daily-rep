@@ -139,8 +139,8 @@ export default function ImportScreen() {
     <main className="import">
       <Link to="/settings" className="back-btn"><span className="chev" aria-hidden="true">‹</span>Back</Link>
       <h1>Import routines</h1>
-      <p className="muted">Paste Claude's whole reply. Each routine is added as a new one; nothing you have is changed except exercise weights you confirm.</p>
-      <textarea aria-label="Claude's reply" rows={12} value={text} onChange={(e) => setText(e.target.value)} />
+      <p className="muted">Paste the AI's whole reply. Each routine is added as a new one; nothing you have is changed except exercise weights you confirm.</p>
+      <textarea aria-label="The AI's reply" rows={12} value={text} onChange={(e) => setText(e.target.value)} />
       <button type="button" className="primary" disabled={!text.trim()} onClick={() => void check()}>Check</button>
       {parseErrors.length > 0 && (
         <ul className="form-error" role="alert">{parseErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>

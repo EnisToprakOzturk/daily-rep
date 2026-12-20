@@ -3,7 +3,7 @@ import { makeTestDb } from '../../../test/fixtures';
 import { newRow } from '../../db/rows';
 import type { DailyRepDB } from '../../db/database';
 import type { Exercise, Routine, RoutineExercise, SetLog, WorkoutSession } from '../../db/types';
-import { CLAUDE_INSTRUCTIONS, FORMAT, buildClaudeExport } from './claudeJson';
+import { AI_INSTRUCTIONS, FORMAT, buildAiExport } from './aiExport';
 
 const NOW = new Date('2026-12-19T12:00:00.000Z');
 const DEL = '2026-12-01T00:00:00.000Z';
@@ -35,15 +35,15 @@ function keysDeep(v: unknown, out: string[] = []): string[] {
 
 beforeEach(() => { db = makeTestDb(); });
 
-describe('buildClaudeExport', () => {
+describe('buildAiExport', () => {
   it('has format, tz, exported_at and instructions', async () => {
-    const doc = await buildClaudeExport(db, NOW, 'Europe/Istanbul');
+    const doc = await buildAiExport(db, NOW, 'Europe/Istanbul');
     expect(doc.format).toBe(FORMAT);
     expect(FORMAT).toBe('daily-rep/1');
     expect(doc.tz).toBe('Europe/Istanbul');
     expect(doc.exported_at).toBe('2026-12-19T12:00:00.000Z');
-    expect(doc.instructions_for_claude).toBe(CLAUDE_INSTRUCTIONS);
-    expect(CLAUDE_INSTRUCTIONS).toContain('"format":"daily-rep/1"');
+    expect(doc.instructions_for_ai).toBe(AI_INSTRUCTIONS);
+    expect(AI_INSTRUCTIONS).toContain('"format":"daily-rep/1"');
   });
 
   it('exports per_side on exercises and right_seconds on history sets', async () => {
@@ -52,10 +52,10 @@ describe('buildClaudeExport', () => {
     await db.exercises.add(e);
     await db.workout_sessions.add(s);
     await db.set_logs.add(set(s, e, 1, { reps: null, target_reps: null, duration_seconds: 30, right_duration_seconds: 28 }));
-    const doc = await buildClaudeExport(db, NOW, 'Europe/Istanbul');
+    const doc = await buildAiExport(db, NOW, 'Europe/Istanbul');
     expect(doc.exercises[0]).toMatchObject({ name: 'Side plank', per_side: true });
     expect(doc.history[0].sets[0]).toMatchObject({ seconds: 30, right_seconds: 28 });
-    expect(CLAUDE_INSTRUCTIONS).toContain('"per_side": true');
+    expect(AI_INSTRUCTIONS).toContain('"per_side": true');
   });
 
   it('uses names, not ids', async () => {
@@ -67,7 +67,7 @@ describe('buildClaudeExport', () => {
     await db.routine_exercises.add(item(r, e, 0));
     await db.workout_sessions.add(s);
     await db.set_logs.add(set(s, e, 1, { weight_kg: 20 }));
-    const doc = await buildClaudeExport(db, NOW, 'Europe/Istanbul');
+    const doc = await buildAiExport(db, NOW, 'Europe/Istanbul');
     expect(keysDeep(doc).filter((k) => /id$/.test(k))).toEqual([]);
     expect(doc.exercises).toEqual([{ name: 'Pull-up', kind: 'reps', weight_kg: 20, per_side: false, notes: '' }]);
     expect(doc.routines).toEqual([{ name: 'Pull Day', exercises: [
@@ -87,7 +87,7 @@ describe('buildClaudeExport', () => {
       item(r, c, 2, { superset_group: 'g2' }), item(r, d, 3, { superset_group: 'g2' }),
       item(r, a, 0, { superset_group: 'g1' }), item(r, b, 1, { superset_group: 'g1' }),
     ]);
-    const doc = await buildClaudeExport(db, NOW, 'UTC');
+    const doc = await buildAiExport(db, NOW, 'UTC');
     expect(doc.routines[0].exercises.map((x) => [x.exercise, x.superset])).toEqual([
       ['A1', 'A'], ['A2', 'A'], ['B1', 'B'], ['B2', 'B'],
     ]);
@@ -99,7 +99,7 @@ describe('buildClaudeExport', () => {
       session('2026-10-24T11:00:00.000Z'), // 56 days before NOW, inside
       session('2026-10-20T08:00:00.000Z'), // outside
     ]);
-    const doc = await buildClaudeExport(db, NOW, 'UTC');
+    const doc = await buildAiExport(db, NOW, 'UTC');
     expect(doc.history.map((h) => h.date)).toEqual(['2026-10-24', '2026-12-10']);
   });
 
@@ -108,7 +108,7 @@ describe('buildClaudeExport', () => {
     await db.exercises.add({ ...ex('Gone'), deleted_at: DEL });
     await db.routines.add(r);
     await db.workout_sessions.add({ ...session('2026-12-18T08:00:00.000Z'), ended_at: null });
-    const doc = await buildClaudeExport(db, NOW, 'UTC');
+    const doc = await buildAiExport(db, NOW, 'UTC');
     expect(doc.exercises).toEqual([]);
     expect(doc.routines).toEqual([]);
     expect(doc.history).toEqual([]);

@@ -7,9 +7,9 @@ import { QUICK_WORKOUT } from './views';
 export const FORMAT = 'daily-rep/1';
 export const HISTORY_DAYS = 56;
 
-// Read by the other Claude chat, so it needs no explanation from the user. The reply format must match
+// Read by the AI chat the user pastes it into, so it needs no explanation from the user. The reply format must match
 // services/import/parse.ts exactly.
-export const CLAUDE_INSTRUCTIONS = [
+export const AI_INSTRUCTIONS = [
   'This is my training data from my workout app (daily-rep): my exercises with current weights, my routines, and my workouts from the last 8 weeks.',
   'When you suggest a new or changed plan, end your reply with ONE JSON object in exactly this format, which I will paste back into the app:',
   '{"format":"daily-rep/1","routines":[{"name":"Pull Day","exercises":[{"exercise":"Pull-up","sets":4,"reps":8,"rest_seconds":90,"superset":null,"weight_kg":22.5}]}]}',
@@ -23,9 +23,9 @@ export const CLAUDE_INSTRUCTIONS = [
   'Every routine you send is added as a new routine; nothing I have is overwritten.',
 ].join('\n');
 
-export interface ClaudeExport {
+export interface AiExport {
   format: typeof FORMAT;
-  instructions_for_claude: string;
+  instructions_for_ai: string;
   exported_at: string;
   tz: string;
   exercises: { name: string; kind: Exercise['kind']; weight_kg: number | null; per_side: boolean; notes: string }[];
@@ -41,7 +41,7 @@ export interface ClaudeExport {
 
 const supersetLabel = (n: number) => String.fromCharCode(65 + (n % 26)) + (n >= 26 ? String(Math.floor(n / 26)) : '');
 
-export async function buildClaudeExport(db: DailyRepDB, now: Date, tz: string): Promise<ClaudeExport> {
+export async function buildAiExport(db: DailyRepDB, now: Date, tz: string): Promise<AiExport> {
   const [exercises, routines, items, sessions, setLogs] = await Promise.all([
     db.exercises.toArray(), db.routines.toArray(), db.routine_exercises.toArray(),
     db.workout_sessions.toArray(), db.set_logs.toArray(),
@@ -91,7 +91,7 @@ export async function buildClaudeExport(db: DailyRepDB, now: Date, tz: string): 
 
   return {
     format: FORMAT,
-    instructions_for_claude: CLAUDE_INSTRUCTIONS,
+    instructions_for_ai: AI_INSTRUCTIONS,
     exported_at: now.toISOString(),
     tz,
     exercises: exercises

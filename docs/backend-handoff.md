@@ -95,7 +95,7 @@ Rules:
 - [x] Tests: PUT then GET round-trips the bytes. GET for an unknown id is 404. `has_photo=false` removes the file.
 
 ## B4: removed (2026-12-19)
-Export now happens on the phone, so it works away from home: Excel for reading and JSON for Claude (spec `docs/superpowers/specs/2026-12-19-backend-export-import-design.md`). The old contract is in git history (`git show c386c0a:docs/backend-handoff.md`).
+Export now happens on the phone, so it works away from home: Excel for reading and JSON for AI chats (spec `docs/superpowers/specs/2026-12-19-backend-export-import-design.md`). The old contract is in git history (`git show c386c0a:docs/backend-handoff.md`).
 
 ## B5: Running at home
 - [x] uvicorn on `127.0.0.1:8000`; Caddy (`frontend/Caddyfile`) serves the app and proxies `/api`. Both start at sign-in via Task Scheduler (`backend/scripts/install-autostart.ps1`).

@@ -1,16 +1,16 @@
 # Plan your training with AI
 
-Daily Rep can send your training to an AI chat (Claude, or any other chat assistant) and bring new routines back. You don't need an account in the app or any setup: it all works by copy and paste.
+Daily Rep can send your training to any AI chat assistant and bring new routines back. You don't need an account in the app or any setup: it all works by copy and paste.
 
 ```
  Daily Rep                         AI chat                          Daily Rep
- Settings → Copy for Claude  ──►   paste + ask for a plan   ──►    Settings → Import routines
+ Settings → Copy for AI      ──►   paste + ask for a plan   ──►    Settings → Import routines
  (your data + instructions)        reply ends with a routine        check → review → Import
 ```
 
 ## Step by step
 
-1. **Copy your data.** In the app: Settings → Your data → **Copy for Claude**. It copies:
+1. **Copy your data.** In the app: Settings → Your data → **Copy for AI**. It copies:
    - your exercises, with their current weights
    - your routines
    - your workouts from the **last 8 weeks**
@@ -41,13 +41,13 @@ You can also just talk about your training without importing anything. The data 
 - **Privacy:** what you paste goes to that AI service: your exercises (with their notes), routines, 8 weeks of workouts and your time zone. Habits, sleep, daily notes and photos are **not** included. Use an AI service you trust.
 - **Weights:** one weight per exercise. If the AI changes it, that change applies in every routine that uses the exercise. That's how progressive overload works in the app.
 - **Per-side exercises:** reps or seconds count for *each* side. The AI is told this.
-- **Other AI chats:** the instructions are inside the copied text, so most chat assistants follow them. If one answers without the routine code at the end, ask: *"Please end with the JSON in the format from my data."*
+- **Which AI chat:** any one works. The instructions are inside the copied text, so the AI knows the format without you explaining it. If it answers without the routine code at the end, ask: *"Please end with the JSON in the format from my data."*
 
 ## When import says no
 
 | Message | What to do |
 |---|---|
-| "That doesn't look like JSON from Claude" | You copied only part of the reply. Copy the whole message and try again. |
+| "That doesn't look like JSON from an AI chat" | You copied only part of the reply. Copy the whole message and try again. |
 | "needs reps or seconds" / "give either reps or seconds, not both" | Ask the AI to fix that exercise. Every exercise needs exactly one of the two. |
 | "superset … must be next to each other" or "same number of sets" | Ask the AI to fix the superset. Paired exercises must be listed together, with equal sets. |
 | "… has two different weights" | The same exercise got two weights. Ask the AI to use one. |
@@ -56,7 +56,7 @@ The quickest fix is usually to paste the error message back into the chat and as
 
 ## For developers: the format
 
-The reply must contain one JSON object like this (written by `frontend/src/services/export/claudeJson.ts`, read by `frontend/src/services/import/parse.ts`):
+The reply must contain one JSON object like this (written by `frontend/src/services/export/aiExport.ts`, read by `frontend/src/services/import/parse.ts`):
 
 ```json
 {

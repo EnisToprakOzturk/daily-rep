@@ -42,8 +42,8 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
       if (existing) {
         if (existing.kind !== kind) {
           const msg = existing.kind === 'reps'
-            ? `"${existing.name}" is a reps exercise but Claude gave seconds`
-            : `"${existing.name}" is a timed exercise but Claude gave reps`;
+            ? `"${existing.name}" is a reps exercise but the AI gave seconds`
+            : `"${existing.name}" is a timed exercise but the AI gave reps`;
           if (!errors.includes(msg)) errors.push(msg);
         }
         if (item.weight_kg !== null) {
@@ -59,7 +59,7 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
       const entry = newByKey.get(key) ?? { key, name: item.exercise, kind, weight_kg: null, per_side: false, kinds: new Set() };
       entry.kinds.add(kind);
       if (entry.weight_kg === null) entry.weight_kg = item.weight_kg;
-      // One mention is enough: Claude may only flag the first use of a new per-side exercise.
+      // One mention is enough: the AI may only flag the first use of a new per-side exercise.
       if (item.per_side === true) entry.per_side = true;
       newByKey.set(key, entry);
     }

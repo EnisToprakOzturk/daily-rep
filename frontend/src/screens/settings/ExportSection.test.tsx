@@ -50,17 +50,17 @@ describe('ExportSection: Excel', () => {
   });
 });
 
-describe('ExportSection: JSON for Claude', () => {
+describe('ExportSection: JSON for AI chats', () => {
   function stubClipboard(writeText: (t: string) => Promise<void>) {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   }
 
-  it('copies JSON on Copy for Claude', async () => {
+  it('copies JSON on Copy for AI', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     renderSection();
     stubClipboard(writeText); // after render: userEvent installs its own clipboard on first use
-    await userEvent.click(screen.getByRole('button', { name: 'Copy for Claude' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Copied. Paste it into a Claude chat.');
+    await userEvent.click(screen.getByRole('button', { name: 'Copy for AI' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Copied. Paste it into an AI chat.');
     const doc = JSON.parse(writeText.mock.calls[0][0] as string);
     expect(doc.format).toBe('daily-rep/1');
   });
@@ -68,7 +68,7 @@ describe('ExportSection: JSON for Claude', () => {
   it('shows fallback when clipboard fails', async () => {
     renderSection();
     stubClipboard(vi.fn().mockRejectedValue(new DOMException('denied', 'NotAllowedError')));
-    await userEvent.click(screen.getByRole('button', { name: 'Copy for Claude' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Copy for AI' }));
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't copy. Use Share JSON file instead.");
   });
 

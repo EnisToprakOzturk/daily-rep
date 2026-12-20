@@ -41,7 +41,7 @@ const reply = (items: object[], name = 'Pull Day') =>
 const item = (exercise: string, extra: object = {}) => ({ exercise, sets: 4, reps: 8, rest_seconds: 90, superset: null, ...extra });
 
 async function paste(text: string) {
-  const box = screen.getByRole('textbox', { name: "Claude's reply" });
+  const box = screen.getByRole('textbox', { name: "The AI's reply" });
   await userEvent.click(box);
   await userEvent.paste(text);
   await userEvent.click(screen.getByRole('button', { name: 'Check' }));
@@ -51,7 +51,7 @@ describe('ImportScreen', () => {
   it('shows parse errors', async () => {
     await setup();
     await paste('no json here');
-    expect(await screen.findByRole('alert')).toHaveTextContent("That doesn't look like JSON from Claude.");
+    expect(await screen.findByRole('alert')).toHaveTextContent("That doesn't look like JSON from an AI chat.");
   });
 
   it('shows saved name, new exercises and weight changes', async () => {
@@ -75,7 +75,7 @@ describe('ImportScreen', () => {
   it('disables Import when the plan has errors', async () => {
     await setup();
     await paste(reply([item('Pull-up', { reps: undefined, seconds: 30 })]));
-    expect(await screen.findByText('"Pull-up" is a reps exercise but Claude gave seconds')).toBeInTheDocument();
+    expect(await screen.findByText('"Pull-up" is a reps exercise but the AI gave seconds')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled();
   });
 
@@ -92,6 +92,6 @@ describe('ImportScreen', () => {
     const text = reply([item('Pull-up')]);
     await paste(text);
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('textbox', { name: "Claude's reply" })).toHaveValue(text);
+    expect(screen.getByRole('textbox', { name: "The AI's reply" })).toHaveValue(text);
   });
 });
