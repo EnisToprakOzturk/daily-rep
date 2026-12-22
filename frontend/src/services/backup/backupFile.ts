@@ -46,7 +46,11 @@ export async function buildBackup(db: DailyRepDB, meta: MetaRepo, now: Date, bui
   for (const name of DATA_TABLES) {
     const rows = (await db.table(name).toArray()) as Record<string, unknown>[];
     // _dirty is this phone's own sync bookkeeping; it means nothing on the device that restores the file.
-    tables[name] = rows.map(({ _dirty: _ignored, ...row }) => row);
+    tables[name] = rows.map((row) => {
+      const copy = { ...row };
+      delete copy._dirty;
+      return copy;
+    });
   }
   const photos: BackupPhoto[] = [];
   for (const p of await db.photos.toArray()) {

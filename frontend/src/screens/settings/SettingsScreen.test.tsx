@@ -145,11 +145,13 @@ describe('SettingsScreen', () => {
     expect(screen.getByRole('button', { name: 'Archive Workout' })).toBeInTheDocument();
   });
 
-  it('has no on-device backup: exporting data is the server /api/export', async () => {
+  // Reversed on 2026-12-22: the phone-only option needs an on-device backup, and the owner chose to show
+  // Back up in the PC version too (restore stays phone-only).
+  it('has an on-device Back up', async () => {
     renderScreen(make());
-    await screen.findByRole('heading', { name: 'Sync' });
-    expect(screen.queryByRole('button', { name: 'Export backup' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Backup' })).toBeNull();
+    expect(await screen.findByRole('heading', { name: 'Backup' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back up' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Restore/ })).toBeNull();
   });
 
   it('sync section: never + disabled when sync is null', async () => {

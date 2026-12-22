@@ -7,6 +7,7 @@ import type { Habit, Local } from '../../db/types';
 import type { Settings } from '../../db/repos/metaRepo';
 import './SettingsScreen.css';
 import ExportSection from './ExportSection';
+import BackupSection from './BackupSection';
 import { markAllForResend } from '../../services/sync/resend';
 import { normalizePairingCode, PAIRING_CODE_LENGTH } from '../../lib/pairing';
 
@@ -372,6 +373,7 @@ export default function SettingsScreen() {
         {habitError && <p className="form-error" role="alert">{habitError}</p>}
       </section>
 
+      <BackupSection />
       <ExportSection />
 
       <section>
