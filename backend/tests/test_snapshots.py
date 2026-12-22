@@ -44,3 +44,26 @@ def test_snapshot_failure_does_not_fail_sync(client, monkeypatch):
         raise OSError("disk full")
     monkeypatch.setattr(snapshots, "take_daily_snapshot", boom)
     sync(client, {"exercises": [exercise()]})
+
+
+def test_named_snapshot_keeps_three_and_ignores_daily(settings, client):
+    import os
+    import time
+
+    from app.snapshots import take_named_snapshot
+
+    settings.backups_dir.mkdir(parents=True, exist_ok=True)
+    daily = settings.backups_dir / "daily-rep-2026-11-01.sqlite3"
+    daily.write_bytes(b"daily")
+    base = time.time() - 100
+    for i, name in enumerate(["aaa", "bbb", "ccc"]):
+        p = settings.backups_dir / f"before-update-{name}.sqlite3"
+        p.write_bytes(b"old")
+        os.utime(p, (base + i, base + i))
+    path = take_named_snapshot(settings.db_path, settings.backups_dir, "ddd")
+    assert path == settings.backups_dir / "before-update-ddd.sqlite3"
+    with sqlite3.connect(path) as c:
+        assert c.execute("select count(*) from exercises").fetchone()[0] == 0
+    names = sorted(p.name for p in settings.backups_dir.glob("before-update-*.sqlite3"))
+    assert names == ["before-update-bbb.sqlite3", "before-update-ccc.sqlite3", "before-update-ddd.sqlite3"]
+    assert daily.exists()

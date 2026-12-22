@@ -6,10 +6,15 @@ while it is in use. Keep this module and those two free of third-party imports.
 """
 import json
 import logging
+import shutil
+import sqlite3
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Protocol
+
+from .config import Settings
+from .snapshots import take_named_snapshot
 
 log = logging.getLogger("dailyrep.updater")
 
@@ -77,3 +82,108 @@ def save_state(path: Path, state: dict) -> None:
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(state, indent=2), encoding="utf-8")
     tmp.replace(path)
+
+
+class StepFailed(Exception):
+    def __init__(self, step: str, detail: str):
+        super().__init__(f"{step} failed: {detail}")
+        self.step, self.detail = step, detail
+
+
+class Steps(Protocol):
+    def build(self, out_dir: Path) -> None: ...
+    def stop(self) -> None: ...
+    def sync_python(self) -> None: ...
+    def start(self) -> None: ...
+    def healthy(self) -> bool: ...
+
+
+def db_revision(db_path: Path) -> str | None:
+    if not db_path.exists():
+        return None
+    try:
+        with sqlite3.connect(db_path) as c:
+            row = c.execute("SELECT version_num FROM alembic_version").fetchone()
+        c.close()
+    except sqlite3.Error:
+        return None
+    return row[0] if row else None
+
+
+def _restore_db(snapshot: Path, db_path: Path) -> None:
+    # Stale WAL/SHM files from the newer version would be replayed over the restored copy.
+    for suffix in ("-wal", "-shm"):
+        Path(f"{db_path}{suffix}").unlink(missing_ok=True)
+    shutil.copyfile(snapshot, db_path)
+
+
+def apply(repo: Path, settings: Settings, target: str, steps: Steps, log: logging.Logger) -> tuple[bool, str]:
+    """Move to `target`, build, restart; on any failure put code, site and database back as they were."""
+    front = repo / "frontend"
+    dist, dist_next, dist_prev = front / "dist", front / "dist-next", front / "dist-prev"
+    old = git(repo, "rev-parse", "HEAD")
+    snapshot = take_named_snapshot(settings.db_path, settings.backups_dir, old[:12]) if settings.db_path.exists() else None
+    rev_before = db_revision(settings.db_path)
+    git(repo, "merge", "--ff-only", "--quiet", target)
+    log.info("moved code %s -> %s", old[:12], target[:12])
+    stopped = False
+    try:
+        shutil.rmtree(dist_next, ignore_errors=True)
+        # Built beside the live site, which keeps serving until the swap below.
+        steps.build(dist_next)
+        stopped = True
+        steps.stop()
+        steps.sync_python()
+        shutil.rmtree(dist_prev, ignore_errors=True)
+        if dist.exists():
+            dist.rename(dist_prev)
+        dist_next.rename(dist)
+        steps.start()
+        if not steps.healthy():
+            raise StepFailed("health check", "the backend didn't answer /api/health")
+    except (StepFailed, OSError, subprocess.CalledProcessError) as e:
+        failure = str(e) if isinstance(e, StepFailed) else f"{type(e).__name__}: {e}"
+        log.error("update to %s failed (%s); rolling back to %s", target[:12], failure, old[:12])
+        _rollback(repo, settings, steps, log, old, snapshot, rev_before, stopped)
+        return False, f"{failure}; rolled back to {old[:12]}"
+    shutil.rmtree(dist_prev, ignore_errors=True)
+    return True, f"updated to {target[:12]}"
+
+
+def _rollback(repo: Path, settings: Settings, steps: Steps, log: logging.Logger, old: str,
+              snapshot: Path | None, rev_before: str | None, stopped: bool) -> None:
+    front = repo / "frontend"
+    dist, dist_next, dist_prev = front / "dist", front / "dist-next", front / "dist-prev"
+    actions = [
+        ("reset code", lambda: git(repo, "reset", "--hard", "--quiet", old)),
+        ("restore site", lambda: _restore_dist(dist, dist_next, dist_prev)),
+    ]
+    if stopped:
+        # The old services kept running until the stop, so only then is there anything to undo past the code.
+        actions = [("stop", steps.stop), *actions,
+                   ("sync python", steps.sync_python),
+                   ("restore database", lambda: _restore_db_if_migrated(settings, snapshot, rev_before, log)),
+                   ("start", steps.start)]
+    # Each step is attempted even if an earlier one fails: getting as close to the old install as possible
+    # beats stopping halfway.
+    for name, action in actions:
+        try:
+            action()
+        except Exception as e:  # noqa: BLE001 - logged, and the next rollback step still runs
+            log.exception("rollback step '%s' failed: %s", name, e)
+
+
+def _restore_dist(dist: Path, dist_next: Path, dist_prev: Path) -> None:
+    shutil.rmtree(dist_next, ignore_errors=True)
+    if dist_prev.exists():
+        shutil.rmtree(dist, ignore_errors=True)
+        dist_prev.rename(dist)
+
+
+def _restore_db_if_migrated(settings: Settings, snapshot: Path | None, rev_before: str | None,
+                            log: logging.Logger) -> None:
+    # Only a migration makes the old code unable to read the database; otherwise keep anything synced meanwhile.
+    if snapshot is None or db_revision(settings.db_path) == rev_before:
+        return
+    _restore_db(snapshot, settings.db_path)
+    log.warning("database restored from %s", snapshot.name)

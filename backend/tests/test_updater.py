@@ -104,3 +104,147 @@ def test_state_round_trip_and_corrupt_file(tmp_path):
     assert load_state(path) == {"result": "up_to_date", "failed_sha": None}
     path.write_text("{not json")
     assert load_state(path) == {}
+
+
+# ---- apply -------------------------------------------------------------------------------------------------------
+import logging
+import sqlite3
+
+from app.config import Settings
+from app.updater import StepFailed, apply
+
+
+def _make_db(path: Path, revision: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(path) as c:
+        c.execute("create table alembic_version (version_num text)")
+        c.execute("insert into alembic_version values (?)", (revision,))
+        c.execute("create table notes (body text)")
+    c.close()
+
+
+def _rows(path: Path) -> list[str]:
+    with sqlite3.connect(path) as c:
+        rows = [r[0] for r in c.execute("select body from notes")]
+    c.close()
+    return rows
+
+
+def _revision(path: Path) -> str:
+    with sqlite3.connect(path) as c:
+        rev = c.execute("select version_num from alembic_version").fetchone()[0]
+    c.close()
+    return rev
+
+
+class FakeSteps:
+    def __init__(self, repo: Path, fail: str | None = None, healthy: bool = True, on_first_start=None):
+        self.repo, self.fail, self._healthy, self.on_first_start = repo, fail, healthy, on_first_start
+        self.calls: list[str] = []
+
+    def _step(self, name: str) -> None:
+        self.calls.append(name)
+        if self.fail == name:
+            raise StepFailed(name, "boom")
+
+    def build(self, out_dir: Path) -> None:
+        self._step("build")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "index.html").write_text(git(self.repo, "rev-parse", "HEAD"))
+
+    def stop(self) -> None:
+        self._step("stop")
+
+    def sync_python(self) -> None:
+        self._step("sync_python")
+
+    def start(self) -> None:
+        self._step("start")
+        if self.on_first_start and self.calls.count("start") == 1:
+            self.on_first_start()
+
+    def healthy(self) -> bool:
+        self.calls.append("healthy")
+        return self._healthy
+
+
+@pytest.fixture
+def installed(repos, tmp_path):
+    """A working install: the clone with a built dist and a database at its old revision."""
+    settings = Settings(home=tmp_path / "home")
+    _make_db(settings.db_path, "rev1")
+    dist = repos.work / "frontend" / "dist"
+    dist.mkdir(parents=True)
+    (dist / "index.html").write_text("old site")
+    return settings
+
+
+LOG = logging.getLogger("test")
+
+
+def test_apply_success_moves_head_and_swaps_dist(repos, installed):
+    target = repos.push_commit({"frontend/a.txt": "new"})
+    check(repos.work, {})
+    steps = FakeSteps(repos.work)
+    ok, message = apply(repos.work, installed, target, steps, LOG)
+    assert ok, message
+    assert git(repos.work, "rev-parse", "HEAD") == target
+    front = repos.work / "frontend"
+    assert (front / "dist" / "index.html").read_text() == target
+    assert not (front / "dist-prev").exists() and not (front / "dist-next").exists()
+    assert steps.calls == ["build", "stop", "sync_python", "start", "healthy"]
+    assert list(installed.backups_dir.glob("before-update-*.sqlite3"))
+
+
+def test_build_failure_keeps_old_site_and_head(repos, installed):
+    old = git(repos.work, "rev-parse", "HEAD")
+    target = repos.push_commit({"frontend/a.txt": "new"})
+    check(repos.work, {})
+    steps = FakeSteps(repos.work, fail="build")
+    ok, message = apply(repos.work, installed, target, steps, LOG)
+    assert not ok
+    assert "build failed" in message
+    assert git(repos.work, "rev-parse", "HEAD") == old
+    assert (repos.work / "frontend" / "dist" / "index.html").read_text() == "old site"
+    # Nothing was stopped, so nothing is restarted: the old site never went down.
+    assert steps.calls == ["build"]
+
+
+def test_unhealthy_rolls_back_code_and_dist(repos, installed):
+    old = git(repos.work, "rev-parse", "HEAD")
+    target = repos.push_commit({"frontend/a.txt": "new"})
+    check(repos.work, {})
+    steps = FakeSteps(repos.work, healthy=False)
+    ok, message = apply(repos.work, installed, target, steps, LOG)
+    assert not ok
+    assert git(repos.work, "rev-parse", "HEAD") == old
+    assert (repos.work / "frontend" / "dist" / "index.html").read_text() == "old site"
+    assert steps.calls.count("start") == 2
+
+
+def test_rollback_restores_db_when_revision_changed(repos, installed):
+    def migrate():
+        with sqlite3.connect(installed.db_path) as c:
+            c.execute("update alembic_version set version_num = 'rev2'")
+            c.execute("insert into notes values ('written by new version')")
+        c.close()
+
+    target = repos.push_commit({"frontend/a.txt": "new"})
+    check(repos.work, {})
+    ok, _ = apply(repos.work, installed, target, FakeSteps(repos.work, healthy=False, on_first_start=migrate), LOG)
+    assert not ok
+    assert _revision(installed.db_path) == "rev1"
+    assert _rows(installed.db_path) == []
+
+
+def test_rollback_keeps_db_when_revision_unchanged(repos, installed):
+    def write():
+        with sqlite3.connect(installed.db_path) as c:
+            c.execute("insert into notes values ('synced meanwhile')")
+        c.close()
+
+    target = repos.push_commit({"frontend/a.txt": "new"})
+    check(repos.work, {})
+    ok, _ = apply(repos.work, installed, target, FakeSteps(repos.work, healthy=False, on_first_start=write), LOG)
+    assert not ok
+    assert _rows(installed.db_path) == ["synced meanwhile"]
