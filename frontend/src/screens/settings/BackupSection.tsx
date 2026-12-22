@@ -166,7 +166,7 @@ export default function BackupSection({ reload = () => window.location.reload() 
         {phoneOnly && canUndo && (
           <button type="button" className="set-row set-row-btn" disabled={busy} aria-label="Undo last restore" onClick={() => void undo()}>
             <span className="set-label">Undo last restore</span>
-            <span className="set-sub">Puts back what was on this phone before the last restore</span>
+            <span className="set-sub">Puts back what was on this phone before your first restore</span>
           </button>
         )}
       </div>

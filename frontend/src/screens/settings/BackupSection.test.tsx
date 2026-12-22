@@ -157,6 +157,7 @@ describe('BackupSection restore (phone-only)', () => {
     await user.click(await screen.findByRole('button', { name: 'Replace' }));
     await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     expect(await screen.findByRole('button', { name: 'Undo last restore' })).toBeInTheDocument();
+    expect(screen.getByText('Puts back what was on this phone before your first restore')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back up' }));
     await screen.findByText('Backed up.');
     await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Undo last restore' })).toBeNull());
