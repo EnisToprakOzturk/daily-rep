@@ -63,7 +63,8 @@ export function parseBackup(text: string): ParsedBackup {
 }
 
 // One transaction: either the phone holds the whole backup afterwards, or it still holds what it had.
-async function replaceAll(db: DailyRepDB, meta: MetaRepo, backup: BackupFile): Promise<void> {
+// exactSettings (undo): put settings back exactly, removing them if the copy had none.
+async function replaceAll(db: DailyRepDB, meta: MetaRepo, backup: BackupFile, exactSettings = false): Promise<void> {
   // Decoded before the transaction: Dexie ends a transaction that awaits anything but its own tables.
   const photos = backup.photos.map((p) => ({ exercise_id: p.exercise_id, blob: base64ToBlob(p.data, p.type), uploaded: 0 as const }));
   const tables = [...DATA_TABLES.map((name) => db.table(name)), db.photos, db.meta];
@@ -83,19 +84,27 @@ async function replaceAll(db: DailyRepDB, meta: MetaRepo, backup: BackupFile): P
     await db.photos.bulkPut(photos);
     // Only settings come from a file: the pairing token, sync times and an active workout belong to this phone.
     if (backup.settings !== null && backup.settings !== undefined) await meta.set('settings', backup.settings);
+    else if (exactSettings) await db.meta.delete('settings');
   });
 }
 
+const expired = (copy: PreRestore, now: Date) => now.getTime() - Date.parse(copy.saved_at) > KEEP_UNDO_DAYS * DAY_MS;
+
 export async function applyRestore(db: DailyRepDB, meta: MetaRepo, backup: BackupFile, now: Date): Promise<void> {
-  const previous: PreRestore = { saved_at: now.toISOString(), backup: await buildBackup(db, meta, now, 'phone') };
-  await meta.set('pre_restore_backup', previous);
+  // Owner decision 2026-12-22: a second restore keeps the first undo copy. The restored files are still in
+  // iCloud/Drive and can be picked again; the data from before the first restore exists only in this copy.
+  const existing = await meta.get<PreRestore | null>('pre_restore_backup', null);
+  if (!existing || expired(existing, now)) {
+    const previous: PreRestore = { saved_at: now.toISOString(), backup: await buildBackup(db, meta, now, 'phone') };
+    await meta.set('pre_restore_backup', previous);
+  }
   await replaceAll(db, meta, backup);
 }
 
 export async function undoRestore(db: DailyRepDB, meta: MetaRepo): Promise<boolean> {
   const previous = await meta.get<PreRestore | null>('pre_restore_backup', null);
   if (!previous) return false;
-  await replaceAll(db, meta, previous.backup);
+  await replaceAll(db, meta, previous.backup, true);
   await meta.set('pre_restore_backup', null);
   return true;
 }
@@ -104,5 +113,5 @@ export async function undoRestore(db: DailyRepDB, meta: MetaRepo): Promise<boole
 export async function expirePreRestore(meta: MetaRepo, now: Date): Promise<void> {
   const previous = await meta.get<PreRestore | null>('pre_restore_backup', null);
   if (!previous) return;
-  if (now.getTime() - Date.parse(previous.saved_at) > KEEP_UNDO_DAYS * DAY_MS) await meta.set('pre_restore_backup', null);
+  if (expired(previous, now)) await meta.set('pre_restore_backup', null);
 }

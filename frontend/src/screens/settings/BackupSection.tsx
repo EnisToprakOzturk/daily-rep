@@ -45,6 +45,8 @@ export default function BackupSection({ reload = () => window.location.reload() 
       // A cancelled share sheet saved nothing, so it must not count as a backup.
       if (outcome === 'cancelled') return;
       await recordBackup(meta, new Date(clock()));
+      // A backup clears the undo copy, so the Undo button must go too.
+      if (phoneOnly) await loadUndo();
       setStatus('Backed up.');
     } catch (err) {
       if (err instanceof DOMException && err.name === 'NotAllowedError') {
@@ -104,6 +106,11 @@ export default function BackupSection({ reload = () => window.location.reload() 
     if (!confirm) return;
     const { backup } = confirm;
     setConfirm(null);
+    // Checked again here: a workout could have started (e.g. from another tab) while the dialog was open.
+    if (session.getState().mode !== 'idle') {
+      setError(BUSY_WORKOUT);
+      return;
+    }
     setBusy(true);
     try {
       await applyRestore(db, meta, backup, new Date(clock()));

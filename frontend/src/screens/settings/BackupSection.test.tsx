@@ -149,4 +149,27 @@ describe('BackupSection restore (phone-only)', () => {
     await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
     expect(await note(services)).toBe('mine');
   });
+  it('Undo last restore disappears after a Back up (the backup clears the undo copy)', async () => {
+    shareFile.mockResolvedValue('shared');
+    const { reload } = await renderPhone();
+    await pick(await backupText('from backup'));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Replace' }));
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole('button', { name: 'Undo last restore' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back up' }));
+    await screen.findByText('Backed up.');
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Undo last restore' })).toBeNull());
+  });
+
+  it('a workout started while the dialog is open blocks Replace', async () => {
+    const { services, reload } = await renderPhone();
+    await pick(await backupText('from backup'));
+    await screen.findByRole('dialog');
+    await services.session.getState().startQuick();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Replace' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Finish or end the workout first.');
+    expect(reload).not.toHaveBeenCalled();
+    expect(await note(services)).toBe('mine');
+  });
 });

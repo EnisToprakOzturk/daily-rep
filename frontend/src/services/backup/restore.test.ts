@@ -153,6 +153,39 @@ describe('applyRestore', () => {
   });
 });
 
+describe('restoring twice (owner decision 2026-12-22)', () => {
+  it('a second restore keeps the first undo copy, so undo returns to the data from before any restore', async () => {
+    const wrong = await backupOf('wrong');
+    const right = await backupOf('right');
+    const { db, meta } = await setup();
+    await seed(db, 'mine');
+    await applyRestore(db, meta, wrong, NOW);
+    await applyRestore(db, meta, right, new Date(NOW.getTime() + 60_000));
+    expect((await db.exercises.toArray()).map((e) => e.id)).toEqual(['e-right']);
+    await undoRestore(db, meta);
+    expect((await db.exercises.toArray()).map((e) => e.id)).toEqual(['e-mine']);
+  });
+
+  it('an expired undo copy is replaced by a new restore', async () => {
+    const { db, meta } = await setup();
+    await seed(db, 'now');
+    await meta.set('pre_restore_backup', { saved_at: '2026-12-01T00:00:00.000Z', backup: await backupOf('ancient') });
+    await applyRestore(db, meta, await backupOf('a'), NOW);
+    await undoRestore(db, meta);
+    expect((await db.exercises.toArray()).map((e) => e.id)).toEqual(['e-now']);
+  });
+});
+
+describe('undo and settings', () => {
+  it('undo removes restored settings when the phone had none before', async () => {
+    const { db, meta } = await setup();
+    await applyRestore(db, meta, await backupOf('a'), NOW);
+    expect(await meta.get('settings', 'default')).toEqual({ holdCountdown: 5, quickRestSeconds: 60 });
+    await undoRestore(db, meta);
+    expect(await meta.get('settings', 'default')).toBe('default');
+  });
+});
+
 describe('expirePreRestore', () => {
   it('expirePreRestore clears after 14 days, keeps before', async () => {
     const { meta } = await setup();
