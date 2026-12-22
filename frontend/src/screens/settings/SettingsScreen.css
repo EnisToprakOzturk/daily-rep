@@ -37,3 +37,11 @@
 .set-add-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .set-note { color: var(--muted); font-size: 0.85rem; margin: 8px 2px 0; }
 .settings .form-error { color: var(--warn); margin: 8px 2px 0; flex-basis: 100%; }
+
+/* Restore confirmation: raised panel over a dark backdrop; Cancel is first and filled, Replace is the outlined danger. */
+.set-dialog-backdrop { position: fixed; inset: 0; z-index: 10; background: rgba(10, 11, 13, 0.78); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.set-dialog { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 20px; padding: 20px 16px 14px; }
+.set-dialog-title { margin: 0 0 6px; font-size: 1.05rem; line-height: 1.35; }
+.set-dialog .set-primary { min-height: 52px; }
+.set-danger { background: transparent; color: var(--warn); border: 1px solid var(--warn); border-radius: 10px; font: inherit; font-weight: 600; min-height: 52px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -7,6 +7,7 @@ import { ServicesProvider, createAppServices } from './services/container';
 import { logger } from './lib/logger';
 import { startForegroundSync } from './services/foregroundSync';
 import { trackViewportGap } from './lib/viewportGap';
+import { expirePreRestore } from './services/backup/restore';
 
 async function boot(): Promise<void> {
   trackViewportGap();
@@ -34,6 +35,9 @@ async function boot(): Promise<void> {
       </ServicesProvider>
     </StrictMode>,
   );
+
+  // Non-blocking and separate from the boot try: a failure here only keeps the undo copy longer.
+  expirePreRestore(services.meta, new Date(services.clock())).catch((err: unknown) => logger.error('boot.expirePreRestore', err));
 
   // Non-blocking: the app must be usable instantly offline; the toast reports the outcome.
   services.sync?.syncNow().catch((err: unknown) => logger.error('boot.sync', err));
