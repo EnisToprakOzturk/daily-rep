@@ -18,6 +18,9 @@
 | Status: network "is Public" | Run `setup.cmd` again and answer **y** when it asks to set the network to Private. |
 | Status: "Backend health: not reachable" | Run `backend\scripts\start.ps1`. If that doesn't help, check the log above. |
 | Setup: "Couldn't download the newest version" | You changed project files yourself, or you're offline. Setup carries on with the version you have. To get updates again, undo your changes (`git status` shows them). |
+| Status: "Last update check … failed" | The new version didn't build or start, so the PC went back to the one you had; nothing to do. It tries again when a newer version comes out. Details: `%LOCALAPPDATA%\daily-rep\logs\update.log`. |
+| Status: "… needs_setup" | That version needs setup steps. Double-click `setup.cmd`. |
+| Status: "Last update check … dirty" | You changed project files yourself, so auto-update leaves the folder alone. Undo your changes (`git status` shows them). |
 
 ## On the phone
 

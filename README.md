@@ -94,7 +94,8 @@ More prompts, privacy notes and fixes for import errors: **[AI guide](docs/ai.md
 |---|---|
 | Away from home | Nothing to do. It works offline and syncs when you're back. |
 | PC restarted | Nothing to do. It starts when you sign in. |
-| Get the newest version and security fixes | Double-click **`setup.cmd`** again, say once a month. It updates the app *and* the tools it runs on (Caddy, Node.js, uv, mkcert), rebuilds and restarts. *(ZIP download: get the new ZIP and run `setup.cmd` in it.)* |
+| Get the newest version | Nothing to do. The PC updates the app itself every day at 04:00 (and 10 minutes after you sign in), and phones follow the next time they open it. If an update fails it goes back to the version you had. To turn this off: `setup.cmd -NoAutoUpdate` (`-AutoUpdate` turns it back on). |
+| Security fixes for the tools | Double-click **`setup.cmd`** again, say once a month, or when `backend\scripts\status.ps1` says a new version needs setup. It updates the tools the app runs on (Caddy, Node.js, uv, mkcert). *(ZIP download: no auto-update; get the new ZIP and run `setup.cmd` in it.)* |
 | Something's wrong | Double-click **`setup.cmd`** again (it repairs), or see **[Troubleshooting](docs/troubleshooting.md)** |
 | New phone, or lost one | **[Security](docs/security.md)** → "Lost a phone" |
 
