@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SessionStep } from '../../services/sequencer';
 import { exerciseName, useExercise } from './exerciseHooks';
 import { groupBlocks, groupRemaining, type RemainingGroup } from './format';
@@ -20,6 +20,12 @@ function Row({ group }: { group: RemainingGroup }) {
 // leaving it out made the first move look one set short of its partner.
 export default function ComingUp({ left }: { left: SessionStep[] }) {
   const [open, setOpen] = useState(false);
+  const listRef = useRef<HTMLUListElement>(null);
+  // WHY: on an iPhone the toggle sits at the bottom edge of the rest screen, so the list opened below the
+  // screen and the tap looked like it did nothing. 'nearest' scrolls only as far as needed.
+  useEffect(() => {
+    if (open) listRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  }, [open]);
   // Only the up-next set left: Up next already says everything.
   if (left.length <= 1) return null;
   const groups = groupRemaining(left);
@@ -33,7 +39,7 @@ export default function ComingUp({ left }: { left: SessionStep[] }) {
         <svg className="chev" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
       </button>
       {open && (
-        <ul className="coming-up-list" data-testid="coming-up">
+        <ul ref={listRef} className="coming-up-list" data-testid="coming-up">
           {groupBlocks(groups, (g) => g.step.supersetGroup).map((block) => {
             const rows = block.map((g) => <Row key={`${g.step.routineExerciseId}|${g.step.exerciseId}`} group={g} />);
             if (block.length === 1) return rows;

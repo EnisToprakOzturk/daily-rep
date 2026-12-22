@@ -397,6 +397,23 @@ describe('SessionScreen — RestView', () => {
     expect(screen.queryByTestId('coming-up')).not.toBeInTheDocument();
   });
 
+  // On an iPhone the toggle sits at the bottom edge of the rest screen, so the opened list landed below
+  // it and the tap looked like it did nothing.
+  it('opening Show remaining scrolls the list into view', async () => {
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
+    try {
+      const { s } = await seedDips();
+      await state(s).completeReps(10);
+      renderSession(s);
+      await userEvent.setup().click(await screen.findByRole('button', { name: /Show remaining/ }));
+      await vi.waitFor(() => expect(scrolled).toContain(screen.getByTestId('coming-up')));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('a superset shows the same sets left for both moves after a round', async () => {
     const s = newServices();
     const a = await mkExercise(s, 'Pull-ups', 'reps');

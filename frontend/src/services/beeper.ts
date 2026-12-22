@@ -38,11 +38,21 @@ export function createWebBeeper(host: AudioHost = window as unknown as AudioHost
   let ctx: AudioContext | null = null;
 
   function context(): AudioContext | null {
-    if (ctx) return ctx;
+    // A closed context can never play again; start a fresh one.
+    if (ctx && ctx.state !== 'closed') return ctx;
     const Ctor = host.AudioContext ?? host.webkitAudioContext;
     if (!Ctor) return null;
     ctx = new Ctor();
     return ctx;
+  }
+
+  // WHY any non-running state, not just 'suspended': iOS reports 'interrupted' after a notification, Siri,
+  // another app's audio or the screen going off took the audio over, and stays there until resumed.
+  // A refused resume (no tap yet) is logged; the tone is still scheduled and plays once audio is back.
+  function wake(c: AudioContext, fn: string): void {
+    if (c.state === 'running') return;
+    const state = c.state;
+    c.resume().catch((err: unknown) => logger.error(fn, err, { step: 'resume', state }));
   }
 
   function tone(c: AudioContext, hz: number, start: number, length: number): void {
@@ -70,7 +80,7 @@ export function createWebBeeper(host: AudioHost = window as unknown as AudioHost
       }
       try {
         const c = context();
-        if (c && c.state === 'suspended') void c.resume();
+        if (c) wake(c, 'beeper.unlock');
       } catch (err) {
         logger.error('beeper.unlock', err);
       }
@@ -82,6 +92,7 @@ export function createWebBeeper(host: AudioHost = window as unknown as AudioHost
         nav.vibrate?.(VIBRATE_MS);
         const c = context();
         if (!c) return;
+        wake(c, 'beeper.beep');
         tone(c, BEEP_HZ, c.currentTime, BEEP_S);
       } catch (err) {
         logger.error('beeper.beep', err);
@@ -93,6 +104,7 @@ export function createWebBeeper(host: AudioHost = window as unknown as AudioHost
         nav.vibrate?.(VIBRATE_MS * 2);
         const c = context();
         if (!c) return;
+        wake(c, 'beeper.done');
         // Rising two-note chime: different enough from the 3-2-1 ticks to mean "finished".
         DONE_HZ.forEach((hz, i) => tone(c, hz, c.currentTime + i * DONE_NOTE_S, DONE_NOTE_S));
       } catch (err) {
