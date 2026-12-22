@@ -1,0 +1,51 @@
+name: Publish phone-only app
+
+# Builds the phone-only version (no PC, data stays on the phone) and serves it at
+# https://enistoprakozturk.github.io/daily-rep/ . The PC version is unaffected.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One publish at a time; a newer push waits instead of cancelling a deploy halfway.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      # WHY: the tests gate publishing. Friends' phones update from this site, so a red suite must never ship.
+      - run: npx vitest run
+      # postbuild:phone copies index.html to 404.html. WHY: GitHub Pages has no app routing, so a first visit to a
+      # deep link such as /daily-rep/settings gets 404.html, which is the app itself and opens the right screen.
+      - run: npm run build:phone
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
