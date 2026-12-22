@@ -2,9 +2,24 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'pause-if-explorer.ps1')
 $problems = 0
 
-foreach ($n in 'DailyRep Backend', 'DailyRep Caddy') {
+foreach ($n in 'DailyRep Backend', 'DailyRep Caddy', 'DailyRep Update') {
     $t = Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue
-    if ($t) { Write-Host "$n : $($t.State)" } else { Write-Host "$n : not installed (run install-autostart.ps1)" }
+    if ($t) { Write-Host "$n : $($t.State)" } else { Write-Host "$n : not installed (run setup.cmd)" }
+}
+
+$dataHome = if ($env:DAILYREP_HOME) { $env:DAILYREP_HOME } else { Join-Path $env:LOCALAPPDATA 'daily-rep' }
+$statePath = Join-Path $dataHome 'update-state.json'
+if (Test-Path $statePath) {
+    try {
+        $u = Get-Content $statePath -Raw -Encoding utf8 | ConvertFrom-Json
+        $line = "Last update check: $($u.last_check) - $($u.result): $($u.message)"
+        if ($u.result -in 'failed', 'needs_setup') {
+            Write-Host "$line (details: $(Join-Path $dataHome 'logs\update.log'))" -ForegroundColor Yellow
+            $problems++
+        }
+        else { Write-Host $line }
+    }
+    catch { Write-Host "Last update check: unreadable ($($_.Exception.Message))" -ForegroundColor Yellow }
 }
 
 $hostName = [Environment]::GetEnvironmentVariable('DAILYREP_HOST', 'User')

@@ -2,7 +2,8 @@
 # and skips what is already done. Start it with setup.cmd in the project folder (double-click), or:
 #   powershell -ExecutionPolicy Bypass -File backend\scripts\setup.ps1
 #   -AddAndroidIp  adds this PC's IP to an existing install, for Android phones that can't find '.local' names.
-param([switch]$AddAndroidIp)
+#   -NoAutoUpdate  turns off the daily self-update (it stays off on later runs); -AutoUpdate turns it back on.
+param([switch]$AddAndroidIp, [switch]$NoAutoUpdate, [switch]$AutoUpdate)
 $ErrorActionPreference = 'Stop'
 $repo = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $frontend = Join-Path $repo 'frontend'
@@ -278,6 +279,11 @@ try {
     # 6 -------------------------------------------------------------------------------------------
     Write-Step '6/7  Starting it (and at every sign-in from now on)'
     $scripts = Join-Path $backend 'scripts'
+    # WHY a file, not just the switch: a plain re-run of setup must not quietly turn auto-update back on.
+    $dataHome = if ($env:DAILYREP_HOME) { $env:DAILYREP_HOME } else { Join-Path $env:LOCALAPPDATA 'daily-rep' }
+    $autoOff = Join-Path $dataHome 'auto-update-off'
+    if ($NoAutoUpdate) { New-Item -ItemType Directory -Force $dataHome | Out-Null; Set-Content -Path $autoOff -Value 'off' -Encoding utf8 }
+    if ($AutoUpdate) { Remove-Item $autoOff -ErrorAction SilentlyContinue }
     Invoke-Checked 'install-autostart' { powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'install-autostart.ps1') }
     powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'stop.ps1') | Out-Null
     Invoke-Checked 'start' { powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'start.ps1') }
@@ -288,6 +294,8 @@ try {
     }
     if (-not $healthy) { throw "The backend didn't start. See %LOCALAPPDATA%\daily-rep\logs\backend.log, or run backend\scripts\status.ps1." }
     Write-Ok 'Running'
+    if (Test-Path $autoOff) { Write-Note 'Auto-update: off (setup.cmd -AutoUpdate turns it on)' }
+    else { Write-Ok 'Auto-update: on (daily at 04:00)' }
 
     # 7 -------------------------------------------------------------------------------------------
     Write-Step '7/7  Pairing code'

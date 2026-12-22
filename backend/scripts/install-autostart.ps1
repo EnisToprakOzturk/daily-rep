@@ -1,13 +1,15 @@
-# Registers two Task Scheduler tasks that start at sign-in, hidden:
-#   "DailyRep Backend" (FastAPI on 127.0.0.1:8000) and "DailyRep Caddy" (HTTPS front door for the phone).
-# Re-running replaces them. -Uninstall removes both.
+# Registers Task Scheduler tasks, all hidden:
+#   "DailyRep Backend" (FastAPI on 127.0.0.1:8000) and "DailyRep Caddy" (HTTPS front door for the phone), at sign-in;
+#   "DailyRep Update" (app.updater: pulls, builds and restarts when there's a new version), daily at 04:00 and
+#   10 minutes after sign-in. It is left out, or removed, while the file <data folder>\auto-update-off exists.
+# Re-running replaces them. -Uninstall removes all three.
 param([switch]$Uninstall)
 
 $ErrorActionPreference = 'Stop'
 $repo = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $backendDir = Join-Path $repo 'backend'
 $frontendDir = Join-Path $repo 'frontend'
-$names = 'DailyRep Backend', 'DailyRep Caddy'
+$names = 'DailyRep Backend', 'DailyRep Caddy', 'DailyRep Update'
 
 function Write-Log([string]$msg) { Write-Host "[DEBUG] $(Get-Date -Format o) install-autostart: $msg" }
 
@@ -48,6 +50,28 @@ try {
         -Argument "--headless `"$caddy`" run"
     Register-ScheduledTask -TaskName 'DailyRep Caddy' -Action $front -Trigger $trigger -Settings $settings -Force | Out-Null
     Write-Log "registered 'DailyRep Caddy' ($frontendDir)"
+
+    # Same data folder rule as backend/app/config.py.
+    $dataHome = if ($env:DAILYREP_HOME) { $env:DAILYREP_HOME } else { Join-Path $env:LOCALAPPDATA 'daily-rep' }
+    if (Test-Path (Join-Path $dataHome 'auto-update-off')) {
+        if (Get-ScheduledTask -TaskName 'DailyRep Update' -ErrorAction SilentlyContinue) {
+            Unregister-ScheduledTask -TaskName 'DailyRep Update' -Confirm:$false
+        }
+        Write-Log "auto-update is off: 'DailyRep Update' not registered"
+    }
+    else {
+        $daily = New-ScheduledTaskTrigger -Daily -At '04:00'
+        $logon = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+        $logon.Delay = 'PT10M'
+        # WHY no restart-on-failure: a failed update already rolled back; the next trigger tries again.
+        $updSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) `
+            -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+        # WHY --no-project: the updater runs 'uv sync', which can't replace backend\.venv while running from it.
+        $update = New-ScheduledTaskAction -Execute $conhost -WorkingDirectory $backendDir `
+            -Argument "--headless `"$uv`" run --no-project python -m app.updater"
+        Register-ScheduledTask -TaskName 'DailyRep Update' -Action $update -Trigger $daily, $logon -Settings $updSettings -Force | Out-Null
+        Write-Log "registered 'DailyRep Update' (daily 04:00 and 10 min after sign-in)"
+    }
     Write-Log "done. They start at next sign-in; run scripts\start.ps1 to start them now."
 }
 catch {
