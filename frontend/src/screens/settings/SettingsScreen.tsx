@@ -159,7 +159,7 @@ function syncedText(iso: string | null): string {
 }
 
 export default function SettingsScreen() {
-  const { meta, habits, sync, db } = useServices();
+  const { meta, habits, sync, db, phoneOnly } = useServices();
   const [loaded, setLoaded] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [restText, setRestText] = useState(String(DEFAULT_SETTINGS.quickRestSeconds));
@@ -376,23 +376,25 @@ export default function SettingsScreen() {
       <BackupSection />
       <ExportSection />
 
-      <section>
-        <h2>Sync</h2>
-        <div className="set-group">
-          {sync && <PairingRow onPaired={doSync} />}
-          <div className="set-row">
-            <span className="set-label">Last synced: {syncedText(lastSynced)}</span>
-            <button type="button" className="set-text-btn" disabled={!sync || syncing} onClick={() => void doSync()}>Sync now</button>
+      {!phoneOnly && (
+        <section>
+          <h2>Sync</h2>
+          <div className="set-group">
+            {sync && <PairingRow onPaired={doSync} />}
+            <div className="set-row">
+              <span className="set-label">Last synced: {syncedText(lastSynced)}</span>
+              <button type="button" className="set-text-btn" disabled={!sync || syncing} onClick={() => void doSync()}>Sync now</button>
+            </div>
+            <button type="button" className="set-row set-row-btn" disabled={!sync || syncing} onClick={() => void resendAll()}
+              aria-label="Send everything again" aria-describedby="resend-why">
+              <span className="set-label">Send everything again</span>
+              <span className="set-sub" id="resend-why">Only needed after restoring the PC from a backup</span>
+            </button>
           </div>
-          <button type="button" className="set-row set-row-btn" disabled={!sync || syncing} onClick={() => void resendAll()}
-            aria-label="Send everything again" aria-describedby="resend-why">
-            <span className="set-label">Send everything again</span>
-            <span className="set-sub" id="resend-why">Only needed after restoring the PC from a backup</span>
-          </button>
-        </div>
-        {!sync && <p className="set-note">Sync not configured</p>}
-        {syncMsg && <p className="set-note" role="status">{syncMsg}</p>}
-      </section>
+          {!sync && <p className="set-note">Sync not configured</p>}
+          {syncMsg && <p className="set-note" role="status">{syncMsg}</p>}
+        </section>
+      )}
     </main>
   );
 }

@@ -16,6 +16,7 @@ import { logger } from '../lib/logger';
 import { createWebBeeper, type Beeper } from './beeper';
 import { createProgressService, type ProgressService } from './progress/progressService';
 import { createImporter, type Importer } from './import/plan';
+import { PHONE_ONLY } from '../lib/mode';
 
 export interface AppServices {
   db: DailyRepDB;
@@ -28,6 +29,8 @@ export interface AppServices {
   meta: ReturnType<typeof createMetaRepo>;
   session: ReturnType<typeof createSessionStore>;
   sync: SyncService | null;
+  // True in the github.io build: no PC, so no sync, and backup/restore are the safety net.
+  phoneOnly: boolean;
   clock: Clock;
   beeper: Beeper;
   importer: Importer;
@@ -46,6 +49,7 @@ export interface AppServicesOptions {
   fetchFn?: FetchFn;
   beeper?: Beeper;
   progress?: ProgressService;
+  phoneOnly?: boolean;
 }
 
 export function createAppServices(
@@ -70,12 +74,15 @@ export function createAppServices(
       sync?.syncNow().catch((err: unknown) => logger.error('session.onSaved.sync', err));
     },
   });
-  const api = createApiClient(options.apiBaseUrl, options.fetchFn, undefined, () => meta.get<string | null>('sync_token', null));
-  sync = createSyncService({ db, api, meta, clock });
+  const phoneOnly = options.phoneOnly ?? PHONE_ONLY;
+  if (!phoneOnly) {
+    const api = createApiClient(options.apiBaseUrl, options.fetchFn, undefined, () => meta.get<string | null>('sync_token', null));
+    sync = createSyncService({ db, api, meta, clock });
+  }
   const beeper = options.beeper ?? createWebBeeper();
   const importer = createImporter(db, clock);
   const progress = options.progress ?? createProgressService(db);
-  return { db, exercises, routines, habits, activity, dailyLogs, sessions, meta, session, sync, clock, beeper, importer, progress };
+  return { db, exercises, routines, habits, activity, dailyLogs, sessions, meta, session, sync, phoneOnly, clock, beeper, importer, progress };
 }
 
 const ServicesContext = createContext<AppServices | null>(null);

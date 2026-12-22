@@ -27,7 +27,8 @@ async function boot(): Promise<void> {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <ServicesProvider services={services}>
-        <BrowserRouter>
+        {/* BASE_URL is '/daily-rep/' in the github.io build; routes stay '/settings' etc. */}
+        <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
           <App />
         </BrowserRouter>
       </ServicesProvider>

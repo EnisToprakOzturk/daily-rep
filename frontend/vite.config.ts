@@ -2,7 +2,12 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+// `--mode phone` is the github.io build: served under /daily-rep/, so paths, the manifest and the service
+// worker scope all live there. The default build (the PC's Caddy) stays at /.
+export default defineConfig(({ mode }) => {
+  const base = mode === 'phone' ? '/daily-rep/' : '/';
+  return {
+  base,
   plugins: [
     react(),
     VitePWA({
@@ -14,7 +19,8 @@ export default defineConfig({
         display: 'standalone',
         background_color: '#17191C',
         theme_color: '#17191C',
-        start_url: '/',
+        start_url: base,
+        scope: base,
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -33,4 +39,5 @@ export default defineConfig({
     // Lets `npm run dev` reach the owner's local FastAPI with the same relative '/api' as production.
     proxy: { '/api': 'http://127.0.0.1:8000' },
   },
+  };
 });

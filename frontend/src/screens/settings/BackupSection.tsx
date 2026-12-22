@@ -7,7 +7,7 @@ import { logger } from '../../lib/logger';
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 export default function BackupSection() {
-  const { db, meta, clock } = useServices();
+  const { db, meta, clock, phoneOnly } = useServices();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,8 +48,7 @@ export default function BackupSection() {
 
   const backUp = () => run(async () => {
     const now = new Date(clock());
-    // TODO(Task 3): 'phone' in the phone-only build.
-    const backup = await buildBackup(db, meta, now, 'pc');
+    const backup = await buildBackup(db, meta, now, phoneOnly ? 'phone' : 'pc');
     await share(new File([JSON.stringify(backup)], backupFileName(now), { type: 'application/json' }));
   }, 'BackupSection.backUp');
 

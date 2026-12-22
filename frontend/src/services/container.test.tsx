@@ -41,3 +41,17 @@ describe('createAppServices sync wiring', () => {
     await waitFor(() => expect(s.sync!.isSyncing()).toBe(false));
   });
 });
+
+describe('createAppServices phone-only mode', () => {
+  it('phoneOnly services have no sync', () => {
+    const s = createAppServices(makeTestDb(), Date.now, { phoneOnly: true });
+    expect(s.phoneOnly).toBe(true);
+    expect(s.sync).toBeNull();
+  });
+
+  it('PC services keep sync', () => {
+    const s = createAppServices(makeTestDb(), Date.now, { apiBaseUrl: API });
+    expect(s.phoneOnly).toBe(false);
+    expect(s.sync).not.toBeNull();
+  });
+});

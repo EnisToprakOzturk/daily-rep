@@ -37,6 +37,14 @@ const fakeSync = (syncNow: SyncService['syncNow'], listeners = new Set<SyncStatu
 });
 const make = (sync: SyncService | null = null): AppServices => ({ ...createAppServices(makeTestDb(), () => NOW), sync });
 
+describe('SettingsScreen phone-only', () => {
+  it('hides Sync in phone-only', async () => {
+    renderScreen(createAppServices(makeTestDb(), () => NOW, { phoneOnly: true }));
+    expect(await screen.findByRole('heading', { name: 'Backup' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Sync' })).toBeNull();
+  });
+});
+
 describe('SettingsScreen', () => {
   it('offers only 3, 5, 10 for countdown and saves to meta', async () => {
     const s = make();
