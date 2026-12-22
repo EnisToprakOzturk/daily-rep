@@ -4,6 +4,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { ServicesProvider, createAppServices, type AppServices } from '../../services/container';
 import type { SyncService, SyncStatusListener } from '../../services/sync/types';
 import { makeTestDb } from '../../../test/fixtures';
+import { MemoryRouter } from 'react-router-dom';
 import BackupNotice from './BackupNotice';
 
 const NOW = Date.parse('2026-12-19T12:00:00.000Z');
@@ -66,5 +67,47 @@ describe('BackupNotice', () => {
     const { container } = renderNotice(s);
     await new Promise((r) => setTimeout(r, 20));
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('BackupNotice phone-only', () => {
+  const T = '2026-12-10T10:00:00.000Z';
+  const phone = () => createAppServices(makeTestDb(), () => NOW, { phoneOnly: true });
+  const renderPhone = (s: AppServices) =>
+    render(<ServicesProvider services={s}><MemoryRouter><BackupNotice /></MemoryRouter></ServicesProvider>);
+  const addData = (s: AppServices) =>
+    s.db.daily_logs.put({ id: 'd1', date: '2026-12-10', sleep_minutes: 400, note: '', updated_at: T, deleted_at: null, _dirty: 0 } as never);
+  const settle = () => new Promise((r) => setTimeout(r, 30));
+
+  it('phone-only: no notice before 7 days', async () => {
+    const s = phone();
+    await addData(s);
+    await s.meta.set('last_backup_at', new Date(NOW - 6 * DAY).toISOString());
+    renderPhone(s);
+    await settle();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('8 days shows Last backup 8 days ago with a link to Settings', async () => {
+    const s = phone();
+    await addData(s);
+    await s.meta.set('last_backup_at', new Date(NOW - 8 * DAY).toISOString());
+    renderPhone(s);
+    expect(await screen.findByRole('status')).toHaveTextContent('Last backup 8 days ago · Back up');
+    expect(screen.getByRole('link', { name: 'Back up' })).toHaveAttribute('href', '/settings');
+  });
+
+  it('no backup and no data shows nothing', async () => {
+    renderPhone(phone());
+    await settle();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('no backup with data shows No backup yet', async () => {
+    const s = phone();
+    await addData(s);
+    renderPhone(s);
+    expect(await screen.findByRole('status')).toHaveTextContent('No backup yet · Back up');
+    expect(screen.getByRole('link', { name: 'Back up' })).toHaveAttribute('href', '/settings');
   });
 });

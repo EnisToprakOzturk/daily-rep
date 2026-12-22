@@ -94,3 +94,4 @@
 
 /* Streak badge: pushed to the row's right edge so names stay aligned. */
 .habit-streak { margin-left: auto; color: var(--accent); font-size: 0.85rem; white-space: pre; }
+.backup-notice a { color: inherit; font-weight: 700; text-decoration: underline; }
