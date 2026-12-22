@@ -10,6 +10,7 @@ import TabIcon from './components/TabIcon';
 import { useServices } from './services/container';
 import ImportScreen from './screens/import/ImportScreen';
 import ProgressScreen from './screens/progress/ProgressScreen';
+import InstallGate from './components/InstallGate';
 import ExerciseProgress from './screens/progress/ExerciseProgress';
 
 const TABS = [
@@ -28,6 +29,8 @@ export default function App() {
 
   return (
     <div className="app">
+      {/* Phone-only build in a browser tab: install first (InstallGate passes through everywhere else). */}
+      <InstallGate>
       <main className="app-main">
         <Routes>
           <Route path="/" element={<TodayScreen />} />
@@ -52,6 +55,7 @@ export default function App() {
           ))}
         </nav>
       )}
+      </InstallGate>
       <SyncToast sync={sync} />
     </div>
   );

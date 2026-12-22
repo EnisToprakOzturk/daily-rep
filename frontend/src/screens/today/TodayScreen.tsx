@@ -10,6 +10,7 @@ import DayNav, { clampDay } from './DayNav';
 import { useSwipe } from '../../hooks/useSwipe';
 import { addDays } from '../../lib/dates';
 import BackupNotice from './BackupNotice';
+import { BROWSER_WARNING, useInBrowser } from '../../lib/installed';
 import './TodayScreen.css';
 
 // Today is for logging the day; starting a workout lives on the Routines screen.
@@ -30,6 +31,7 @@ export default function TodayScreen() {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     setPicked(next === today ? null : next);
   };
+  const inBrowser = useInBrowser();
   const swipe = useSwipe({ onLeft: () => goTo(addDays(date, 1)), onRight: () => goTo(addDays(date, -1)) });
 
   return (
@@ -41,6 +43,7 @@ export default function TodayScreen() {
         </Link>
       </header>
       <BackupNotice />
+      {inBrowser && <p className="browser-warning" role="note">{BROWSER_WARNING}</p>}
       {!isToday && (
         <button type="button" className="back-today" onClick={() => setPicked(null)}>Back to today</button>
       )}

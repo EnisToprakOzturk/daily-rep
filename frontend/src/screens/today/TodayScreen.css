@@ -83,7 +83,7 @@
 .today-header { margin-bottom: 12px; }
 .today-header.past h1 { color: var(--accent); }
 .back-today { display: block; width: 100%; min-height: 44px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: 12px; background: transparent; color: var(--accent); font: inherit; font-weight: 600; }
-.backup-notice {
+.backup-notice, .browser-warning {
   margin: 8px 0;
   padding: 8px 12px;
   border-radius: 8px;
