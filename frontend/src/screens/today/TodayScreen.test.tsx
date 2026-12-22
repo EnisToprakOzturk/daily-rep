@@ -610,6 +610,61 @@ describe('SleepNoteCard — collapsed sleep line', () => {
     expect(screen.getByLabelText('Sleep hours')).toBeInTheDocument();
   });
 
+  // iOS opens the keyboard only for a focus() made during the tap itself, not in a later effect.
+  it('tapping the line focuses hours during the tap', async () => {
+    await renderCard({ sleep_minutes: 450 });
+    const button = await line('7 h 30 m');
+    let focusedDuringTap: string | null = null;
+    // Runs after React's root listener in the same click dispatch, before any effect is flushed.
+    const spy = () => { focusedDuringTap = (document.activeElement as HTMLElement | null)?.getAttribute('aria-label') ?? null; };
+    window.addEventListener('click', spy);
+    try {
+      fireEvent.click(button);
+    } finally {
+      window.removeEventListener('click', spy);
+    }
+    expect(focusedDuringTap).toBe('Sleep hours');
+  });
+
+  // Locking the phone or switching apps doesn't reliably blur on iOS: the note typed at night must not be lost.
+  it('a typed note is saved when the app is hidden, without a blur', async () => {
+    const { services } = await renderCard();
+    await userEvent.setup().type(await enabled('Note'), 'Good day');
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      await vi.waitFor(async () => expect((await services.dailyLogs.get(D))?.note).toBe('Good day'));
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
+  it('typed sleep is saved when the app is hidden, without a blur', async () => {
+    const { services } = await renderCard();
+    await userEvent.setup().type(await enabled('Sleep hours'), '6');
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      await vi.waitFor(async () => expect((await services.dailyLogs.get(D))?.sleep_minutes).toBe(360));
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
+  it('hiding the app with nothing typed writes nothing', async () => {
+    const { services } = await renderCard();
+    await enabled('Note');
+    const upsert = vi.spyOn(services.dailyLogs, 'upsert');
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(upsert).not.toHaveBeenCalled();
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
   it('stored 0 minutes collapses to Slept 0 h 0 m', async () => {
     await renderCard({ sleep_minutes: 0 });
     expect(await line('0 h 0 m')).toBeInTheDocument();

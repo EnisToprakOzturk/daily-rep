@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FocusEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
 import type { LocalDate } from '../../db/types';
@@ -20,7 +21,10 @@ export default function SleepNoteCard({ date }: Props) {
   // True while the sleep inputs have focus, or after the line was tapped; it keeps them open mid-entry.
   const [editing, setEditing] = useState(false);
   const hoursRef = useRef<HTMLInputElement>(null);
-  const focusHours = useRef(false);
+  // Typed but not yet saved: iOS doesn't reliably blur when the phone locks or the app is switched,
+  // so these are saved when the page is hidden instead.
+  const sleepDirty = useRef(false);
+  const noteDirty = useRef(false);
 
   // WHY: saves are blocked until the current date's log has loaded, so stale text from the
   // previous day can never be written onto a new date after midnight.
@@ -33,6 +37,8 @@ export default function SleepNoteCard({ date }: Props) {
     setMinutes('');
     setNote('');
     setEditing(false);
+    sleepDirty.current = false;
+    noteDirty.current = false;
     dailyLogs.get(date).then((log) => {
       if (cancelled) return;
       if (log) {
@@ -49,6 +55,7 @@ export default function SleepNoteCard({ date }: Props) {
 
   async function saveSleep() {
     if (!ready) return;
+    sleepDirty.current = false;
     try {
       // WHY: both fields empty means "not recorded", which must stay distinct from 0 minutes.
       if (hours.trim() === '' && minutes.trim() === '') {
@@ -68,6 +75,7 @@ export default function SleepNoteCard({ date }: Props) {
 
   async function saveNote() {
     if (!ready) return;
+    noteDirty.current = false;
     try {
       await dailyLogs.upsert(date, { note });
     } catch (err) {
@@ -75,12 +83,24 @@ export default function SleepNoteCard({ date }: Props) {
     }
   }
 
+  const latest = useRef({ saveSleep, saveNote });
+  latest.current = { saveSleep, saveNote };
   useEffect(() => {
-    if (editing && focusHours.current) {
-      focusHours.current = false;
-      hoursRef.current?.focus();
-    }
-  }, [editing]);
+    const onHide = () => {
+      if (document.visibilityState !== 'hidden') return;
+      if (sleepDirty.current) void latest.current.saveSleep();
+      if (noteDirty.current) void latest.current.saveNote();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, []);
+
+  // WHY flushSync: iOS opens the keyboard only for a focus() made during the tap itself, so the inputs
+  // must be on screen before the handler returns, not after a later effect.
+  function openSleep() {
+    flushSync(() => setEditing(true));
+    hoursRef.current?.focus();
+  }
 
   // Moving from hours to minutes keeps focus inside, so only leaving both fields closes the card.
   function leaveSleep(e: FocusEvent<HTMLDivElement>) {
@@ -97,7 +117,7 @@ export default function SleepNoteCard({ date }: Props) {
     <section className="today-card sleep-note">
       {!showInputs && (
         <button type="button" className="sleep-line" aria-label={`Edit sleep, slept ${h} h ${m} m`}
-          onClick={() => { focusHours.current = true; setEditing(true); }}>
+          onClick={openSleep}>
           <span>Slept</span> <b>{h}</b> h <b>{m}</b> m
           <span className="sleep-edit" aria-hidden="true">✎</span>
         </button>
@@ -106,15 +126,15 @@ export default function SleepNoteCard({ date }: Props) {
         <div className="today-sleep" onFocus={() => setEditing(true)} onBlur={leaveSleep}>
           <span aria-hidden="true">Sleep</span>
           <input ref={hoursRef} type="number" inputMode="numeric" min={0} max={23} placeholder="h" aria-label="Sleep hours" disabled={!ready}
-            value={hours} onChange={(e) => setHours(e.target.value)} onBlur={() => void saveSleep()} />
+            value={hours} onChange={(e) => { sleepDirty.current = true; setHours(e.target.value); }} onBlur={() => void saveSleep()} />
           <span className="muted">h</span>
           <input type="number" inputMode="numeric" min={0} max={59} placeholder="m" aria-label="Sleep minutes" disabled={!ready}
-            value={minutes} onChange={(e) => setMinutes(e.target.value)} onBlur={() => void saveSleep()} />
+            value={minutes} onChange={(e) => { sleepDirty.current = true; setMinutes(e.target.value); }} onBlur={() => void saveSleep()} />
           <span className="muted">m</span>
         </div>
       )}
       <textarea aria-label="Note" disabled={!ready} placeholder="Note for the day" rows={2}
-        value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => void saveNote()} />
+        value={note} onChange={(e) => { noteDirty.current = true; setNote(e.target.value); }} onBlur={() => void saveNote()} />
     </section>
   );
 }
