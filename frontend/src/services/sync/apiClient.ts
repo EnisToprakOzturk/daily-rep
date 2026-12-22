@@ -1,6 +1,9 @@
 import { SyncError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import type { ApiClient, SyncRequest, SyncResponse } from './types';
+// Bytes rather than the Blob itself: a fetch from a different realm (undici under jsdom in tests)
+// stringifies a foreign Blob to "[object Blob]". Photos are ≤ 2 MB, so the copy is cheap.
+import { readBytes } from '../../lib/readBytes';
 
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 // Returns the pairing code from Settings, or null before the phone is paired.
@@ -32,18 +35,6 @@ async function errorFromResponse(res: Response): Promise<SyncError> {
   return new SyncError(detail, res.status);
 }
 
-// WHY: bytes rather than the Blob itself, because a fetch from a different realm (undici under jsdom
-// in tests) stringifies a foreign Blob to "[object Blob]". FileReader covers Blobs without arrayBuffer().
-// Photos are ≤ 2 MB, so the copy is cheap.
-function readBytes(blob: Blob): Promise<ArrayBuffer> {
-  if (typeof blob.arrayBuffer === 'function') return blob.arrayBuffer();
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as ArrayBuffer);
-    reader.onerror = () => reject(reader.error ?? new Error('Could not read photo'));
-    reader.readAsArrayBuffer(blob);
-  });
-}
 
 function isSyncResponse(body: unknown): body is SyncResponse {
   if (!body || typeof body !== 'object') return false;
