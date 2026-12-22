@@ -2,6 +2,17 @@
 
 **Start here:** double-click `setup.cmd` again. It skips what already works and repairs the rest. To see what's wrong without changing anything, double-click `backend\scripts\status.ps1`.
 
+## Phone-only (the github.io app)
+
+| Problem | Fix |
+|---|---|
+| The app is empty after adding it to the Home Screen | The Home Screen app has its own storage: data you entered in Safari or another browser tab doesn't move into it. If you have a backup, open Settings → **Restore from backup**. From now on, only use the Home Screen icon. |
+| The install guide ("Add Daily Rep to your Home Screen") shows inside the app | You opened it in the browser, not from the Home Screen. Close the browser tab and tap the Daily Rep icon on your Home Screen. |
+| "This backup is from a newer version of Daily Rep. Open the app once so it updates, then try again." | The backup was made by a newer app than the one on this phone. Close the app fully, open it again (it updates itself when online), then restore again. |
+| "That isn't a Daily Rep backup file." | Pick the file named `daily-rep-backup-<date>.json`. Exports from **Share JSON file** or Excel can't be restored. |
+| Restored the wrong file | Settings → **Undo last restore** puts back what was on the phone before your first restore (for 14 days, or until your next Back up). |
+| "Finish or end the workout first." when restoring | End or finish the workout, then restore. |
+
 ## On the PC
 
 | Problem | Fix |
