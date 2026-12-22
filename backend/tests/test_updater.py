@@ -248,3 +248,58 @@ def test_rollback_keeps_db_when_revision_unchanged(repos, installed):
     ok, _ = apply(repos.work, installed, target, FakeSteps(repos.work, healthy=False, on_first_start=write), LOG)
     assert not ok
     assert _rows(installed.db_path) == ["synced meanwhile"]
+
+
+# ---- run -----------------------------------------------------------------------------------------------------------
+from datetime import datetime
+
+from app.updater import run
+
+NOW = lambda: datetime(2026, 12, 22, 4, 0, 0)  # noqa: E731
+
+
+def _state(settings: Settings) -> dict:
+    return load_state(settings.home / "update-state.json")
+
+
+def test_run_records_success_and_clears_failed_sha(repos, installed):
+    save_state(installed.home / "update-state.json", {"failed_sha": "0" * 40})
+    target = repos.push_commit({"frontend/a.txt": "new"})
+    assert run(repos.work, installed, FakeSteps(repos.work), NOW) == 0
+    state = _state(installed)
+    assert state["result"] == "updated"
+    assert state["sha"] == target
+    assert state["failed_sha"] is None
+    assert state["last_check"] == "2026-12-22T04:00:00"
+
+
+def test_run_records_failure_sets_failed_sha_exit_1(repos, installed):
+    target = repos.push_commit({"frontend/a.txt": "new"})
+    assert run(repos.work, installed, FakeSteps(repos.work, fail="build"), NOW) == 1
+    state = _state(installed)
+    assert state["result"] == "failed"
+    assert state["failed_sha"] == target
+    assert "build failed" in state["message"]
+
+
+def test_failed_sha_is_not_retried(repos, installed):
+    repos.push_commit({"frontend/a.txt": "broken"})
+    run(repos.work, installed, FakeSteps(repos.work, fail="build"), NOW)
+    second = FakeSteps(repos.work)
+    assert run(repos.work, installed, second, NOW) == 0
+    assert second.calls == []
+    assert _state(installed)["result"] == "skip_failed"
+    repos.push_commit({"frontend/a.txt": "fixed"})
+    third = FakeSteps(repos.work)
+    assert run(repos.work, installed, third, NOW) == 0
+    assert "build" in third.calls
+
+
+def test_run_needs_setup_message(repos, installed):
+    before = git(repos.work, "rev-parse", "HEAD")
+    repos.push_commit({"SETUP_VERSION": "2\n"})
+    assert run(repos.work, installed, FakeSteps(repos.work), NOW) == 0
+    state = _state(installed)
+    assert state["result"] == "needs_setup"
+    assert state["message"] == "A new version needs setup: double-click setup.cmd."
+    assert git(repos.work, "rev-parse", "HEAD") == before

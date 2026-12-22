@@ -11,3 +11,5 @@ backend/logs/
 __pycache__/
 .venv/
 .pytest_cache/
+frontend/dist-next/
+frontend/dist-prev/

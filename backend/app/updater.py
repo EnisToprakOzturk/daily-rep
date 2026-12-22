@@ -9,11 +9,16 @@ import logging
 import shutil
 import sqlite3
 import subprocess
+import sys
+import time
+import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Literal, Protocol
 
-from .config import Settings
+from .config import BACKEND_DIR, Settings, get_settings
 from .snapshots import take_named_snapshot
 
 log = logging.getLogger("dailyrep.updater")
@@ -187,3 +192,103 @@ def _restore_db_if_migrated(settings: Settings, snapshot: Path | None, rev_befor
         return
     _restore_db(snapshot, settings.db_path)
     log.warning("database restored from %s", snapshot.name)
+
+
+def run(repo: Path, settings: Settings, steps: Steps, now: Callable[[], datetime]) -> int:
+    """One scheduled check: decide, maybe apply, record the outcome. Returns the process exit code."""
+    state_path = settings.home / "update-state.json"
+    state = load_state(state_path)
+    result = check(repo, state)
+    log.info("check: %s (%s)", result.decision, result.reason)
+    state.update(last_check=now().isoformat(timespec="seconds"), result=result.decision,
+                 sha=result.local, message=result.reason)
+    code = 0
+    if result.decision == "update" and result.remote:
+        ok, message = apply(repo, settings, result.remote, steps, log)
+        state.update(result="updated" if ok else "failed", message=message,
+                     sha=result.remote if ok else result.local)
+        # Remember a broken version so the next runs don't rebuild it every day; a newer push clears this.
+        state["failed_sha"] = None if ok else result.remote
+        code = 0 if ok else 1
+    state.setdefault("failed_sha", None)
+    save_state(state_path, state)
+    return code
+
+
+class WindowsSteps:
+    """The real build, stop/start and health check of a Windows install."""
+
+    def __init__(self, repo: Path):
+        self.repo = repo
+        self.scripts = repo / "backend" / "scripts"
+
+    def _run(self, step: str, args: list[str], cwd: Path) -> None:
+        try:
+            out = subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        except OSError as e:
+            raise StepFailed(step, f"couldn't run {args[0]}: {e}") from e
+        if out.returncode != 0:
+            tail = "\n".join((out.stdout + out.stderr).strip().splitlines()[-5:])
+            raise StepFailed(step, f"exit {out.returncode}: {tail}")
+
+    @staticmethod
+    def _exe(name: str) -> str:
+        # npm is npm.cmd on Windows; subprocess only finds it through its full path.
+        found = shutil.which(name)
+        if not found:
+            raise StepFailed(name, f"{name} isn't installed or isn't on PATH; run setup.cmd")
+        return found
+
+    def build(self, out_dir: Path) -> None:
+        npm, front = self._exe("npm"), self.repo / "frontend"
+        self._run("npm install", [npm, "install", "--no-audit", "--no-fund", "--loglevel=error"], front)
+        # npm appends these to the last command of the script, which is `vite build`.
+        self._run("build", [npm, "run", "build", "--", "--outDir", str(out_dir), "--emptyOutDir"], front)
+
+    def _script(self, step: str, name: str) -> None:
+        self._run(step, ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(self.scripts / name)],
+                  self.repo)
+
+    def stop(self) -> None:
+        self._script("stop", "stop.ps1")
+
+    def start(self) -> None:
+        self._script("start", "start.ps1")
+
+    def sync_python(self) -> None:
+        self._run("uv sync", [self._exe("uv"), "sync", "--quiet"], self.repo / "backend")
+
+    def healthy(self) -> bool:
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=2) as r:
+                    if json.load(r).get("status") == "ok":
+                        return True
+            except (OSError, ValueError):
+                pass
+            time.sleep(1)
+        return False
+
+
+def _setup_logging(settings: Settings) -> None:
+    settings.logs_dir.mkdir(parents=True, exist_ok=True)
+    handler = logging.FileHandler(settings.logs_dir / "update.log", encoding="utf-8")
+    handler.setFormatter(logging.Formatter("[%(levelname)s] %(asctime)s updater: %(message)s", "%Y-%m-%dT%H:%M:%S"))
+    log.addHandler(handler)
+    log.setLevel(logging.INFO)
+
+
+def main() -> int:
+    settings = get_settings()
+    _setup_logging(settings)
+    repo = BACKEND_DIR.parent
+    try:
+        return run(repo, settings, WindowsSteps(repo), datetime.now)
+    except Exception:  # noqa: BLE001 - a scheduled task has no console: the log is the only place errors show
+        log.exception("unexpected error during the update check")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
