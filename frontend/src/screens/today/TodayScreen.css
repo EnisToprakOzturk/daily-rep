@@ -6,6 +6,11 @@
 .today-card h2 { font-size: 0.85rem; color: var(--muted); margin: 0 0 8px; }
 .today-sleep { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .today-sleep .muted { font-size: 1rem; }
+/* Filled sleep: one tappable line, numbers in the same face as the inputs so it reads as the same field. */
+.sleep-line { display: flex; align-items: baseline; gap: 6px; width: 100%; min-height: 48px; margin-bottom: 12px; padding: 0 2px;
+  background: none; border: none; color: var(--text); font-size: 1rem; text-align: left; }
+.sleep-line b { font-family: var(--font-display); font-size: 1.6rem; font-weight: 800; }
+.sleep-edit { margin-left: auto; color: var(--muted); font-size: 1.1rem; }
 .today input, .today textarea { background: var(--surface); color: var(--text); border: 0; border-radius: 10px; padding: 10px; font: inherit; }
 .today-sleep input[type='number'] { width: 60px; height: 48px; text-align: center; font-family: var(--font-display); font-size: 1.6rem; font-weight: 800; -moz-appearance: textfield; }
 .today-sleep input::-webkit-inner-spin-button, .today-sleep input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

@@ -179,11 +179,10 @@ describe('TodayScreen', () => {
     await vi.waitFor(async () => {
       expect((await services.dailyLogs.get(todayLocal()))?.sleep_minutes).toBe(1439);
     });
-    // The input re-sync runs after the DB write resolves, so it must be awaited too.
-    await vi.waitFor(() => {
-      expect(screen.getByLabelText('Sleep hours')).toHaveValue(23);
-      expect(screen.getByLabelText('Sleep minutes')).toHaveValue(59);
-    });
+    // Focus left both fields, so the card shows what was stored; opening it shows the clamped inputs.
+    await user.click(await screen.findByRole('button', { name: 'Edit sleep, slept 23 h 59 m' }));
+    expect(screen.getByLabelText('Sleep hours')).toHaveValue(23);
+    expect(screen.getByLabelText('Sleep minutes')).toHaveValue(59);
   });
 
   it('saves null when both sleep fields are emptied', async () => {
@@ -228,7 +227,7 @@ describe('TodayScreen', () => {
       <ServicesProvider services={services}><SleepNoteCard date={d} /></ServicesProvider>
     );
     const { rerender } = render(ui('2026-11-11'));
-    await vi.waitFor(() => expect(screen.getByLabelText('Sleep hours')).toHaveValue(7));
+    expect(await screen.findByRole('button', { name: 'Edit sleep, slept 7 h 30 m' })).toBeInTheDocument();
     expect(screen.getByLabelText('Note')).toHaveValue('old');
     rerender(ui('2026-11-12'));
     await vi.waitFor(() => expect(screen.getByLabelText('Note')).toHaveValue(''));
@@ -526,5 +525,78 @@ describe('TodayScreen — swipe between days', () => {
     for (let i = 0; i < 8; i += 1) swipe(root, [100, 300], [300, 300]);
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Previous day' })).toBeDisabled());
     expect(heading()).toHaveTextContent(dayTitle(addDays(todayLocal(), -6), todayLocal()));
+  });
+});
+
+describe('SleepNoteCard — collapsed sleep line', () => {
+  const D = '2026-11-11';
+  async function renderCard(seed?: { sleep_minutes: number | null }, date = D) {
+    const services = createAppServices(makeTestDb());
+    if (seed) await services.dailyLogs.upsert(date, seed);
+    const ui = (d: string) => <ServicesProvider services={services}><SleepNoteCard date={d} /></ServicesProvider>;
+    const view = render(ui(date));
+    return { services, rerender: (d: string) => view.rerender(ui(d)) };
+  }
+  const line = (text: string) => screen.findByRole('button', { name: `Edit sleep, slept ${text}` });
+
+  it('collapses a stored sleep to one line', async () => {
+    await renderCard({ sleep_minutes: 450 });
+    expect(await line('7 h 30 m')).toHaveTextContent('Slept 7 h 30 m');
+    expect(screen.queryByLabelText('Sleep hours')).not.toBeInTheDocument();
+  });
+
+  it('tapping the line opens the inputs with the stored values', async () => {
+    await renderCard({ sleep_minutes: 450 });
+    await userEvent.setup().click(await line('7 h 30 m'));
+    expect(screen.getByLabelText('Sleep hours')).toHaveValue(7);
+    expect(screen.getByLabelText('Sleep minutes')).toHaveValue(30);
+    expect(screen.getByLabelText('Sleep hours')).toHaveFocus();
+  });
+
+  it('collapses after entering sleep once focus leaves both fields', async () => {
+    const { services } = await renderCard();
+    const user = userEvent.setup();
+    await user.type(await enabled('Sleep hours'), '7');
+    await user.tab();
+    await user.type(screen.getByLabelText('Sleep minutes'), '30');
+    await user.click(screen.getByLabelText('Note'));
+    expect(await line('7 h 30 m')).toBeInTheDocument();
+    expect((await services.dailyLogs.get(D))?.sleep_minutes).toBe(450);
+  });
+
+  it('does not collapse while moving from hours to minutes', async () => {
+    await renderCard();
+    const user = userEvent.setup();
+    await user.type(await enabled('Sleep hours'), '7');
+    await user.tab();
+    // Give the hours save time to land; the card must still be open.
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getByLabelText('Sleep minutes')).toHaveFocus();
+    expect(screen.queryByRole('button', { name: /Edit sleep/ })).not.toBeInTheDocument();
+  });
+
+  it('emptying both fields keeps the inputs', async () => {
+    const { services } = await renderCard({ sleep_minutes: 420 });
+    const user = userEvent.setup();
+    await user.click(await line('7 h 0 m'));
+    await user.clear(screen.getByLabelText('Sleep hours'));
+    await user.clear(screen.getByLabelText('Sleep minutes'));
+    await user.click(screen.getByLabelText('Note'));
+    await vi.waitFor(async () => expect((await services.dailyLogs.get(D))?.sleep_minutes).toBeNull());
+    expect(screen.getByLabelText('Sleep hours')).toBeInTheDocument();
+  });
+
+  it('stored 0 minutes collapses to Slept 0 h 0 m', async () => {
+    await renderCard({ sleep_minutes: 0 });
+    expect(await line('0 h 0 m')).toBeInTheDocument();
+  });
+
+  it("date change shows each day's own state", async () => {
+    const { rerender } = await renderCard({ sleep_minutes: 450 });
+    await line('7 h 30 m');
+    rerender('2026-11-12');
+    expect(await enabled('Sleep hours')).toBeInTheDocument();
+    rerender(D);
+    expect(await line('7 h 30 m')).toBeInTheDocument();
   });
 });
