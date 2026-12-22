@@ -14,6 +14,7 @@ For the maintainer. Git undoes the code, but four things live outside the repo: 
 1. On GitHub, open the **Actions** tab → **Publish phone-only app**.
 2. Click the last run that published a good version.
 3. Click **Re-run all jobs**. That build goes live again in about a minute.
+   GitHub only allows this for runs less than 30 days old. For an older run, skip to the next section (revert on `main`).
 4. Phones get it the next time they open the app.
 
 This puts the site back while `main` still has the bad change, so also do the next section: the next push to `main` publishes whatever `main` holds.

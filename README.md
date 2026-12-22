@@ -35,7 +35,7 @@ Your data is only on the phone, so a lost or broken phone loses it unless you ha
 Settings → **Back up** → save the file to **iCloud Drive** or **Google Drive**, not only on the phone. The app reminds you on Today when your last backup is a week old.
 
 ### New phone
-Open the link, add it to the Home Screen, then Settings → **Restore from backup** and pick your newest backup file. Restore replaces everything on that phone; if it was the wrong file, **Undo last restore** puts back what was there (for 14 days).
+Open the link, add it to the Home Screen, then Settings → **Restore from backup** and pick your newest backup file. Restore replaces everything on that phone; if it was the wrong file, **Undo last restore** puts back what was there before your first restore. Undo lasts 14 days, or until your next **Back up**, so check your data before backing up again.
 
 ### Moving from the PC setup to phone-only
 1. In the PC version of the app (your current Home Screen icon): Settings → **Back up**, and save the file to iCloud Drive or Google Drive.
