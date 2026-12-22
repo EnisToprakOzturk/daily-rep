@@ -1,8 +1,9 @@
 """Keeps a PC install up to date: fetch, and when the upstream branch moved, pull, build and restart.
 
-WHY stdlib only (plus app.config and app.snapshots, which are stdlib only too): the scheduled task runs this with
-`uv run --no-project`, outside backend/.venv, because it runs `uv sync`, and Windows locks a venv's python.exe
-while it is in use. Keep this module and those two free of third-party imports.
+WHY stdlib only (plus app.config and app.snapshots, which are stdlib only too): the scheduled task runs
+backend/run_updater.py with `uv run --no-project` from the repo root, so uv's own Python runs it and not
+backend/.venv: this runs `uv sync`, and Windows locks a venv's python.exe while it is in use. (Started from the
+backend folder, uv would pick backend/.venv even with --no-project.) Keep these modules free of third-party imports.
 """
 import json
 import logging
@@ -116,10 +117,13 @@ def db_revision(db_path: Path) -> str | None:
 
 
 def _restore_db(snapshot: Path, db_path: Path) -> None:
+    # Copy beside it first: a half-written copy (disk full) must never replace the live file.
+    tmp = db_path.with_suffix(".restore.tmp")
+    shutil.copyfile(snapshot, tmp)
     # Stale WAL/SHM files from the newer version would be replayed over the restored copy.
     for suffix in ("-wal", "-shm"):
         Path(f"{db_path}{suffix}").unlink(missing_ok=True)
-    shutil.copyfile(snapshot, db_path)
+    tmp.replace(db_path)
 
 
 def apply(repo: Path, settings: Settings, target: str, steps: Steps, log: logging.Logger) -> tuple[bool, str]:
@@ -129,7 +133,13 @@ def apply(repo: Path, settings: Settings, target: str, steps: Steps, log: loggin
     old = git(repo, "rev-parse", "HEAD")
     snapshot = take_named_snapshot(settings.db_path, settings.backups_dir, old[:12]) if settings.db_path.exists() else None
     rev_before = db_revision(settings.db_path)
-    git(repo, "merge", "--ff-only", "--quiet", target)
+    try:
+        git(repo, "merge", "--ff-only", "--quiet", target)
+    except subprocess.CalledProcessError as e:
+        # A refused fast-forward leaves the tree as it was, so there is nothing to roll back.
+        detail = (e.stderr or "").strip().splitlines()[:2]
+        log.error("couldn't move code to %s: %s", target[:12], " ".join(detail))
+        return False, f"couldn't move to {target[:12]}: {' '.join(detail) or 'git merge refused'}"
     log.info("moved code %s -> %s", old[:12], target[:12])
     stopped = False
     try:
@@ -170,11 +180,18 @@ def _rollback(repo: Path, settings: Settings, steps: Steps, log: logging.Logger,
                    ("restore database", lambda: _restore_db_if_migrated(settings, snapshot, rev_before, log)),
                    ("start", steps.start)]
     # Each step is attempted even if an earlier one fails: getting as close to the old install as possible
-    # beats stopping halfway.
+    # beats stopping halfway. The one exception: if stop failed, the backend may still have the database open,
+    # so it is never copied over.
+    stop_failed = False
     for name, action in actions:
+        if name == "restore database" and stop_failed:
+            log.error("database not restored because stop failed; the snapshot %s is kept",
+                      snapshot.name if snapshot else "(none)")
+            continue
         try:
             action()
         except Exception as e:  # noqa: BLE001 - logged, and the next rollback step still runs
+            stop_failed = stop_failed or name == "stop"
             log.exception("rollback step '%s' failed: %s", name, e)
 
 
@@ -241,7 +258,8 @@ class WindowsSteps:
 
     def build(self, out_dir: Path) -> None:
         npm, front = self._exe("npm"), self.repo / "frontend"
-        self._run("npm install", [npm, "install", "--no-audit", "--no-fund", "--loglevel=error"], front)
+        # ci, not install: install may rewrite the tracked package-lock.json, and a changed tree blocks updates.
+        self._run("npm ci", [npm, "ci", "--no-audit", "--no-fund", "--loglevel=error"], front)
         # npm appends these to the last command of the script, which is `vite build`.
         self._run("build", [npm, "run", "build", "--", "--outDir", str(out_dir), "--emptyOutDir"], front)
 
@@ -256,7 +274,8 @@ class WindowsSteps:
         self._script("start", "start.ps1")
 
     def sync_python(self) -> None:
-        self._run("uv sync", [self._exe("uv"), "sync", "--quiet"], self.repo / "backend")
+        # --locked: fail rather than rewrite uv.lock, for the same reason as npm ci.
+        self._run("uv sync", [self._exe("uv"), "sync", "--locked", "--quiet"], self.repo / "backend")
 
     def healthy(self) -> bool:
         deadline = time.monotonic() + 20
@@ -283,6 +302,7 @@ def main() -> int:
     settings = get_settings()
     _setup_logging(settings)
     repo = BACKEND_DIR.parent
+    log.info("updater started with %s", sys.executable)
     try:
         return run(repo, settings, WindowsSteps(repo), datetime.now)
     except Exception:  # noqa: BLE001 - a scheduled task has no console: the log is the only place errors show

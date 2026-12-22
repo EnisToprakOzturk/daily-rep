@@ -13,7 +13,7 @@ if (Test-Path $statePath) {
     try {
         $u = Get-Content $statePath -Raw -Encoding utf8 | ConvertFrom-Json
         $line = "Last update check: $($u.last_check) - $($u.result): $($u.message)"
-        if ($u.result -in 'failed', 'needs_setup') {
+        if ($u.result -in 'failed', 'needs_setup', 'dirty') {
             Write-Host "$line (details: $(Join-Path $dataHome 'logs\update.log'))" -ForegroundColor Yellow
             $problems++
         }

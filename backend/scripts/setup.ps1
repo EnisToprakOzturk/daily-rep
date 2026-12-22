@@ -248,13 +248,14 @@ try {
     Write-Step '5/7  Building the app (takes a minute)'
     Push-Location $frontend
     try {
-        Invoke-Checked 'npm install' { npm install --no-audit --no-fund --loglevel=error }
+        # ci, not install: install may rewrite the tracked package-lock.json, and a changed folder stops auto-update.
+        Invoke-Checked 'npm ci' { npm ci --no-audit --no-fund --loglevel=error }
         Invoke-Checked 'npm run build' { npm run build --silent }
         Invoke-Checked 'caddy validate' { caddy validate --config Caddyfile }
     }
     finally { Pop-Location }
     Push-Location $backend
-    try { Invoke-Checked 'uv sync' { uv sync --quiet } }
+    try { Invoke-Checked 'uv sync' { uv sync --locked --quiet } }
     finally { Pop-Location }
     Write-Ok 'App built'
 

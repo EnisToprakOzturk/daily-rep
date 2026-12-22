@@ -66,9 +66,10 @@ try {
         # WHY no restart-on-failure: a failed update already rolled back; the next trigger tries again.
         $updSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) `
             -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-        # WHY --no-project: the updater runs 'uv sync', which can't replace backend\.venv while running from it.
-        $update = New-ScheduledTaskAction -Execute $conhost -WorkingDirectory $backendDir `
-            -Argument "--headless `"$uv`" run --no-project python -m app.updater"
+        # WHY the repo root and --no-project: the updater runs 'uv sync', which can't replace backend\.venv while
+        # running from it, and started from backend\ uv would pick that venv even with --no-project.
+        $update = New-ScheduledTaskAction -Execute $conhost -WorkingDirectory $repo `
+            -Argument "--headless `"$uv`" run --no-project python backend\run_updater.py"
         Register-ScheduledTask -TaskName 'DailyRep Update' -Action $update -Trigger $daily, $logon -Settings $updSettings -Force | Out-Null
         Write-Log "registered 'DailyRep Update' (daily 04:00 and 10 min after sign-in)"
     }

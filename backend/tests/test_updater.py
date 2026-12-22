@@ -303,3 +303,64 @@ def test_run_needs_setup_message(repos, installed):
     assert state["result"] == "needs_setup"
     assert state["message"] == "A new version needs setup: double-click setup.cmd."
     assert git(repos.work, "rev-parse", "HEAD") == before
+
+
+# ---- final review fixes --------------------------------------------------------------------------------------------
+def test_merge_failure_is_recorded_as_failed(repos, installed):
+    # An untracked file where the new version adds a tracked one makes the fast-forward refuse.
+    target = repos.push_commit({"frontend/new.txt": "tracked upstream"})
+    (repos.work / "frontend" / "new.txt").write_text("my untracked file")
+    steps = FakeSteps(repos.work)
+    assert run(repos.work, installed, steps, NOW) == 1
+    state = _state(installed)
+    assert state["result"] == "failed"
+    assert state["failed_sha"] == target
+    assert steps.calls == []
+    assert (repos.work / "frontend" / "dist" / "index.html").read_text() == "old site"
+
+
+def test_rollback_skips_db_restore_when_stop_fails(repos, installed):
+    def migrate():
+        with sqlite3.connect(installed.db_path) as c:
+            c.execute("update alembic_version set version_num = 'rev2'")
+            c.execute("insert into notes values ('written by new version')")
+        c.close()
+
+    class StopFailsOnRollback(FakeSteps):
+        def stop(self) -> None:
+            self.calls.append("stop")
+            if self.calls.count("stop") == 2:
+                raise StepFailed("stop", "still running")
+
+    target = repos.push_commit({"frontend/a.txt": "new"})
+    check(repos.work, {})
+    steps = StopFailsOnRollback(repos.work, healthy=False, on_first_start=migrate)
+    ok, _ = apply(repos.work, installed, target, steps, LOG)
+    assert not ok
+    # The backend may still hold the database open: never copy over it then.
+    assert _revision(installed.db_path) == "rev2"
+
+
+def test_windows_steps_never_rewrite_lock_files(monkeypatch, tmp_path):
+    import app.updater as updater
+
+    calls: list[list[str]] = []
+
+    class Done:
+        returncode, stdout, stderr = 0, "", ""
+
+    monkeypatch.setattr(updater.shutil, "which", lambda name: name)
+    monkeypatch.setattr(updater.subprocess, "run", lambda args, **kw: calls.append(args) or Done())
+    steps = updater.WindowsSteps(tmp_path)
+    steps.build(tmp_path / "dist-next")
+    steps.sync_python()
+    # A rewritten package-lock.json or uv.lock would make the tree dirty and block every later update.
+    assert calls[0][:2] == ["npm", "ci"]
+    assert calls[-1][:2] == ["uv", "sync"] and "--locked" in calls[-1]
+
+
+def test_entry_script_imports_main_without_running(tmp_path):
+    import runpy
+
+    ns = runpy.run_path(str(Path(__file__).resolve().parent.parent / "run_updater.py"), run_name="not_main")
+    assert callable(ns["main"])
