@@ -52,9 +52,9 @@ export default function TodayScreen() {
         </div>
       )}
 
-      <HabitChecklist date={date} today={today}>
-        <SleepNoteCard date={date} />
-      </HabitChecklist>
+      {/* On top: sleep is filled in the morning and the note at night, and below the habits the note was forgotten. */}
+      <SleepNoteCard date={date} />
+      <HabitChecklist date={date} today={today} />
     </div>
   );
 }

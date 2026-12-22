@@ -586,6 +586,30 @@ describe('SleepNoteCard — collapsed sleep line', () => {
     expect(screen.getByLabelText('Sleep hours')).toBeInTheDocument();
   });
 
+  // The line must show what was just typed, not wait for the save: a slow save once flashed the old value.
+  it('while the save is still running, the card shows what was typed', async () => {
+    const { services } = await renderCard({ sleep_minutes: 450 });
+    const user = userEvent.setup();
+    await user.click(await line('7 h 30 m'));
+    vi.spyOn(services.dailyLogs, 'upsert').mockImplementation(() => new Promise(() => {}));
+    await user.clear(screen.getByLabelText('Sleep hours'));
+    await user.type(screen.getByLabelText('Sleep hours'), '8');
+    await user.click(screen.getByLabelText('Note'));
+    expect(screen.getByRole('button', { name: 'Edit sleep, slept 8 h 30 m' })).toBeInTheDocument();
+  });
+
+  it('emptied fields stay open even before the save lands', async () => {
+    const { services } = await renderCard({ sleep_minutes: 420 });
+    const user = userEvent.setup();
+    await user.click(await line('7 h 0 m'));
+    vi.spyOn(services.dailyLogs, 'upsert').mockImplementation(() => new Promise(() => {}));
+    await user.clear(screen.getByLabelText('Sleep hours'));
+    await user.clear(screen.getByLabelText('Sleep minutes'));
+    await user.click(screen.getByLabelText('Note'));
+    expect(screen.queryByRole('button', { name: /Edit sleep/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Sleep hours')).toBeInTheDocument();
+  });
+
   it('stored 0 minutes collapses to Slept 0 h 0 m', async () => {
     await renderCard({ sleep_minutes: 0 });
     expect(await line('0 h 0 m')).toBeInTheDocument();
@@ -598,5 +622,30 @@ describe('SleepNoteCard — collapsed sleep line', () => {
     expect(await enabled('Sleep hours')).toBeInTheDocument();
     rerender(D);
     expect(await line('7 h 30 m')).toBeInTheDocument();
+  });
+});
+
+describe('TodayScreen — Day card position', () => {
+  function renderToday(services: ReturnType<typeof createAppServices>) {
+    render(
+      <ServicesProvider services={services}>
+        <MemoryRouter><TodayScreen /></MemoryRouter>
+      </ServicesProvider>,
+    );
+  }
+
+  // The owner forgot the day's note because it sat below the habits, under the fold.
+  it('sleep and note come before the habits', async () => {
+    const services = createAppServices(makeTestDb());
+    await services.habits.create('Stretch');
+    renderToday(services);
+    const habits = await screen.findByRole('heading', { name: 'Habits' });
+    const note = screen.getByLabelText('Note');
+    expect(note.compareDocumentPosition(habits) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('the card shows with no habits at all', async () => {
+    renderToday(createAppServices(makeTestDb()));
+    expect(await screen.findByLabelText('Note')).toBeInTheDocument();
   });
 });

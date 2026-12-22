@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
 import type { Habit, HabitLog, LocalDate } from '../../db/types';
@@ -8,15 +8,14 @@ import { cleanDays, dailyStreak, workoutStreak, WORKOUT_WEEKLY_GOAL } from '../.
 import WeekGrid, { weekDays } from './WeekGrid';
 import Tally from './Tally';
 
-// children sit between the habit lists and the week grid (the sleep and note fields).
-interface Props { date: LocalDate; today: LocalDate; children?: ReactNode }
+interface Props { date: LocalDate; today: LocalDate }
 
 // last: per bad habit, the most recent day it happened on or before `date`.
 // past: per habit, the done days BEFORE `date`; the shown day's tick is merged in at render so streaks follow taps instantly.
 // after: done days later in the same week (only when looking back), for the week grid; never counted in streaks.
 interface DayState { date: LocalDate; done: Record<string, boolean>; logs: Record<string, HabitLog>; last: Record<string, LocalDate | null>; past: Record<string, Set<LocalDate>>; after: Record<string, Set<LocalDate>> }
 
-export default function HabitChecklist({ date, today, children }: Props) {
+export default function HabitChecklist({ date, today }: Props) {
   const { habits, activity } = useServices();
   const [list, setList] = useState<Habit[]>([]);
   // WHY: ticks are keyed by date so yesterday's state is never shown (or reused) for a new day.
@@ -101,7 +100,7 @@ export default function HabitChecklist({ date, today, children }: Props) {
     return h.id in last ? `last: ${lastSeenText(lastDay, date)}` : '';
   };
 
-  if (list.length === 0) return <>{children}</>;
+  if (list.length === 0) return null;
   const good = list.filter((h) => h.kind !== 'bad');
   const bad = list.filter((h) => h.kind === 'bad');
   const weekRows = list.map((h) => ({
@@ -164,7 +163,6 @@ export default function HabitChecklist({ date, today, children }: Props) {
           ))}
         </section>
       )}
-      {children}
       {fresh && <WeekGrid rows={weekRows} date={date} today={today} />}
     </>
   );

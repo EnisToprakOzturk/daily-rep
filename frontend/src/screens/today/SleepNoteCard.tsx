@@ -5,13 +5,18 @@ import type { LocalDate } from '../../db/types';
 
 interface Props { date: LocalDate }
 
+function clampSleep(hours: string, minutes: string): { h: number; m: number } {
+  return {
+    h: Math.min(23, Math.max(0, Math.floor(Number(hours) || 0))),
+    m: Math.min(59, Math.max(0, Math.floor(Number(minutes) || 0))),
+  };
+}
+
 export default function SleepNoteCard({ date }: Props) {
   const { dailyLogs } = useServices();
   const [hours, setHours] = useState('');
   const [minutes, setMinutes] = useState('');
   const [note, setNote] = useState('');
-  // What is saved, so a filled sleep can collapse to one line; null = not recorded.
-  const [stored, setStored] = useState<number | null>(null);
   // True while the sleep inputs have focus, or after the line was tapped; it keeps them open mid-entry.
   const [editing, setEditing] = useState(false);
   const hoursRef = useRef<HTMLInputElement>(null);
@@ -27,7 +32,6 @@ export default function SleepNoteCard({ date }: Props) {
     setHours('');
     setMinutes('');
     setNote('');
-    setStored(null);
     setEditing(false);
     dailyLogs.get(date).then((log) => {
       if (cancelled) return;
@@ -37,7 +41,6 @@ export default function SleepNoteCard({ date }: Props) {
           setMinutes(String(log.sleep_minutes % 60));
         }
         setNote(log.note);
-        setStored(log.sleep_minutes);
       }
       setLoadedDate(date);
     }).catch((err) => logger.error('SleepNoteCard.load', err, { date }));
@@ -50,13 +53,10 @@ export default function SleepNoteCard({ date }: Props) {
       // WHY: both fields empty means "not recorded", which must stay distinct from 0 minutes.
       if (hours.trim() === '' && minutes.trim() === '') {
         await dailyLogs.upsert(date, { sleep_minutes: null });
-        setStored(null);
         return;
       }
-      const h = Math.min(23, Math.max(0, Math.floor(Number(hours) || 0)));
-      const m = Math.min(59, Math.max(0, Math.floor(Number(minutes) || 0)));
+      const { h, m } = clampSleep(hours, minutes);
       await dailyLogs.upsert(date, { sleep_minutes: h * 60 + m });
-      setStored(h * 60 + m);
       // WHY: show what was stored, not the out-of-range value the user typed.
       // Only touch fields the user filled in; filling an empty one would fight their typing.
       if (hours.trim() !== '' && String(h) !== hours) setHours(String(h));
@@ -88,9 +88,10 @@ export default function SleepNoteCard({ date }: Props) {
     setEditing(false);
   }
 
-  const showInputs = editing || stored === null;
-  const h = stored === null ? 0 : Math.floor(stored / 60);
-  const m = stored === null ? 0 : stored % 60;
+  // WHY from the fields, not the last save: the save is async, and waiting for it flashed the old value.
+  const empty = hours.trim() === '' && minutes.trim() === '';
+  const showInputs = editing || empty;
+  const { h, m } = clampSleep(hours, minutes);
 
   return (
     <section className="today-card sleep-note">
