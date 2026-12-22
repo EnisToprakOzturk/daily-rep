@@ -146,10 +146,10 @@ describe('applyRestore', () => {
     await seed(db, 'old');
     await applyRestore(db, meta, file, NOW);
     expect(await meta.get('pre_restore_backup', null)).not.toBeNull();
-    expect(await undoRestore(db, meta, NOW)).toBe(true);
+    expect(await undoRestore(db, meta)).toBe(true);
     expect((await db.exercises.toArray()).map((e) => e.id)).toEqual(['e-old']);
     expect(await meta.get('pre_restore_backup', 'missing')).toBeNull();
-    expect(await undoRestore(db, meta, NOW)).toBe(false);
+    expect(await undoRestore(db, meta)).toBe(false);
   });
 });
 

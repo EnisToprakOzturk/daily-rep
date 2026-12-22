@@ -92,7 +92,7 @@ export async function applyRestore(db: DailyRepDB, meta: MetaRepo, backup: Backu
   await replaceAll(db, meta, backup);
 }
 
-export async function undoRestore(db: DailyRepDB, meta: MetaRepo, _now: Date): Promise<boolean> {
+export async function undoRestore(db: DailyRepDB, meta: MetaRepo): Promise<boolean> {
   const previous = await meta.get<PreRestore | null>('pre_restore_backup', null);
   if (!previous) return false;
   await replaceAll(db, meta, previous.backup);
