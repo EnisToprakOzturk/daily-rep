@@ -1,0 +1,165 @@
+import { Blob as NodeBlob } from 'node:buffer';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeTestDb } from '../../../test/fixtures';
+import { createMetaRepo } from '../../db/repos/metaRepo';
+import { readBytes } from '../../lib/readBytes';
+import type { DailyRepDB } from '../../db/database';
+import { buildBackup, type BackupFile } from './backupFile';
+import { applyRestore, expirePreRestore, parseBackup, undoRestore } from './restore';
+
+const NOW = new Date('2026-12-22T21:30:00.000Z');
+const T = '2026-12-20T10:00:00.000Z';
+
+// fake-indexeddb clones jsdom's Blob into an empty object; Node's Blob survives, as a Blob does in real IndexedDB.
+beforeEach(() => {
+  vi.stubGlobal('Blob', NodeBlob);
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function seed(db: DailyRepDB, tag: string) {
+  await db.exercises.put({ id: `e-${tag}`, name: `Dips ${tag}`, kind: 'reps', per_side: false, weight_kg: null, updated_at: T, deleted_at: null, _dirty: 0 } as never);
+  await db.workout_sessions.put({ id: `w-${tag}`, started_at: T, ended_at: T, paused_seconds: 0, updated_at: T, deleted_at: null, _dirty: 0 } as never);
+  await db.workout_sessions.put({ id: `wd-${tag}`, started_at: T, ended_at: T, paused_seconds: 0, updated_at: T, deleted_at: T, _dirty: 0 } as never);
+  await db.daily_logs.put({ id: `d-${tag}`, date: '2026-12-20', sleep_minutes: 420, note: tag, updated_at: T, deleted_at: null, _dirty: 0 } as never);
+  await db.habit_logs.put({ id: `hl-${tag}`, habit_id: 'h', date: '2026-12-21', done: true, updated_at: T, deleted_at: null, _dirty: 0 } as never);
+  await db.photos.put({ exercise_id: `e-${tag}`, blob: new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/png' }), uploaded: 1 });
+}
+
+async function setup() {
+  const db = makeTestDb();
+  const meta = createMetaRepo(db);
+  return { db, meta };
+}
+
+async function backupOf(tag: string, build: 'phone' | 'pc' = 'phone'): Promise<BackupFile> {
+  const { db, meta } = await setup();
+  await seed(db, tag);
+  await meta.set('settings', { holdCountdown: 5, quickRestSeconds: 60 });
+  return buildBackup(db, meta, NOW, build);
+}
+
+const parsedOk = (text: string) => {
+  const r = parseBackup(text);
+  if (!r.ok) throw new Error(r.error);
+  return r;
+};
+
+describe('parseBackup', () => {
+  it('summary counts workouts and days, ignoring deleted rows', async () => {
+    const r = parsedOk(JSON.stringify(await backupOf('a')));
+    expect(r.summary).toEqual({ createdAt: NOW.toISOString(), workouts: 1, days: 2 });
+  });
+
+  it('a newer format is refused with the exact copy', async () => {
+    const b = { ...(await backupOf('a')), format: 'daily-rep-backup/2' };
+    expect(parseBackup(JSON.stringify(b))).toEqual({
+      ok: false,
+      error: 'This backup is from a newer version of Daily Rep. Open the app once so it updates, then try again.',
+    });
+  });
+
+  it('something that is not a backup is refused', () => {
+    for (const text of ['not json', '[]', '{"format":"other"}', JSON.stringify({ routines: [] })]) {
+      expect(parseBackup(text)).toEqual({ ok: false, error: "That isn't a Daily Rep backup file." });
+    }
+  });
+
+  it('a row without an id is refused', async () => {
+    const b = await backupOf('a');
+    b.tables.set_logs.push({ updated_at: T });
+    expect(parseBackup(JSON.stringify(b)).ok).toBe(false);
+  });
+
+  it('a photo that does not decode is refused', async () => {
+    const b = await backupOf('a');
+    b.photos[0].data = '%%% not base64 %%%';
+    expect(parseBackup(JSON.stringify(b)).ok).toBe(false);
+  });
+});
+
+describe('applyRestore', () => {
+  it('round trip: build, wipe, restore gives the same rows and photo bytes', async () => {
+    const file = await backupOf('a');
+    const { db, meta } = await setup();
+    await seed(db, 'old');
+    await applyRestore(db, meta, parsedOk(JSON.stringify(file)).backup, NOW);
+    expect((await db.exercises.toArray()).map((e) => e.id)).toEqual(['e-a']);
+    expect((await db.daily_logs.toArray()).map((d) => d.note)).toEqual(['a']);
+    expect(await db.workout_sessions.count()).toBe(2);
+    const photo = await db.photos.get('e-a');
+    expect(new Uint8Array(await readBytes(photo!.blob))).toEqual(new Uint8Array([1, 2, 3, 4]));
+    expect(photo!.blob.type).toBe('image/png');
+    expect(await db.photos.get('e-old')).toBeUndefined();
+    expect(await meta.get('settings', null)).toEqual({ holdCountdown: 5, quickRestSeconds: 60 });
+  });
+
+  it('a failure inside the restore leaves the original rows in place', async () => {
+    const file = await backupOf('a');
+    const { db, meta } = await setup();
+    await seed(db, 'old');
+    // Dexie hands out a new Table object per call, so the shared prototype is where the failure is injected.
+    const proto = Object.getPrototypeOf(db.set_logs) as { bulkPut: (...a: unknown[]) => Promise<unknown> };
+    const real = proto.bulkPut;
+    vi.spyOn(proto, 'bulkPut').mockImplementation(function (this: { name: string }, ...args: unknown[]) {
+      if (this.name === 'set_logs') return Promise.reject(new Error('disk full'));
+      return real.apply(this, args);
+    });
+    await expect(applyRestore(db, meta, file, NOW)).rejects.toThrow('disk full');
+    expect((await db.exercises.toArray()).map((e) => e.id)).toEqual(['e-old']);
+    expect(await db.photos.get('e-old')).toBeDefined();
+  });
+
+  it('an old backup without per_side/weight_kg/paused_seconds gets defaults', async () => {
+    const file = await backupOf('a');
+    delete file.tables.exercises[0].per_side;
+    delete file.tables.exercises[0].weight_kg;
+    delete file.tables.workout_sessions[0].paused_seconds;
+    const { db, meta } = await setup();
+    await applyRestore(db, meta, file, NOW);
+    const e = (await db.exercises.get('e-a')) as unknown as Record<string, unknown>;
+    expect(e.per_side).toBe(false);
+    expect(e.weight_kg).toBeNull();
+    const w = (await db.workout_sessions.get('w-a')) as unknown as Record<string, unknown>;
+    expect(w.paused_seconds).toBe(0);
+  });
+
+  it('a PC backup is cleaned: rows get _dirty 1; sync_token and last_synced_at in meta are untouched', async () => {
+    const file = await backupOf('a', 'pc');
+    (file as unknown as Record<string, unknown>).sync_token = 'from-file';
+    const { db, meta } = await setup();
+    await meta.set('sync_token', 'mine');
+    await meta.set('last_synced_at', T);
+    await applyRestore(db, meta, file, NOW);
+    for (const row of await db.exercises.toArray()) expect(row._dirty).toBe(1);
+    expect((await db.photos.get('e-a'))!.uploaded).toBe(0);
+    expect(await meta.get('sync_token', null)).toBe('mine');
+    expect(await meta.get('last_synced_at', null)).toBe(T);
+  });
+
+  it('restore keeps the previous data for undo, and undo brings it back and clears the copy', async () => {
+    const file = await backupOf('a');
+    const { db, meta } = await setup();
+    await seed(db, 'old');
+    await applyRestore(db, meta, file, NOW);
+    expect(await meta.get('pre_restore_backup', null)).not.toBeNull();
+    expect(await undoRestore(db, meta, NOW)).toBe(true);
+    expect((await db.exercises.toArray()).map((e) => e.id)).toEqual(['e-old']);
+    expect(await meta.get('pre_restore_backup', 'missing')).toBeNull();
+    expect(await undoRestore(db, meta, NOW)).toBe(false);
+  });
+});
+
+describe('expirePreRestore', () => {
+  it('expirePreRestore clears after 14 days, keeps before', async () => {
+    const { meta } = await setup();
+    await meta.set('pre_restore_backup', { saved_at: '2026-12-09T21:30:00.000Z', backup: {} });
+    await expirePreRestore(meta, NOW);
+    expect(await meta.get('pre_restore_backup', 'missing')).not.toBeNull();
+    await expirePreRestore(meta, new Date('2026-12-23T22:00:00.000Z'));
+    expect(await meta.get('pre_restore_backup', 'missing')).toBeNull();
+  });
+});

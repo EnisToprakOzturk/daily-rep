@@ -42,7 +42,7 @@ function isRow(r: unknown): r is SyncMeta & Record<string, unknown> {
 
 // Columns added after rows already existed. The server rejects missing columns (422), so a row written
 // before a column existed (locally or by an older server) gains its default on the way in and out.
-function fillDefaults(table: TableName, row: Record<string, unknown>): void {
+export function fillDefaults(table: TableName, row: Record<string, unknown>): void {
   if (table === 'habit_logs') {
     for (const [key, value] of Object.entries(EMPTY_ACTIVITY)) if (!(key in row)) row[key] = value;
   }
