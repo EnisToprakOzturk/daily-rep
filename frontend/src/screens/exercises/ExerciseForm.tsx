@@ -4,6 +4,9 @@ import { useServices } from '../../services/container';
 import { resizeImage } from '../../lib/image';
 import { MAX_WEIGHT_KG, parseKg } from '../../lib/weight';
 import { logger } from '../../lib/logger';
+import { cycleLevel, musclesOf, toColumns, type MuscleKey } from '../../lib/muscles';
+import MuscleButtons from '../../components/MuscleButtons';
+import MuscleMap from '../../components/MuscleMap';
 import { ValidationError } from '../../lib/errors';
 import type { Exercise, Local } from '../../db/types';
 
@@ -18,6 +21,10 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
   const [name, setName] = useState(exercise?.name ?? '');
   const [kind, setKind] = useState<Exercise['kind']>(exercise?.kind ?? 'reps');
   const [notes, setNotes] = useState(exercise?.notes ?? '');
+  const [levels, setLevels] = useState(() => musclesOf(exercise ?? {}));
+  // WHY: muscles are only written if the user changed them, so saving a new name can't drop muscle keys a newer
+  // app version stored and this one doesn't know.
+  const [musclesTouched, setMusclesTouched] = useState(false);
   const [perSide, setPerSide] = useState(exercise?.per_side ?? false);
   const [weighted, setWeighted] = useState(exercise?.weight_kg != null);
   // A string draft so the field can be cleared while typing.
@@ -63,6 +70,11 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
     return () => URL.revokeObjectURL(url);
   }, [shown]);
 
+  function tapMuscle(key: MuscleKey) {
+    setLevels((prev) => ({ ...prev, [key]: cycleLevel(prev[key]) }));
+    setMusclesTouched(true);
+  }
+
   async function onFile(file: File | undefined) {
     if (!file) return;
     setResizing(true);
@@ -93,7 +105,7 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
     }
     setSaving(true);
     try {
-      const fields = { name: name.trim(), kind, notes, weight_kg: weightKg, per_side: perSide };
+      const fields = { name: name.trim(), kind, notes, weight_kg: weightKg, per_side: perSide, ...(musclesTouched ? toColumns(levels) : {}) };
       let id = exerciseId ?? createdId.current;
       if (id) await exercises.update(id, fields);
       else {
@@ -134,6 +146,12 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
         Name
         <input value={name} onChange={(e) => setName(e.target.value)} />
       </label>
+      <fieldset className="muscle-field">
+        <legend>Muscles</legend>
+        <MuscleMap levels={levels} onTap={tapMuscle} />
+        <p className="muscle-hint">Tap a muscle once for main, twice for also helps.</p>
+        <MuscleButtons levels={levels} onTap={tapMuscle} />
+      </fieldset>
       <fieldset className="seg-field">
         <legend>Kind</legend>
         <div className="seg-options">

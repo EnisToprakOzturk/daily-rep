@@ -299,4 +299,76 @@ describe('ExercisesScreen', () => {
       expect(screen.getByText('Dips').closest('li')!).not.toHaveTextContent('per side');
     });
   });
+
+  describe('muscles', () => {
+    const tap = (user: ReturnType<typeof userEvent.setup>, name: string) => user.click(screen.getByRole('button', { name }));
+
+    async function openPullUp(fields: Record<string, unknown> = {}) {
+      const services = createAppServices(makeTestDb());
+      const ex = await services.exercises.create({ name: 'Pull-up', kind: 'reps', notes: '', has_photo: false, ...fields });
+      renderScreen(services);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: /Pull-up/ }));
+      return { services, user, stored: () => services.exercises.get(ex.id) };
+    }
+
+    it('tapping a muscle button cycles main, also helps, not used', async () => {
+      const { user } = await openPullUp();
+      await tap(user, 'Lats, not used');
+      expect(screen.getByRole('img', { name: 'Main: lats.' })).toBeInTheDocument();
+      await tap(user, 'Lats, main');
+      await tap(user, 'Lats, also helps');
+      expect(screen.getByRole('button', { name: 'Lats, not used' })).toBeInTheDocument();
+    });
+
+    it('saves muscles, set from the names or the body', async () => {
+      const { user, stored } = await openPullUp();
+      await user.click(document.querySelector('[data-muscle="lats"]')!);
+      await tap(user, 'Biceps, not used');
+      await tap(user, 'Biceps, main');
+      await tap(user, 'Save');
+      await vi.waitFor(async () => expect(await stored()).toMatchObject({ main_muscles: 'lats', helper_muscles: 'biceps' }));
+    });
+
+    it('Cancel drops muscle changes', async () => {
+      const { user, stored } = await openPullUp({ main_muscles: 'lats' });
+      await tap(user, 'Lats, main');
+      await tap(user, 'Cancel');
+      expect((await stored()).main_muscles).toBe('lats');
+    });
+
+    it('editing only the name leaves the stored muscles untouched, unknown keys included', async () => {
+      const { user, stored } = await openPullUp({ main_muscles: 'lats,wings' });
+      await user.type(screen.getByLabelText('Name'), 's');
+      await tap(user, 'Save');
+      await vi.waitFor(async () => expect(await stored()).toMatchObject({ name: 'Pull-ups', main_muscles: 'lats,wings' }));
+    });
+
+    it('a new exercise can be saved with muscles', async () => {
+      const services = renderScreen();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'Add exercise' }));
+      await user.type(screen.getByLabelText('Name'), 'Dip');
+      await tap(user, 'Chest, not used');
+      await tap(user, 'Save');
+      await vi.waitFor(async () => expect((await services.exercises.list())[0]).toMatchObject({ name: 'Dip', main_muscles: 'chest' }));
+    });
+
+    it('the list shows main muscles; a row saved before muscles existed shows none', async () => {
+      const services = createAppServices(makeTestDb());
+      const common = { kind: 'reps' as const, notes: '', has_photo: false };
+      await services.exercises.create({ ...common, name: 'Squat', main_muscles: 'quads,glutes', helper_muscles: 'abs' });
+      const old = await services.exercises.create({ ...common, name: 'Row' });
+      await services.db.exercises.where('id').equals(old.id).modify((row) => {
+        const raw = row as unknown as Record<string, unknown>;
+        delete raw.main_muscles;
+        delete raw.helper_muscles;
+      });
+      renderScreen(services);
+      expect((await screen.findByRole('button', { name: /Squat/ })).textContent).toBe('SquatReps · Glutes, Quads');
+      expect(screen.getByRole('button', { name: /Row/ }).textContent).toBe('RowReps');
+      await userEvent.setup().click(screen.getByRole('button', { name: /Row/ }));
+      expect(screen.getByRole('img', { name: 'No muscles set.' })).toBeInTheDocument();
+    });
+  });
 });

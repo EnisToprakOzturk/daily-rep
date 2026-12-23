@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useCallback, useEffect, useState } from 'react';
 import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
+import { muscleName, parseMuscles } from '../../lib/muscles';
 import type { Exercise, Local } from '../../db/types';
 import ExerciseForm from './ExerciseForm';
 import './ExercisesScreen.css';
@@ -31,6 +32,16 @@ function Thumb({ exercise }: { exercise: Local<Exercise> }) {
   // No placeholder square: most exercises have no photo, and a column of empty boxes read as broken.
   if (!exercise.has_photo || !url) return null;
   return <img className="thumb" src={url} alt={exercise.name} />;
+}
+
+function subtitle(ex: Local<Exercise>): string {
+  const parts = [
+    ex.kind === 'time' ? 'Timed' : 'Reps',
+    parseMuscles(ex.main_muscles).map(muscleName).join(', '),
+    ex.per_side ? 'per side' : '',
+    ex.weight_kg != null ? `${ex.weight_kg} kg` : '',
+  ];
+  return parts.filter(Boolean).join(' · ');
 }
 
 type Editing = { exercise: Local<Exercise> | null } | null;
@@ -92,7 +103,7 @@ export default function ExercisesScreen() {
               <Thumb exercise={ex} />
               <span className="exercise-text">
                 <span className="exercise-name">{ex.name}</span>
-                <span className="exercise-sub">{ex.kind === 'time' ? 'Timed' : 'Reps'}{ex.per_side ? ' · per side' : ''}{ex.weight_kg != null ? ` · ${ex.weight_kg} kg` : ''}</span>
+                <span className="exercise-sub">{subtitle(ex)}</span>
               </span>
               <svg className="row-chev" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg>
             </button>
