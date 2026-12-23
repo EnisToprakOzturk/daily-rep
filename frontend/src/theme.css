@@ -18,6 +18,10 @@
   --on-done: #17191C;
   --warn: #E5484D;        /* slip red */
   --data-2: #7FB3FF;      /* second chart series (weighted) */
+  /* Body drawing; a main muscle uses --accent. */
+  --muscle-helper: #86742F;
+  --muscle-rest: #4B525A;
+  --muscle-body: #2C3137;
   --rest-blue: #14294F;
   --font-display: 'Big Shoulders Display', -apple-system, system-ui, sans-serif;
   --tab-height: 56px;
