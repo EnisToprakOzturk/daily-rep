@@ -7,6 +7,7 @@ A workout and habit tracker for your phone. No accounts, no cloud, no subscripti
 - **Today:** tick habits, log activities, sleep and notes, and track bad habits. Shows streaks and a weekly workout goal.
 - **Routines:** build routines and run workouts with rep sets, timed holds, per-side moves, weights, supersets, a rest timer with beeps, pause, skip, swap and undo.
 - **Starter moves and example routines:** a new app opens with 38 common moves, each showing the muscles it works, and six routines for home or the gym to add with one tap.
+- **Muscle map:** tap a muscle to find moves for it, see what a routine covers and misses, and see what you trained after a workout.
 - **History and Progress:** week, month and year views, plus best sets and weight over time for each exercise.
 - **AI coach:** send your training to any AI chat, ask for a review or a new plan, and import the routines it writes in two taps. [How it works ↓](#plan-your-training-with-ai)
 - **Settings:** habits, backup and restore, export (Excel or JSON), importing routines, and sync (PC setup only).

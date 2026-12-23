@@ -183,6 +183,11 @@
 .summary-val { font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; text-align: right; white-space: nowrap; }
 .summary-ex { flex: 1; }
 .summary-swapped { color: var(--accent); font-size: 0.75rem; border: 1px solid var(--accent); border-radius: 999px; padding: 1px 8px; }
+.summary-muscle-section { flex: none; margin: 14px 0; }
+.summary-muscle-section h2 { font-size: 0.95rem; font-weight: 600; color: var(--muted); margin: 0 0 10px; }
+.summary-muscle { font-weight: 600; min-width: 92px; }
+.summary-muscle-moves { flex: 1; color: var(--muted); font-size: 0.9rem; }
+.summary-muscle-sets { white-space: nowrap; }
 .summary-save { margin-top: auto; }
 .summary .superset-block .summary-row { padding-top: 6px; padding-bottom: 6px; }
 

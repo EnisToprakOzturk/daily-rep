@@ -918,6 +918,59 @@ describe('SessionScreen — SummaryView', () => {
     expect(screen.queryByText(/new record/)).toBeNull();
   });
 
+  describe('muscles', () => {
+    // Pull-up 1 set, then Row 2 sets, all done.
+    async function trained(s: AppServices, pullMuscles = 'lats') {
+      const make = (name: string, main_muscles: string) =>
+        s.exercises.create({ name, kind: 'reps', notes: '', has_photo: false, main_muscles, helper_muscles: main_muscles && 'biceps' });
+      const routine = await s.routines.create('Pull day');
+      await s.routines.addItem(routine.id, repsItem((await make('Pull-up', pullMuscles)).id, 1, 5, 60));
+      await s.routines.addItem(routine.id, repsItem((await make('Row', pullMuscles && 'lats,traps')).id, 2, 8, 60));
+      await state(s).startRoutine(routine.id);
+      for (let i = 0; i < 3; i++) {
+        await state(s).completeReps(5);
+        if (i < 2) await state(s).nextSet();
+      }
+      renderSession(s);
+      await screen.findByTestId('summary-list');
+    }
+
+    it('shows the muscles trained most, with their moves and sets', async () => {
+      const s = newServices();
+      await trained(s);
+      expect(await screen.findByRole('heading', { name: 'Muscles you trained most' })).toBeInTheDocument();
+      const rows = within(screen.getByTestId('summary-muscles')).getAllByRole('listitem').map((li) => li.textContent);
+      expect(rows).toEqual(['LatsPull-up, Row3 sets', 'TrapsRow2 sets']);
+      expect(screen.getByRole('img', { name: 'Main: traps, lats. Also helps: biceps.' })).toBeInTheDocument();
+    });
+
+    it('says "1 set" for one', async () => {
+      const s = newServices();
+      const { finish, dips } = await oneSetOfDips(s, 12);
+      await s.exercises.update(dips.id, { main_muscles: 'chest' });
+      await finish();
+      renderSession(s);
+      expect((await screen.findByTestId('summary-muscles')).textContent).toBe('ChestDips1 set');
+    });
+
+    it('is hidden when no move done has muscles', async () => {
+      const s = newServices();
+      await trained(s, '');
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+      expect(screen.queryByText('Muscles you trained most')).toBeNull();
+    });
+
+    it('a muscle failure still shows the summary, and Save works', async () => {
+      const s = newServices();
+      vi.spyOn(s.exercises, 'list').mockRejectedValue(new Error('boom'));
+      await trained(s);
+      expect(screen.queryByText('Muscles you trained most')).toBeNull();
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('home page')).toBeInTheDocument();
+      expect(vi.mocked(console.error).mock.calls.flat().join(' ')).toContain('MuscleSummary.load');
+    });
+  });
+
   it('duration leaves out paused time', async () => {
     const s = newServices();
     const dips = await mkExercise(s, 'Dips', 'reps');

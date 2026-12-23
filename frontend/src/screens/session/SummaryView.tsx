@@ -6,6 +6,7 @@ import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
 import type { Local, SetLog } from '../../db/types';
 import ErrorLine from './ErrorLine';
+import MuscleSummary from './MuscleSummary';
 import { formatClock, groupBlocks, setsText } from './format';
 import { useSessionAction } from './useSessionAction';
 import { recordsBeatenIn, type BeatenRecord } from '../../services/progress/views';
@@ -195,6 +196,7 @@ export default function SummaryView() {
           {records.length > 0 && (
             <p className="summary-records" data-testid="summary-records">{records.map((r) => r.text).join(' · ')}</p>
           )}
+          <MuscleSummary sets={summary.sets} />
         </>
       )}
       <ErrorLine error={error} />
