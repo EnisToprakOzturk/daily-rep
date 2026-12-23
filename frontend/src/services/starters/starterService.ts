@@ -10,6 +10,7 @@ import { nameKey } from '../import/parse';
 import type { Clock } from '../timer';
 import { EXAMPLE_ROUTINES, type ExampleRoutine } from './exampleRoutines';
 import { STARTER_MOVES, type StarterMove } from './starterMoves';
+import { hasMuscles, starterFor } from './starterMuscles';
 
 // WHY a fixed past date: any real edit made on another phone is newer, so a starter added again elsewhere
 // can never overwrite it when the two sync.
@@ -59,14 +60,10 @@ interface StarterDeps {
 
 type Row = Local<Exercise>;
 
-const BY_ID = new Map(STARTER_MOVES.map((m) => [starterMoveId(m.key), m]));
 const BY_KEY = new Map(STARTER_MOVES.map((m) => [m.key, m]));
-const BY_NAME = new Map(STARTER_MOVES.map((m) => [nameKey(m.name), m]));
 
 const isLive = (row: { deleted_at: string | null }) => row.deleted_at === null;
 const musclesFor = (m: StarterMove) => ({ main_muscles: formatMuscles(m.main), helper_muscles: formatMuscles(m.helper) });
-// The raw text, not the known keys: muscles only a newer version knows still count as set.
-const hasMuscles = (row: Row) => Boolean(row.main_muscles || row.helper_muscles);
 
 function missingFrom(rows: Row[]): StarterMove[] {
   const live = rows.filter(isLive);
@@ -77,7 +74,7 @@ function missingFrom(rows: Row[]): StarterMove[] {
 
 function fillableIn(rows: Row[]): { row: Row; starter: StarterMove }[] {
   return rows.filter((r) => isLive(r) && !hasMuscles(r)).flatMap((row) => {
-    const starter = BY_ID.get(row.id) ?? BY_NAME.get(nameKey(row.name));
+    const starter = starterFor(row);
     return starter ? [{ row, starter }] : [];
   });
 }

@@ -62,6 +62,17 @@ describe('ImportScreen', () => {
     expect(screen.getByText('Pull-up 20 → 22.5 kg')).toBeInTheDocument();
   });
 
+  it('shows the muscles of new moves, and of own moves that had none', async () => {
+    const { pull } = await setup();
+    await paste(reply([item('Pull-up'), item('Archer pull-up', { main_muscles: ['lats'], helper_muscles: ['biceps'] })]));
+    const newList = await screen.findByRole('list', { name: 'New exercises' });
+    expect(within(newList).getByText('Main: lats. Also helps: biceps.')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Muscles added' })).getByRole('listitem'))
+      .toHaveTextContent('Pull-up: Main: lats. Also helps: traps, biceps, forearms.');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Match Archer pull-up' }), pull.id);
+    expect(within(newList).queryByText('Main: lats. Also helps: biceps.')).toBeNull();
+  });
+
   it('choosing an existing exercise removes it from new exercises', async () => {
     const { pull } = await setup();
     await paste(reply([item('Pull ups')]));

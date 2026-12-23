@@ -35,6 +35,12 @@ export function parseMuscles(text: string | null | undefined): MuscleKey[] {
   return inOrder(new Set((text ?? '').split(',').map((k) => k.trim())));
 }
 
+/** The area someone meant by a typed name ("Lower back", "lower-back"), or undefined. */
+export function muscleFromName(text: string): MuscleKey | undefined {
+  const key = text.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  return MUSCLES.find((m) => m.key === key)?.key;
+}
+
 export function formatMuscles(keys: Iterable<MuscleKey>): string {
   return inOrder(new Set(keys)).join(',');
 }

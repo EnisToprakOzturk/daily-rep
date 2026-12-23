@@ -11,7 +11,7 @@ Daily Rep can send your training to any AI chat assistant and bring new routines
 ## Step by step
 
 1. **Copy your data.** In the app: Settings → Your data → **Copy for AI**. It copies:
-   - your exercises, with their current weights
+   - your exercises, with their current weights and muscles
    - your routines
    - your workouts from the **last 8 weeks**
    - instructions telling the AI how to answer in a format the app can read
@@ -22,6 +22,7 @@ Daily Rep can send your training to any AI chat assistant and bring new routines
 4. **Import it.** In the app: Settings → **Import routines** → paste → **Check**. You see a review screen:
    - **Routines:** each one is added as a **new** routine named like `Pull Day (Dec 20)`. Your existing routines are never changed.
    - **New exercises:** names the AI used that aren't in your library. If one is just a different name for an exercise you have ("Pullup" vs "Pull-up"), pick yours from the list, so its history stays together. Otherwise it's created as a new exercise.
+   - **Muscles:** new exercises show which muscles they work. If one of your exercises in the routine has none set, they're filled in under **Muscles added**. Muscles you've already set are never changed.
    - **Weight changes:** if the AI suggests new weights, you see `old → new kg` before anything changes.
 5. Tap **Import**. The new routines appear under Routines, ready to start.
 
@@ -81,3 +82,4 @@ The reply must contain one JSON object like this (written by `frontend/src/servi
 | `superset` | The same letter on back-to-back exercises (at least 2, next to each other, same sets), or `null`. |
 | `weight_kg` | 0–1000. Optional: leave it out to keep the current weight. |
 | `per_side` | Optional `true`, only used when the import creates a new exercise. |
+| `main_muscles`, `helper_muscles` | Optional lists, used only for exercises with no muscles set. A starter move's own muscles win over these. Names: `traps`, `shoulders`, `chest`, `biceps`, `triceps`, `forearms`, `abs`, `obliques`, `lats`, `lower_back`, `glutes`, `quads`, `hamstrings`, `calves`. Others are skipped with a warning. |

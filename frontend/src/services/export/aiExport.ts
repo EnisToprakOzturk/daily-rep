@@ -2,6 +2,7 @@ import type { DailyRepDB } from '../../db/database';
 import type { Exercise, LocalDate } from '../../db/types';
 import { isLive } from '../../db/repos/live';
 import { addDays, toLocalDate, todayLocal } from '../../lib/dates';
+import { MUSCLES, parseMuscles, type MuscleKey } from '../../lib/muscles';
 import { QUICK_WORKOUT } from './views';
 
 export const FORMAT = 'daily-rep/1';
@@ -12,13 +13,15 @@ export const HISTORY_DAYS = 56;
 export const AI_INSTRUCTIONS = [
   'This is my training data from my workout app (daily-rep): my exercises with current weights, my routines, and my workouts from the last 8 weeks.',
   'When you suggest a new or changed plan, end your reply with ONE JSON object in exactly this format, which I will paste back into the app:',
-  '{"format":"daily-rep/1","routines":[{"name":"Pull Day","exercises":[{"exercise":"Pull-up","sets":4,"reps":8,"rest_seconds":90,"superset":null,"weight_kg":22.5}]}]}',
+  '{"format":"daily-rep/1","routines":[{"name":"Pull Day","exercises":[{"exercise":"Pull-up","sets":4,"reps":8,"rest_seconds":90,"superset":null,"weight_kg":22.5},{"exercise":"Archer pull-up","sets":3,"reps":5,"rest_seconds":120,"superset":null,"main_muscles":["lats"],"helper_muscles":["biceps","forearms"]}]}]}',
   'Rules: give each exercise exactly one of "reps" (whole number 1-999) or "seconds" (whole number 1-3600, for holds like planks).',
   '"sets" is a whole number 1-20. "rest_seconds" is 0-900 (default 90).',
   '"superset": exercises done back to back share the same letter ("A", "B", ...); they must be next to each other, at least 2, with the same number of sets. Otherwise null.',
   '"weight_kg" (0-1000) is optional: leave it out to keep my current weight; it becomes that exercise\'s weight in all my routines.',
   'Exercises with "per_side": true are done one side at a time; their reps or seconds mean EACH side. You may add "per_side": true to a NEW exercise (existing ones keep their setting).',
   'In my history, "right_seconds" is the right side of a per-side hold; "seconds" is then the left side.',
+  '"main_muscles" and "helper_muscles" are lists of the muscles an exercise works most and the ones that help. Give both for every NEW exercise, and for any of mine where both lists are empty; leave them out for the rest.',
+  `Use only these muscle names: ${MUSCLES.map((m) => m.key).join(', ')}.`,
   'Use the exact exercise names below for exercises I already have; a new name creates a new exercise.',
   'Every routine you send is added as a new routine; nothing I have is overwritten.',
 ].join('\n');
@@ -28,7 +31,7 @@ export interface AiExport {
   instructions_for_ai: string;
   exported_at: string;
   tz: string;
-  exercises: { name: string; kind: Exercise['kind']; weight_kg: number | null; per_side: boolean; notes: string }[];
+  exercises: { name: string; kind: Exercise['kind']; weight_kg: number | null; per_side: boolean; main_muscles: MuscleKey[]; helper_muscles: MuscleKey[]; notes: string }[];
   routines: {
     name: string;
     exercises: { exercise: string; sets: number; reps: number | null; seconds: number | null; rest_seconds: number; superset: string | null }[];
@@ -97,7 +100,10 @@ export async function buildAiExport(db: DailyRepDB, now: Date, tz: string): Prom
     exercises: exercises
       .filter(isLive)
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((e) => ({ name: e.name, kind: e.kind, weight_kg: e.weight_kg, per_side: e.per_side ?? false, notes: e.notes })),
+      .map((e) => ({
+        name: e.name, kind: e.kind, weight_kg: e.weight_kg, per_side: e.per_side ?? false,
+        main_muscles: parseMuscles(e.main_muscles), helper_muscles: parseMuscles(e.helper_muscles), notes: e.notes,
+      })),
     routines: routineDocs,
     history,
   };

@@ -13,7 +13,7 @@ let db: DailyRepDB;
 const ex = (name: string, extra: Partial<Exercise> = {}) =>
   newRow<Exercise>({ name, kind: 'reps', notes: '', has_photo: false, weight_kg: null, per_side: false, main_muscles: '', helper_muscles: '', ...extra });
 const it_ = (exercise: string, extra: Partial<ImportItem> = {}): ImportItem =>
-  ({ exercise, sets: 3, reps: 8, seconds: null, rest_seconds: 90, superset: null, weight_kg: null, per_side: null, ...extra });
+  ({ exercise, sets: 3, reps: 8, seconds: null, rest_seconds: 90, superset: null, weight_kg: null, per_side: null, muscles: {}, ...extra });
 const docOf = (...routines: [string, ImportItem[]][]): ImportDoc => ({ routines: routines.map(([name, items]) => ({ name, items })) });
 const importer = () => createImporter(db, () => NOW);
 
@@ -33,8 +33,8 @@ describe('importer.plan', () => {
       ['B', [it_('face pull')]],
     ), {});
     expect(plan.newExercises).toEqual([
-      { key: 'face pull', name: 'Face pull', kind: 'reps', weight_kg: 15, per_side: false },
-      { key: 'plank', name: 'Plank', kind: 'time', weight_kg: null, per_side: false },
+      { key: 'face pull', name: 'Face pull', kind: 'reps', weight_kg: 15, per_side: false, levels: { shoulders: 'main', traps: 'main', biceps: 'helper' } },
+      { key: 'plank', name: 'Plank', kind: 'time', weight_kg: null, per_side: false, levels: { abs: 'main', obliques: 'helper', shoulders: 'helper' } },
     ]);
   });
 
@@ -86,9 +86,57 @@ describe('importer.plan', () => {
   });
 });
 
+describe('importer muscles', () => {
+  const archer = { lats: 'main', biceps: 'helper' } as const;
+
+  it('a new move the app knows gets the app\'s muscles, not the AI\'s', async () => {
+    await importer().apply(docOf(['A', [it_('pull-up', { muscles: { chest: 'main' } })]]), {});
+    expect((await db.exercises.toArray())[0]).toMatchObject({ main_muscles: 'lats', helper_muscles: 'traps,biceps,forearms' });
+  });
+
+  it('any other new move gets the AI\'s muscles, from whichever mention has them', async () => {
+    await importer().apply(docOf(['A', [it_('Archer pull-up')]], ['B', [it_('Archer pull-up', { muscles: archer })]]), {});
+    const all = await db.exercises.toArray();
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ main_muscles: 'lats', helper_muscles: 'biceps' });
+  });
+
+  it('never changes muscles already set', async () => {
+    const pull = ex('Pull-up', { main_muscles: 'biceps' });
+    await db.exercises.add(pull);
+    const doc = docOf(['A', [it_('Pull-up', { muscles: archer })]]);
+    expect((await importer().plan(doc, {})).muscleFills).toEqual([]);
+    await importer().apply(doc, {});
+    expect(await db.exercises.get(pull.id)).toEqual(pull);
+  });
+
+  it('fills blank muscles on moves the import uses, together with a new weight', async () => {
+    const pull = ex('Pull-up', { weight_kg: 20 });
+    const mine = ex('My row');
+    const unused = ex('Dip');
+    await db.exercises.bulkAdd([pull, mine, unused]);
+    const doc = docOf(['A', [it_('Pull-up', { weight_kg: 25 }), it_('Archer', { muscles: archer })]]);
+    const choices = { archer: mine.id };
+    expect((await importer().plan(doc, choices)).muscleFills.map((f) => f.name)).toEqual(['Pull-up', 'My row']);
+    await importer().apply(doc, choices);
+    expect(await db.exercises.get(pull.id)).toMatchObject({ weight_kg: 25, main_muscles: 'lats', helper_muscles: 'traps,biceps,forearms', _dirty: 1 });
+    expect(await db.exercises.get(mine.id)).toMatchObject({ main_muscles: 'lats', helper_muscles: 'biceps', _dirty: 1 });
+    expect(await db.exercises.get(unused.id)).toEqual(unused);
+  });
+
+  it('leaves a move alone when nobody knows its muscles', async () => {
+    const odd = ex('Odd move');
+    await db.exercises.add(odd);
+    const doc = docOf(['A', [it_('Odd move')]]);
+    expect((await importer().plan(doc, {})).muscleFills).toEqual([]);
+    await importer().apply(doc, {});
+    expect(await db.exercises.get(odd.id)).toEqual(odd);
+  });
+});
+
 describe('importer.apply', () => {
   it('a new exercise takes per_side from the import; an existing one keeps its own', async () => {
-    const pull = ex('Pull-up');
+    const pull = ex('Pull-up', { main_muscles: 'lats' });
     await db.exercises.add(pull);
     await importer().apply(docOf(['Legs', [
       it_('Pistol squat', { reps: 5, per_side: true }), it_('Pistol squat', { reps: 5 }), it_('Pull-up', { per_side: true }),

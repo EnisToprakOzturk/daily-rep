@@ -1,5 +1,6 @@
 // Reads a routine plan pasted from an AI chat. The format is the one described in
 // services/export/aiExport.ts (AI_INSTRUCTIONS); keep the two in step.
+import { muscleFromName, type MuscleLevel, type MuscleLevels } from '../../lib/muscles';
 import { FORMAT } from '../export/aiExport';
 
 export interface ImportItem {
@@ -11,6 +12,7 @@ export interface ImportItem {
   superset: string | null;
   weight_kg: number | null; // null = none given (keep the current weight)
   per_side: boolean | null; // null = not given; only used when this import creates the exercise
+  muscles: MuscleLevels; // empty = none given; only used for an exercise that has none
 }
 export interface ImportRoutine { name: string; items: ImportItem[] }
 export interface ImportDoc { routines: ImportRoutine[] }
@@ -21,7 +23,7 @@ const NOT_JSON = "That doesn't look like JSON from an AI chat. Paste the whole r
 const DEFAULT_REST = 90;
 const TOP_KEYS = new Set(['format', 'routines']);
 const ROUTINE_KEYS = new Set(['name', 'exercises']);
-const ITEM_KEYS = new Set(['exercise', 'sets', 'reps', 'seconds', 'rest_seconds', 'superset', 'weight_kg', 'per_side']);
+const ITEM_KEYS = new Set(['exercise', 'sets', 'reps', 'seconds', 'rest_seconds', 'superset', 'weight_kg', 'per_side', 'main_muscles', 'helper_muscles']);
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -59,6 +61,29 @@ function unknownKeys(obj: Obj, allowed: Set<string>, where: string, warnings: st
   }
 }
 
+// WHY warnings, not errors: a routine is still worth importing when the AI names a muscle the app doesn't have.
+function parseItemMuscles(raw: Obj, where: string, warnings: string[]): MuscleLevels {
+  const levels: MuscleLevels = {};
+  const read = (field: string, level: MuscleLevel) => {
+    if (!given(raw[field])) return;
+    const names = typeof raw[field] === 'string' ? (raw[field] as string).split(',') : raw[field];
+    if (!Array.isArray(names)) {
+      warnings.push(`Ignored ${field} in ${where}: must be a list of muscles`);
+      return;
+    }
+    for (const name of names) {
+      if (typeof name === 'string' && !name.trim()) continue;
+      const key = typeof name === 'string' ? muscleFromName(name) : undefined;
+      if (key) levels[key] = level;
+      else warnings.push(`Ignored unknown muscle "${String(name)}" in ${where}`);
+    }
+  };
+  // Main last, so it wins when the AI lists a muscle in both.
+  read('helper_muscles', 'helper');
+  read('main_muscles', 'main');
+  return levels;
+}
+
 function parseItem(raw: unknown, where: string, errors: string[], warnings: string[]): ImportItem | null {
   if (!isObj(raw)) {
     errors.push(`${where}: must be an object`);
@@ -93,6 +118,7 @@ function parseItem(raw: unknown, where: string, errors: string[], warnings: stri
     superset: given(raw.superset) ? (raw.superset as string).trim() : null,
     weight_kg: given(raw.weight_kg) ? (raw.weight_kg as number) : null,
     per_side: given(raw.per_side) ? (raw.per_side as boolean) : null,
+    muscles: parseItemMuscles(raw, where, warnings),
   };
 }
 

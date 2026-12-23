@@ -3,6 +3,8 @@ import { makeTestDb } from '../../../test/fixtures';
 import { newRow } from '../../db/rows';
 import type { DailyRepDB } from '../../db/database';
 import type { Exercise, Routine, RoutineExercise, SetLog, WorkoutSession } from '../../db/types';
+import { MUSCLES } from '../../lib/muscles';
+import { parseImport } from '../import/parse';
 import { AI_INSTRUCTIONS, FORMAT, buildAiExport } from './aiExport';
 
 const NOW = new Date('2026-12-19T12:00:00.000Z');
@@ -69,13 +71,25 @@ describe('buildAiExport', () => {
     await db.set_logs.add(set(s, e, 1, { weight_kg: 20 }));
     const doc = await buildAiExport(db, NOW, 'Europe/Istanbul');
     expect(keysDeep(doc).filter((k) => /id$/.test(k))).toEqual([]);
-    expect(doc.exercises).toEqual([{ name: 'Pull-up', kind: 'reps', weight_kg: 20, per_side: false, notes: '' }]);
+    expect(doc.exercises).toEqual([{ name: 'Pull-up', kind: 'reps', weight_kg: 20, per_side: false, main_muscles: [], helper_muscles: [], notes: '' }]);
     expect(doc.routines).toEqual([{ name: 'Pull Day', exercises: [
       { exercise: 'Pull-up', sets: 3, reps: 8, seconds: null, rest_seconds: 90, superset: null },
     ] }]);
     expect(doc.history).toEqual([{ date: '2026-12-18', routine: 'Pull Day', duration_minutes: 30, sets: [
       { exercise: 'Pull-up', set: 1, reps: 8, seconds: null, right_seconds: null, weight_kg: 20 },
     ] }]);
+  });
+
+  it('exports muscles and tells the AI every muscle name the app knows', async () => {
+    await db.exercises.add(ex('Pull-up', { main_muscles: 'lats', helper_muscles: 'biceps,forearms' }));
+    const doc = await buildAiExport(db, NOW, 'UTC');
+    expect(doc.exercises[0]).toMatchObject({ main_muscles: ['lats'], helper_muscles: ['biceps', 'forearms'] });
+    for (const m of MUSCLES) expect(AI_INSTRUCTIONS).toContain(m.key);
+  });
+
+  it('gives the AI an example reply the importer reads without warnings', () => {
+    const example = AI_INSTRUCTIONS.split('\n').find((line) => line.startsWith('{'))!;
+    expect(parseImport(example)).toMatchObject({ ok: true, warnings: [] });
   });
 
   it('labels supersets A, B per routine in position order', async () => {
