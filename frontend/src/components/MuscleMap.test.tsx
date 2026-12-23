@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import '@testing-library/jest-dom/vitest';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -53,7 +54,33 @@ describe('MuscleMap', () => {
   });
 });
 
+// Read from disk: Vitest replaces imported stylesheets with an empty string.
+const css = readFileSync('src/components/MuscleMap.css', 'utf8').replace(/\r/g, '');
+const theme = readFileSync('src/theme.css', 'utf8');
+const luminance = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+// The value a rule sets, with theme variables looked up.
+const colour = (selector: string, prop: string): string | undefined => {
+  const body = css.split('\n').find((l) => l.startsWith(`${selector} {`)) ?? '';
+  const value = new RegExp(`[{;] ${prop}: ([^;]+);`).exec(body)?.[1];
+  const name = value && /^var\((--[\w-]+)\)$/.exec(value)?.[1];
+  return name ? new RegExp(`${name}: (#[0-9A-Fa-f]{6})`).exec(theme)?.[1] : value;
+};
+
 describe('MuscleButtons', () => {
+  it.each(['', '.main', '.helper'])('text on a%s button is readable in a bright gym (WCAG AA)', (state) => {
+    const base = '.muscle-buttons .muscle-button';
+    const text = colour(base + state, 'color') ?? colour(base, 'color')!;
+    expect(contrast(text, colour(base + state, 'background')!)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('name buttons report their key and say their state', async () => {
     const onTap = vi.fn();
     render(<MuscleButtons levels={{ lats: 'main', biceps: 'helper' }} onTap={onTap} />);

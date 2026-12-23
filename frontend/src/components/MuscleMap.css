@@ -5,9 +5,11 @@
 .muscle-area.main { fill: var(--accent); }
 .muscle-view { fill: var(--muted); font-size: 13px; }
 .muscle-map.tappable .muscle-area { cursor: pointer; }
+/* Tapping twice sets "also helps"; without this an iPhone may zoom the page instead. */
+.muscle-map.tappable, .muscle-button { touch-action: manipulation; }
 
 .muscle-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Two classes: screens style every button inside them, and these must keep their own colours. */
 .muscle-buttons .muscle-button { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.95rem; font-weight: 600; }
-.muscle-buttons .muscle-button.helper { background: var(--muscle-helper); border-color: var(--muscle-helper); }
+.muscle-buttons .muscle-button.helper { background: var(--muscle-helper); border-color: var(--muscle-helper); color: #FFFFFF; }
 .muscle-buttons .muscle-button.main { background: var(--accent); border-color: var(--accent); color: var(--on-done); }

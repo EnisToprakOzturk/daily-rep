@@ -4,7 +4,7 @@ import { useServices } from '../../services/container';
 import { resizeImage } from '../../lib/image';
 import { MAX_WEIGHT_KG, parseKg } from '../../lib/weight';
 import { logger } from '../../lib/logger';
-import { cycleLevel, musclesOf, toColumns, type MuscleKey } from '../../lib/muscles';
+import { cycleLevel, describeLevels, musclesOf, toColumns, type MuscleKey } from '../../lib/muscles';
 import MuscleButtons from '../../components/MuscleButtons';
 import MuscleMap from '../../components/MuscleMap';
 import { ValidationError } from '../../lib/errors';
@@ -149,6 +149,7 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
       <fieldset className="muscle-field">
         <legend>Muscles</legend>
         <MuscleMap levels={levels} onTap={tapMuscle} />
+        <p className="muscle-summary" aria-live="polite">{describeLevels(levels)}</p>
         <p className="muscle-hint">Tap a muscle once for main, twice for also helps.</p>
         <MuscleButtons levels={levels} onTap={tapMuscle} />
       </fieldset>

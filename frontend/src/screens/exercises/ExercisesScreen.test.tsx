@@ -330,6 +330,14 @@ describe('ExercisesScreen', () => {
       await vi.waitFor(async () => expect(await stored()).toMatchObject({ main_muscles: 'lats', helper_muscles: 'biceps' }));
     });
 
+    it('says in words what is set, so colour is not the only sign', async () => {
+      const { user } = await openPullUp({ main_muscles: 'lats' });
+      expect(screen.getByText('Main: lats.')).toBeInTheDocument();
+      await tap(user, 'Biceps, not used');
+      await tap(user, 'Biceps, main');
+      expect(screen.getByText('Main: lats. Also helps: biceps.')).toBeInTheDocument();
+    });
+
     it('Cancel drops muscle changes', async () => {
       const { user, stored } = await openPullUp({ main_muscles: 'lats' });
       await tap(user, 'Lats, main');
