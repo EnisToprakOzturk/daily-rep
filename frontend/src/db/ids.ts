@@ -15,3 +15,8 @@ export function habitLogId(habitId: string, date: LocalDate): string {
 export function dailyLogId(date: LocalDate): string {
   return uuidv5(`daily_log:${date}`, DAILY_REP_NAMESPACE);
 }
+
+// Two phones that both add the starter moves produce the same rows, so a sync merges them instead of doubling them.
+export function starterMoveId(key: string): string {
+  return uuidv5(`starter_move:${key}`, DAILY_REP_NAMESPACE);
+}

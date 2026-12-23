@@ -16,6 +16,7 @@ import { logger } from '../lib/logger';
 import { createWebBeeper, type Beeper } from './beeper';
 import { createProgressService, type ProgressService } from './progress/progressService';
 import { createImporter, type Importer } from './import/plan';
+import { createStarterService, type StarterService } from './starters/starterService';
 import { PHONE_ONLY } from '../lib/mode';
 
 export interface AppServices {
@@ -35,6 +36,7 @@ export interface AppServices {
   beeper: Beeper;
   importer: Importer;
   progress: ProgressService;
+  starters: StarterService;
 }
 
 export class MissingServicesError extends Error {
@@ -82,7 +84,8 @@ export function createAppServices(
   const beeper = options.beeper ?? createWebBeeper();
   const importer = createImporter(db, clock);
   const progress = options.progress ?? createProgressService(db);
-  return { db, exercises, routines, habits, activity, dailyLogs, sessions, meta, session, sync, phoneOnly, clock, beeper, importer, progress };
+  const starters = createStarterService({ db, meta, clock, phoneOnly });
+  return { db, exercises, routines, habits, activity, dailyLogs, sessions, meta, session, sync, phoneOnly, clock, beeper, importer, progress, starters };
 }
 
 const ServicesContext = createContext<AppServices | null>(null);

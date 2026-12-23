@@ -1,0 +1,142 @@
+import type { DailyRepDB } from '../../db/database';
+import { starterMoveId } from '../../db/ids';
+import type { createMetaRepo } from '../../db/repos/metaRepo';
+import { newRow, touch } from '../../db/rows';
+import type { Exercise, Local } from '../../db/types';
+import { ValidationError } from '../../lib/errors';
+import { logger } from '../../lib/logger';
+import { formatMuscles } from '../../lib/muscles';
+import { nameKey } from '../import/parse';
+import type { Clock } from '../timer';
+import { STARTER_MOVES, type StarterMove } from './starterMoves';
+
+// WHY a fixed past date: any real edit made on another phone is newer, so a starter added again elsewhere
+// can never overwrite it when the two sync.
+const STARTER_UPDATED_AT = new Date('2026-12-23T00:00:00.000Z');
+
+export interface StarterStatus {
+  /** Starters that would be added. */
+  missing: number;
+  /** Starters already there, by id or by name. */
+  present: number;
+  /** The user's moves that match a starter and have no muscles set. */
+  fillable: number;
+}
+
+export interface StarterService {
+  canAdd(): Promise<boolean>;
+  seedIfNew(): Promise<number>;
+  status(): Promise<StarterStatus>;
+  addMissing(): Promise<number>;
+  fillMuscles(): Promise<number>;
+}
+
+interface StarterDeps {
+  db: DailyRepDB;
+  meta: ReturnType<typeof createMetaRepo>;
+  clock: Clock;
+  phoneOnly: boolean;
+}
+
+type Row = Local<Exercise>;
+
+const BY_ID = new Map(STARTER_MOVES.map((m) => [starterMoveId(m.key), m]));
+const BY_NAME = new Map(STARTER_MOVES.map((m) => [nameKey(m.name), m]));
+
+const isLive = (row: Row) => row.deleted_at === null;
+const musclesFor = (m: StarterMove) => ({ main_muscles: formatMuscles(m.main), helper_muscles: formatMuscles(m.helper) });
+// The raw text, not the known keys: muscles only a newer version knows still count as set.
+const hasMuscles = (row: Row) => Boolean(row.main_muscles || row.helper_muscles);
+
+function missingFrom(rows: Row[]): StarterMove[] {
+  const live = rows.filter(isLive);
+  const ids = new Set(live.map((r) => r.id));
+  const names = new Set(live.map((r) => nameKey(r.name)));
+  return STARTER_MOVES.filter((m) => !ids.has(starterMoveId(m.key)) && !names.has(nameKey(m.name)));
+}
+
+function fillableIn(rows: Row[]): { row: Row; starter: StarterMove }[] {
+  return rows.filter((r) => isLive(r) && !hasMuscles(r)).flatMap((row) => {
+    const starter = BY_ID.get(row.id) ?? BY_NAME.get(nameKey(row.name));
+    return starter ? [{ row, starter }] : [];
+  });
+}
+
+export function createStarterService({ db, meta, clock, phoneOnly }: StarterDeps): StarterService {
+  // WHY: with a PC, a new or re-added phone looks empty until its first sync. Adding before that would push
+  // 38 moves into a library that already exists on the PC.
+  async function canAdd(): Promise<boolean> {
+    return phoneOnly || (await meta.get<string | null>('last_synced_at', null)) !== null;
+  }
+
+  async function requireCanAdd(): Promise<void> {
+    if (!(await canAdd())) throw new ValidationError('Sync with your PC first');
+  }
+
+  // Later than the row's last change even if this phone's clock is behind, or the PC would keep the old version.
+  const after = (row: Row): Date => new Date(Math.max(clock(), Date.parse(row.updated_at) + 1));
+
+  /** Runs inside the caller's transaction. */
+  async function add(starters: StarterMove[], rows: Row[]): Promise<number> {
+    const old = new Map(rows.map((r) => [r.id, r]));
+    const revived: string[] = [];
+    const next = starters.map((m) => {
+      const id = starterMoveId(m.key);
+      const fresh = newRow<Exercise>({
+        name: m.name, kind: m.kind, notes: m.howTo, has_photo: false,
+        weight_kg: m.weighted ? 0 : null, per_side: m.perSide, ...musclesFor(m),
+      }, STARTER_UPDATED_AT, id);
+      const deleted = old.get(id);
+      if (!deleted) return fresh;
+      revived.push(id);
+      return touch(deleted, fresh, after(deleted));
+    });
+    await db.photos.bulkDelete(revived);
+    await db.exercises.bulkPut(next);
+    return next.length;
+  }
+
+  return {
+    canAdd,
+
+    // Check and writes share one transaction, so two starts at once can't both see an empty phone.
+    async seedIfNew() {
+      const added = await db.transaction('rw', db.exercises, db.photos, db.meta, async () => {
+        if (!(await canAdd()) || (await meta.get('starters_seeded', false))) return 0;
+        const rows = await db.exercises.toArray();
+        await meta.set('starters_seeded', true);
+        return rows.length > 0 ? 0 : add([...STARTER_MOVES], rows);
+      });
+      if (added > 0) logger.debug('starters.seedIfNew', 'added starter moves to a new phone', { added });
+      return added;
+    },
+
+    async status() {
+      const rows = await db.exercises.toArray();
+      const missing = missingFrom(rows).length;
+      return { missing, present: STARTER_MOVES.length - missing, fillable: fillableIn(rows).length };
+    },
+
+    async addMissing() {
+      // Checked before the transaction: Dexie re-wraps errors thrown inside one, which would hide the message.
+      await requireCanAdd();
+      const added = await db.transaction('rw', db.exercises, db.photos, async () => {
+        const rows = await db.exercises.toArray();
+        return add(missingFrom(rows), rows);
+      });
+      logger.debug('starters.addMissing', 'added missing starter moves', { added });
+      return added;
+    },
+
+    async fillMuscles() {
+      await requireCanAdd();
+      const filled = await db.transaction('rw', db.exercises, async () => {
+        const found = fillableIn(await db.exercises.toArray());
+        await db.exercises.bulkPut(found.map(({ row, starter }) => touch<Exercise>(row, musclesFor(starter), after(row))));
+        return found.length;
+      });
+      logger.debug('starters.fillMuscles', 'set muscles on own moves', { filled });
+      return filled;
+    },
+  };
+}
