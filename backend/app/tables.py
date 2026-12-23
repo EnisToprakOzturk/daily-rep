@@ -23,6 +23,9 @@ exercises = Table(
     Column("has_photo", Boolean, nullable=False, server_default="0"),
     Column("weight_kg", Float, nullable=True),
     Column("per_side", Boolean, nullable=False, server_default="0"),
+    # Muscle keys joined by commas ("quads,glutes"), "" = not set. The app owns the list of keys.
+    Column("main_muscles", String, nullable=False, server_default=""),
+    Column("helper_muscles", String, nullable=False, server_default=""),
     CheckConstraint("kind IN ('reps','time')", name="ck_exercises_kind"),
     CheckConstraint("weight_kg >= 0", name="ck_exercises_weight"),
 )

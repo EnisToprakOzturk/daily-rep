@@ -22,6 +22,14 @@ describe('exerciseRepo', () => {
     const e = await repo.create({ ...f('Pistol squat'), per_side: true });
     expect((await repo.get(e.id)).per_side).toBe(true);
   });
+  it('create defaults muscles to empty', async () => {
+    const e = await repo.create(f('Dips'));
+    expect(await repo.get(e.id)).toMatchObject({ main_muscles: '', helper_muscles: '' });
+  });
+  it('create keeps given muscles', async () => {
+    const e = await repo.create({ ...f('Pull-up'), main_muscles: 'lats', helper_muscles: 'biceps' });
+    expect(await repo.get(e.id)).toMatchObject({ main_muscles: 'lats', helper_muscles: 'biceps' });
+  });
   it('create with weight_kg 10 stores 10', async () => {
     const e = await repo.create({ ...f('Weighted pull-ups'), weight_kg: 10 });
     expect((await repo.get(e.id)).weight_kg).toBe(10);

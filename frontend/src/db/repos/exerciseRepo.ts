@@ -4,8 +4,9 @@ import { newRow, softDelete, touch } from '../rows';
 import { isLive, requireLive } from './live';
 
 export type ExerciseFields = Omit<Exercise, 'id' | 'updated_at' | 'deleted_at'>;
-// Weight and per_side are optional on create: most exercises are unweighted and two-sided.
-export type NewExerciseFields = Omit<ExerciseFields, 'weight_kg' | 'per_side'> & { weight_kg?: number | null; per_side?: boolean };
+// Optional on create: most exercises are unweighted and two-sided, and muscles can be set later.
+type OptionalOnCreate = 'weight_kg' | 'per_side' | 'main_muscles' | 'helper_muscles';
+export type NewExerciseFields = Omit<ExerciseFields, OptionalOnCreate> & Partial<Pick<ExerciseFields, OptionalOnCreate>>;
 
 export function createExerciseRepo(db: DailyRepDB) {
   async function get(id: string): Promise<Local<Exercise>> {
@@ -25,7 +26,10 @@ export function createExerciseRepo(db: DailyRepDB) {
     get,
 
     async create(fields: NewExerciseFields): Promise<Local<Exercise>> {
-      const row = newRow<Exercise>({ ...fields, weight_kg: fields.weight_kg ?? null, per_side: fields.per_side ?? false });
+      const row = newRow<Exercise>({
+        ...fields, weight_kg: fields.weight_kg ?? null, per_side: fields.per_side ?? false,
+        main_muscles: fields.main_muscles ?? '', helper_muscles: fields.helper_muscles ?? '',
+      });
       await db.exercises.add(row);
       return row;
     },

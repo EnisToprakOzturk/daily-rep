@@ -7,7 +7,7 @@ import { markAllForResend } from './resend';
 describe('markAllForResend', () => {
   it('marks every row and photo for sending again without changing updated_at', async () => {
     const db = makeTestDb();
-    const e = { ...newRow<Exercise>({ name: 'Pull-up', kind: 'reps', notes: '', has_photo: true, weight_kg: null, per_side: false }), _dirty: 0 as const };
+    const e = { ...newRow<Exercise>({ name: 'Pull-up', kind: 'reps', notes: '', has_photo: true, weight_kg: null, per_side: false, main_muscles: '', helper_muscles: '' }), _dirty: 0 as const };
     const r = { ...newRow<Routine>({ name: 'A', position: 0 }), _dirty: 0 as const, deleted_at: '2026-12-01T00:00:00.000Z' };
     await db.exercises.add(e);
     await db.routines.add(r);

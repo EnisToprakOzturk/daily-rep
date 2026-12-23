@@ -7,7 +7,7 @@ import {
 } from './views';
 
 const ex = (name: string, extra: Partial<Exercise> = {}) =>
-  newRow<Exercise>({ name, kind: 'reps', notes: '', has_photo: false, weight_kg: null, per_side: false, ...extra });
+  newRow<Exercise>({ name, kind: 'reps', notes: '', has_photo: false, weight_kg: null, per_side: false, main_muscles: '', helper_muscles: '', ...extra });
 const day = (n: number) => new Date(Date.UTC(2026, 11, 1 + n, 8)).toISOString();
 const ses = (n: number) => newRow<WorkoutSession>({ routine_id: null, started_at: day(n), ended_at: day(n), paused_seconds: 0 });
 const st = (s: WorkoutSession, e: Exercise, extra: Partial<SetLog>) =>

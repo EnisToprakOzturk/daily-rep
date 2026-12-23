@@ -29,6 +29,8 @@ class ExerciseRow(_Row):
     weight_kg: float | None
     # Defaults let a phone still on the previous app version keep syncing.
     per_side: bool = False
+    main_muscles: str = ""
+    helper_muscles: str = ""
 
 
 class RoutineRow(_Row):

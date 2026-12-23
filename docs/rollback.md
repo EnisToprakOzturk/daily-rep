@@ -21,7 +21,7 @@ This puts the site back while `main` still has the bad change, so also do the ne
 
 ## The code on `main`
 
-1. `git revert <bad commit>` (one commit per stage was merged, so a single stage can be reverted on its own).
+1. `git revert <bad commit>` (one commit per stage was merged, so a single stage can be reverted on its own; the one exception is the muscle columns commit, see the last section).
 2. `git push`.
 3. The **Publish phone-only app** workflow runs the tests and publishes the reverted build. If the tests fail, nothing is published and the site keeps its current version.
 
@@ -35,5 +35,6 @@ Nothing to do. Releases never change the phone's database format (it stays at ve
 
 ## Never do these as a rollback
 
+- **Never revert the muscle columns commit** (`feat(sync): muscle columns on exercises`). Older PC code can't open a database that has them, and phones would fail to sync. Everything released after it can be reverted.
 - **Never disable, rename or move the GitHub Pages site**, and never rename the repository. Phones keep their data per website address: a new address opens an empty app, and the data stays stuck under the old one. Re-publish an older build instead (first section).
-- Never change the database format in a release; that is what keeps older apps working.
+- Never change the phone's database format in a release; that is what keeps older apps working.

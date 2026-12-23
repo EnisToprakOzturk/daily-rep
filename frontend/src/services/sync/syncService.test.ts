@@ -154,6 +154,26 @@ describe('syncService: push/pull', () => {
     expect(seen[0].changes.set_logs![0]).toMatchObject({ right_duration_seconds: null });
   });
 
+  it('fillDefaults adds empty muscles to pulled rows', async () => {
+    const ex = withoutDirty(rowFor('exercises', 'e1', T1, 0));
+    delete ex.main_muscles;
+    delete ex.helper_muscles;
+    server.use(syncOk({ exercises: [ex] as never }));
+    await make().syncNow();
+    expect(await get(db, 'exercises', 'e1')).toMatchObject({ main_muscles: '', helper_muscles: '' });
+  });
+
+  it('fillDefaults adds empty muscles to pushed rows', async () => {
+    const ex = rowFor('exercises', 'e1', T1, 1);
+    delete ex.main_muscles;
+    delete ex.helper_muscles;
+    await put(db, 'exercises', ex);
+    const seen: SyncRequest[] = [];
+    server.use(syncOk({}, seen));
+    await make().syncNow();
+    expect(seen[0].changes.exercises![0]).toMatchObject({ main_muscles: '', helper_muscles: '' });
+  });
+
   it('first sync sends last_synced_at null and inserts pulled rows clean', async () => {
     const seen: SyncRequest[] = [];
     server.use(syncOk({

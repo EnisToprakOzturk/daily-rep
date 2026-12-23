@@ -8,7 +8,7 @@ import { createProgressService } from './progressService';
 describe('progressService', () => {
   it('load returns histories from the database', async () => {
     const db = makeTestDb();
-    const e = newRow<Exercise>({ name: 'Dips', kind: 'reps', notes: '', has_photo: false, weight_kg: null, per_side: false });
+    const e = newRow<Exercise>({ name: 'Dips', kind: 'reps', notes: '', has_photo: false, weight_kg: null, per_side: false, main_muscles: '', helper_muscles: '' });
     const s = newRow<WorkoutSession>({ routine_id: null, started_at: '2026-12-01T08:00:00.000Z', ended_at: '2026-12-01T08:30:00.000Z', paused_seconds: 0 });
     const open = newRow<WorkoutSession>({ routine_id: null, started_at: '2026-12-02T08:00:00.000Z', ended_at: null, paused_seconds: 0 });
     const set = (sess: WorkoutSession, reps: number) => newRow<SetLog>({

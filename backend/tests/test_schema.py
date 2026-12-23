@@ -1,8 +1,13 @@
+import sqlite3
+
 import pytest
 import sqlalchemy
+from alembic import command
+from alembic.config import Config
 from sqlalchemy.exc import IntegrityError
 
-from app.db import make_engine
+from app.config import BACKEND_DIR
+from app.db import make_engine, run_migrations
 
 ALL = {"exercises", "routines", "routine_exercises", "workout_sessions",
        "set_logs", "habits", "habit_logs", "daily_logs"}
@@ -66,3 +71,46 @@ def test_migration_adds_per_side_columns(settings, client):
     insp = sqlalchemy.inspect(make_engine(settings.db_path))
     assert "per_side" in {c["name"] for c in insp.get_columns("exercises")}
     assert "right_duration_seconds" in {c["name"] for c in insp.get_columns("set_logs")}
+
+
+def test_migration_adds_muscle_columns(settings, client):
+    cols = {c["name"] for c in sqlalchemy.inspect(make_engine(settings.db_path)).get_columns("exercises")}
+    assert {"main_muscles", "helper_muscles"} <= cols
+
+
+def _db_at_0002_with_a_row(settings):
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", f"sqlite:///{settings.db_path.as_posix()}")
+    settings.db_path.parent.mkdir(parents=True, exist_ok=True)
+    command.upgrade(cfg, "0002")
+    _run(settings, "INSERT INTO exercises (id, name, kind, notes, has_photo, weight_kg, per_side, updated_at, server_updated_at)"
+                   f" VALUES ('e1', 'Pull-up', 'reps', 'slow', 1, 12.5, 1, '{T}', '{T}')")
+
+
+def _run(settings, sql):
+    conn = sqlite3.connect(settings.db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = [dict(r) for r in conn.execute(sql).fetchall()]
+        conn.commit()
+        return rows
+    finally:
+        conn.close()
+
+
+def test_muscle_migration_keeps_existing_rows(settings):
+    _db_at_0002_with_a_row(settings)
+    before = _run(settings, "SELECT * FROM exercises")[0]
+    run_migrations(settings.db_path)
+    # server_updated_at unmoved: otherwise every phone would pull every exercise again.
+    assert _run(settings, "SELECT * FROM exercises") == [{**before, "main_muscles": "", "helper_muscles": ""}]
+
+
+def test_muscle_migration_finishes_after_being_cut_off_halfway(settings):
+    # SQLite keeps the first ADD COLUMN if the PC loses power before the second.
+    _db_at_0002_with_a_row(settings)
+    _run(settings, "ALTER TABLE exercises ADD COLUMN main_muscles VARCHAR NOT NULL DEFAULT ''")
+    run_migrations(settings.db_path)
+    row = _run(settings, "SELECT * FROM exercises")[0]
+    assert (row["name"], row["main_muscles"], row["helper_muscles"]) == ("Pull-up", "", "")

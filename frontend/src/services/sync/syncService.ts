@@ -50,7 +50,11 @@ export function fillDefaults(table: TableName, row: Record<string, unknown>): vo
   if (table === 'exercises' || table === 'set_logs') {
     if (!('weight_kg' in row)) row.weight_kg = null;
   }
-  if (table === 'exercises' && !('per_side' in row)) row.per_side = false;
+  if (table === 'exercises') {
+    if (!('per_side' in row)) row.per_side = false;
+    if (!('main_muscles' in row)) row.main_muscles = '';
+    if (!('helper_muscles' in row)) row.helper_muscles = '';
+  }
   if (table === 'set_logs' && !('right_duration_seconds' in row)) row.right_duration_seconds = null;
 }
 

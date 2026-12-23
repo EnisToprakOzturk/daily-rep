@@ -11,7 +11,7 @@ const DEL = '2026-11-20T00:00:00.000Z';
 let db: DailyRepDB;
 
 const ex = (name: string, extra: Partial<Exercise> = {}) =>
-  newRow<Exercise>({ name, kind: 'reps', notes: '', has_photo: false, weight_kg: null, per_side: false, ...extra });
+  newRow<Exercise>({ name, kind: 'reps', notes: '', has_photo: false, weight_kg: null, per_side: false, main_muscles: '', helper_muscles: '', ...extra });
 const session = (started: string, ended: string | null, extra: Partial<WorkoutSession> = {}) =>
   newRow<WorkoutSession>({ routine_id: null, started_at: started, ended_at: ended, paused_seconds: 0, ...extra });
 const set = (s: WorkoutSession, e: Exercise, n: number, extra: Partial<SetLog> = {}) =>

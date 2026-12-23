@@ -162,3 +162,11 @@ def test_old_client_without_new_fields_accepted(client):
     body = sync(client)["changes"]
     assert body["exercises"][0]["per_side"] is False
     assert body["set_logs"][0]["right_duration_seconds"] is None
+    assert body["exercises"][0]["main_muscles"] == ""
+    assert body["exercises"][0]["helper_muscles"] == ""
+
+
+def test_muscles_round_trip(client):
+    sync(client, {"exercises": [exercise(main_muscles="lats", helper_muscles="biceps,forearms")]})
+    row = sync(client)["changes"]["exercises"][0]
+    assert (row["main_muscles"], row["helper_muscles"]) == ("lats", "biceps,forearms")

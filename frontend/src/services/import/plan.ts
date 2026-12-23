@@ -99,7 +99,10 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
       const idByKey = new Map(live.map((e) => [nameKey(e.name), e.id]));
       for (const [key, id] of Object.entries(choices)) if (id) idByKey.set(key, id);
       for (const n of p.newExercises) {
-        const row = newRow<Exercise>({ name: n.name, kind: n.kind, notes: '', has_photo: false, weight_kg: n.weight_kg, per_side: n.per_side }, now);
+        const row = newRow<Exercise>({
+          name: n.name, kind: n.kind, notes: '', has_photo: false, weight_kg: n.weight_kg, per_side: n.per_side,
+          main_muscles: '', helper_muscles: '',
+        }, now);
         await db.exercises.add(row);
         idByKey.set(n.key, row.id);
       }

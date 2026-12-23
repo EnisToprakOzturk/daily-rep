@@ -127,6 +127,15 @@ describe('applyRestore', () => {
     expect(w.paused_seconds).toBe(0);
   });
 
+  it('an old backup without muscles gets empty ones', async () => {
+    const file = await backupOf('a');
+    delete file.tables.exercises[0].main_muscles;
+    delete file.tables.exercises[0].helper_muscles;
+    const { db, meta } = await setup();
+    await applyRestore(db, meta, file, NOW);
+    expect(await db.exercises.get('e-a')).toMatchObject({ main_muscles: '', helper_muscles: '' });
+  });
+
   it('a PC backup is cleaned: rows get _dirty 1; sync_token and last_synced_at in meta are untouched', async () => {
     const file = await backupOf('a', 'pc');
     (file as unknown as Record<string, unknown>).sync_token = 'from-file';

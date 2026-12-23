@@ -5,7 +5,9 @@ export interface SyncMeta { id: string; updated_at: ISO; deleted_at: ISO | null 
 // weight_kg: null = unweighted exercise; on SetLog it is the weight actually used for that set.
 // per_side: done one side at a time; reps/seconds mean EACH side. right_duration_seconds: the right side of a
 // per-side timed set (duration_seconds is then the left side); null for every other set.
-export interface Exercise extends SyncMeta { name: string; kind: 'reps' | 'time'; notes: string; has_photo: boolean; weight_kg: number | null; per_side: boolean }
+// main_muscles / helper_muscles: muscle keys joined by commas ('quads,glutes'), '' = not set. Read them through
+// musclesOf() in lib/muscles.ts: rows stored before these existed lack the fields.
+export interface Exercise extends SyncMeta { name: string; kind: 'reps' | 'time'; notes: string; has_photo: boolean; weight_kg: number | null; per_side: boolean; main_muscles: string; helper_muscles: string }
 export interface Routine extends SyncMeta { name: string; position: number }
 export interface RoutineExercise extends SyncMeta { routine_id: string; exercise_id: string; position: number; target_sets: number; target_reps: number | null; target_seconds: number | null; rest_seconds: number; superset_group: string | null }
 // paused_seconds: time the workout was paused; the workout's length is ended_at - started_at - paused_seconds.
