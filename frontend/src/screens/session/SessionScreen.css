@@ -188,7 +188,8 @@
 .summary-muscle { font-weight: 600; min-width: 92px; }
 .summary-muscle-moves { flex: 1; color: var(--muted); font-size: 0.9rem; }
 .summary-muscle-sets { white-space: nowrap; }
-.summary-save { margin-top: auto; }
+/* Always on screen: the workout only counts once saved, and the muscles push the end of the page down. */
+.summary-save { margin-top: auto; position: sticky; bottom: calc(env(safe-area-inset-bottom) + 8px); }
 .summary .superset-block .summary-row { padding-top: 6px; padding-bottom: 6px; }
 
 /* Smaller than the rep counter on purpose: weight changes now and then, reps change every set. */

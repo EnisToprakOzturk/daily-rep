@@ -80,6 +80,8 @@
 .editor-actions { display: flex; gap: 8px; margin: 14px 0 0; }
 .editor-actions button { flex: 1; min-height: 48px; border-radius: 12px; background: var(--surface); font-weight: 600; }
 .editor-actions .primary { background: var(--done); }
+/* Scrolled into view on opening; without the margin its Back button would end up under the iPhone clock. */
+.move-picker { scroll-margin-top: calc(env(safe-area-inset-top) + 16px); }
 .move-picker .muscle-map { max-height: 210px; }
 .picker { background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; margin-top: 10px; overflow: hidden; }
 .picker label { display: block; padding: 10px; }

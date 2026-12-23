@@ -928,6 +928,7 @@ describe('SessionScreen — SummaryView', () => {
       await s.routines.addItem(routine.id, repsItem((await make('Row', pullMuscles && 'lats,traps')).id, 2, 8, 60));
       await state(s).startRoutine(routine.id);
       for (let i = 0; i < 3; i++) {
+        now += 60_000; // sets are listed by time, so equal times would give a random order
         await state(s).completeReps(5);
         if (i < 2) await state(s).nextSet();
       }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
 import { ValidationError } from '../../lib/errors';
@@ -36,6 +36,9 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
   const [name, setName] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [picking, setPicking] = useState(false);
+  // Counts returns from the picker, so each one scrolls once, after the list with the new move has rendered.
+  const [returns, setReturns] = useState(0);
+  const addButton = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string | null>(null);
 
   // WHY: inputs stay disabled until the routine has loaded so a blur can never write blank state.
@@ -62,18 +65,27 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
     return () => { stale = true; };
   }, [reload]);
 
+  // The picker replaces this view, so the page would otherwise stay at the picker's position: the top.
+  // "Add exercise" is where the user was, and a new move appears right above it.
+  useEffect(() => {
+    if (returns > 0) addButton.current?.scrollIntoView?.({ block: 'center' });
+  }, [returns]);
+
   const byId = useMemo(() => new Map(library.map((e) => [e.id, e])), [library]);
 
   // Every mutation goes through here so errors are logged and surfaced the same way.
-  async function run(action: string, fn: () => Promise<unknown>, ctx: Record<string, unknown> = {}) {
+  async function run(action: string, fn: () => Promise<unknown>, ctx: Record<string, unknown> = {}): Promise<boolean> {
+    let ok = false;
     try {
       await fn();
       setError(null);
+      ok = true;
     } catch (err) {
       logger.error(`RoutineEditor.${action}`, err, { routineId, ...ctx });
       setError(err instanceof ValidationError ? err.message : `Could not ${action}`);
     }
     await reload();
+    return ok;
   }
 
   async function saveName() {
@@ -108,7 +120,10 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
       target_seconds: ex.kind === 'time' ? 30 : null,
       rest_seconds: 90,
       superset_group: null,
-    }), { exerciseId: ex.id });
+    }), { exerciseId: ex.id }).then((ok) => {
+      // After a failure the page stays at the top, where the error is.
+      if (ok) setReturns((n) => n + 1);
+    });
   }
 
   function updateItem(item: Item, patch: Partial<RoutineExercise>) {
@@ -204,7 +219,7 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
   const levels = combineLevels(items.map((i) => musclesOf(byId.get(i.exercise_id) ?? {})));
   const missing = notCovered(levels).map((k) => muscleName(k).toLowerCase());
 
-  if (picking) return <MovePicker library={library} onPick={addExercise} onClose={() => setPicking(false)} />;
+  if (picking) return <MovePicker library={library} onPick={addExercise} onClose={() => { setPicking(false); setReturns((n) => n + 1); }} />;
 
   return (
     <section className="routine-editor">
@@ -247,7 +262,7 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
 
       <div className="editor-actions">
         <button type="button" disabled={!loaded || !canGroup} onClick={groupSelected}>Group as superset</button>
-        <button type="button" className="primary" disabled={!loaded} onClick={() => setPicking(true)}>Add exercise</button>
+        <button type="button" ref={addButton} className="primary" disabled={!loaded} onClick={() => setPicking(true)}>Add exercise</button>
       </div>
 
       <p className="editor-note">Tick two or more moves next to each other to group them as a superset.</p>

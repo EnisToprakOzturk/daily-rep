@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -92,6 +92,33 @@ describe('MovePicker', () => {
     await user.click(button(/^Push-up/));
     expect(await screen.findByRole('listitem', { name: 'Push-up' })).toBeInTheDocument();
     expect(await items()).toHaveLength(1);
+  });
+
+  describe('coming back to the routine', () => {
+    let scrolledTo: string[] = [];
+    beforeEach(() => {
+      scrolledTo = [];
+      Element.prototype.scrollIntoView = function (this: Element) {
+        // With the rows on screen at that moment: scrolling before the new move is there would stop short.
+        scrolledTo.push(`${this.textContent} (${document.querySelectorAll('.item-row').length} moves)`);
+      };
+    });
+    afterEach(() => { Reflect.deleteProperty(Element.prototype, 'scrollIntoView'); });
+
+    it('after adding, shows the end of the list where the new move is', async () => {
+      const { user } = await open();
+      scrolledTo = [];
+      await user.click(button(/^Push-up/));
+      await screen.findByRole('listitem', { name: 'Push-up' });
+      await vi.waitFor(() => expect(scrolledTo).toEqual(['Add exercise (1 moves)']));
+    });
+
+    it('after Back, returns to where the user was', async () => {
+      const { user } = await open();
+      scrolledTo = [];
+      await user.click(button(/Edit routine/));
+      await vi.waitFor(() => expect(scrolledTo).toEqual(['Add exercise (0 moves)']));
+    });
   });
 
   it('Back returns without adding', async () => {
