@@ -29,6 +29,8 @@ Open **https://enistoprakozturk.github.io/daily-rep/** on your phone and add it 
 
 > ⚠️ **Always open it from the Home Screen icon.** On iPhone, the Home Screen app and Safari keep separate data, and Safari can delete a website's data after 7 days without a visit.
 
+> **Still seeing the old green icon?** iPhones keep the icon an app was added with. You can leave it: everything works the same. To change it you have to remove the app and add it again, and **removing it deletes the data on that phone**. Phone-only: **Back up** first, then **Restore from backup** in the new one. PC setup: sync first, then pair again.
+
 ### Back up once a week
 Your data is only on the phone, so a lost or broken phone loses it unless you have a backup.
 
