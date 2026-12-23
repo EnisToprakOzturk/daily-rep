@@ -269,4 +269,47 @@ describe('RoutinesScreen flash', () => {
     await screen.findByRole('heading', { name: 'Routines' });
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
+
+  describe('what a routine covers', () => {
+    const ALL = 'traps,shoulders,chest,biceps,triceps,forearms,abs,obliques,lats,lower_back,glutes,quads,hamstrings,calves';
+    const map = () => screen.queryByRole('img', { name: /^Main: / });
+
+    async function openWith(muscles: [name: string, main: string, helper?: string][]) {
+      const services = createAppServices(makeTestDb());
+      const routine = await services.routines.create('Push day');
+      const moves = [];
+      for (const [name, main_muscles, helper_muscles = ''] of muscles) {
+        const ex = await services.exercises.create({ name, kind: 'reps', notes: '', has_photo: false, main_muscles, helper_muscles });
+        await services.routines.addItem(routine.id, { exercise_id: ex.id, target_sets: 3, target_reps: 10, target_seconds: null, rest_seconds: 90, superset_group: null });
+        moves.push(ex);
+      }
+      return { services, moves, open: () => { renderScreen(services); return openRoutine(); } };
+    }
+
+    it('shows the muscles and what is missing, and updates as moves are added', async () => {
+      const { services, open } = await openWith([['Push-up', 'chest', 'triceps']]);
+      await services.exercises.create({ name: 'Rest of it', kind: 'reps', notes: '', has_photo: false, main_muscles: ALL });
+      const user = await open();
+      expect(map()).toHaveAccessibleName('Main: chest. Also helps: triceps.');
+      expect(screen.getByText('Not covered: traps, shoulders, biceps, forearms, abs, obliques, lats, lower back, glutes, quads, hamstrings, calves')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Add exercise' }));
+      await user.click(screen.getByRole('button', { name: /^Rest of it/ }));
+      await vi.waitFor(() => expect(map()?.getAttribute('aria-label')).toMatch(/^Main: traps, /));
+      expect(screen.queryByText(/^Not covered/)).toBeNull();
+    });
+
+    it('is hidden while no move has muscles', async () => {
+      const { open } = await openWith([['Mystery', '']]);
+      await open();
+      expect(document.querySelector('.muscle-map')).toBeNull();
+      expect(screen.queryByText(/^Not covered/)).toBeNull();
+    });
+
+    it('ignores a deleted exercise still in the routine', async () => {
+      const { services, moves, open } = await openWith([['Push-up', 'chest'], ['Squat', 'quads']]);
+      await services.exercises.remove(moves[1].id);
+      await open();
+      expect(map()).toHaveAccessibleName('Main: chest.');
+    });
+  });
 });

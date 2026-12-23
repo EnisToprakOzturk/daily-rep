@@ -54,6 +54,7 @@
 .routine-editor h1 { margin-bottom: 14px; }
 .editor-name { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; color: var(--muted); font-size: 0.9rem; }
 .editor-name input { font-size: 1.05rem !important; }
+.editor-muscles { margin-bottom: 6px; }
 .item-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .item-row { background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
 .item-head { display: flex; align-items: center; gap: 4px; }

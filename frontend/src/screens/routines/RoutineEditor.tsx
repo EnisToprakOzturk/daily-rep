@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
 import { ValidationError } from '../../lib/errors';
+import { combineLevels, describeLevels, muscleName, musclesOf } from '../../lib/muscles';
+import { notCovered } from '../../services/muscles';
+import MuscleMap from '../../components/MuscleMap';
 import type { Exercise, Local, Routine, RoutineExercise } from '../../db/types';
 import MovePicker from './MovePicker';
 import ItemRow, { NumberField } from './ItemRow';
@@ -197,6 +200,10 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
     );
   }
 
+  // A deleted exercise is not in the library, so it adds nothing here.
+  const levels = combineLevels(items.map((i) => musclesOf(byId.get(i.exercise_id) ?? {})));
+  const missing = notCovered(levels).map((k) => muscleName(k).toLowerCase());
+
   if (picking) return <MovePicker library={library} onPick={addExercise} onClose={() => setPicking(false)} />;
 
   return (
@@ -208,6 +215,14 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
         <input value={name} disabled={!loaded} onChange={(e) => setName(e.target.value)} onBlur={() => void saveName()} />
       </label>
       {error && <p className="form-error" role="alert">{error}</p>}
+
+      {Object.keys(levels).length > 0 && (
+        <div className="editor-muscles">
+          <MuscleMap levels={levels} />
+          <p className="muscle-summary">{describeLevels(levels)}</p>
+          {missing.length > 0 && <p className="muscle-hint">Not covered: {missing.join(', ')}</p>}
+        </div>
+      )}
 
       <ul className="item-list">
         {segments.map((seg) => {
