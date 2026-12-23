@@ -1,0 +1,62 @@
+import { useEffect, useRef, useState } from 'react';
+import MuscleButtons from '../../components/MuscleButtons';
+import MuscleMap from '../../components/MuscleMap';
+import type { Exercise, Local } from '../../db/types';
+import { muscleName, type MuscleKey } from '../../lib/muscles';
+import { filterMoves } from './filterMoves';
+
+interface Props {
+  library: Local<Exercise>[];
+  onPick: (ex: Local<Exercise>) => void;
+  onClose: () => void;
+}
+
+const LEVEL_TEXT = { main: 'Main muscle', helper: 'Also helps' } as const;
+
+export default function MovePicker({ library, onPick, onClose }: Props) {
+  const [search, setSearch] = useState('');
+  const [muscle, setMuscle] = useState<MuscleKey | null>(null);
+  const top = useRef<HTMLElement>(null);
+
+  // "Add exercise" sits below the moves, so on a long routine this view would open scrolled past the body.
+  useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }); }, []);
+
+  const tap = (key: MuscleKey) => setMuscle((prev) => (prev === key ? null : key));
+  const levels = muscle ? { [muscle]: 'main' as const } : {};
+  const name = muscle ? muscleName(muscle).toLowerCase() : '';
+  const matches = filterMoves(library, search, muscle);
+
+  return (
+    <section className="routine-editor" ref={top}>
+      <button type="button" className="back-btn" onClick={onClose}><span className="chev" aria-hidden="true">‹</span>Edit routine</button>
+      <h1>Add a move</h1>
+      <MuscleMap levels={levels} onTap={tap} label={muscle ? `Showing moves for ${name}` : 'Body, front and back'} />
+      <p className="muscle-hint">Tap a muscle to see the moves that train it.</p>
+      <MuscleButtons levels={levels} onTap={tap} filter />
+      <div className="picker">
+        <label>
+          <span className="sr-only">Search exercises</span>
+          <input type="search" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </label>
+        {matches.length === 0 && (
+          <div className="picker-empty">
+            <p>{search.trim() ? `No moves match “${search.trim()}”${muscle ? ` for ${name}` : ''}` : muscle ? `No moves for ${name} yet` : 'No moves yet'}</p>
+            {(muscle || search.trim()) && (
+              <button type="button" className="text-btn" onClick={() => { setMuscle(null); setSearch(''); }}>Show all</button>
+            )}
+          </div>
+        )}
+        <ul className="picker-list">
+          {matches.map(({ exercise: ex, level }) => (
+            <li key={ex.id}>
+              <button type="button" className="picker-row" onClick={() => onPick(ex)}>
+                <span>{ex.name}</span> <span className="kind-badge">{level ? LEVEL_TEXT[level] : ex.kind}</span>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14" /></svg>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}

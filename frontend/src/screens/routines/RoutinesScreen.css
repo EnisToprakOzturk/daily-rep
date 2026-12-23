@@ -82,7 +82,9 @@
 .picker { background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; margin-top: 10px; overflow: hidden; }
 .picker label { display: block; padding: 10px; }
 .picker input { width: 100%; }
-.picker-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.picker-list { list-style: none; margin: 0; padding: 0; }
+.picker-empty { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); color: var(--muted); }
+.picker-empty p { margin: 0; }
 .picker-list li { border-top: 1px solid var(--line); }
 .picker-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 52px; padding: 0 14px; background: transparent; text-align: left; }
 .picker-row > span:first-child { flex: 1; }
