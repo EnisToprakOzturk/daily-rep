@@ -6,7 +6,7 @@ import SessionHeader from './SessionHeader';
 import ExercisePhoto from './ExercisePhoto';
 import ErrorLine from './ErrorLine';
 import SwapSheet from './SwapSheet';
-import ComingUp from './ComingUp';
+import RemainingSheet, { RemainingButton } from './ComingUp';
 import { exerciseName, useExercise } from './exerciseHooks';
 import { formatClock, setLabel, targetText } from './format';
 import { useNow } from './useNow';
@@ -34,6 +34,8 @@ export default function RestView() {
   const name = exerciseName(ex);
   const { pending, error, run } = useSessionAction('RestView');
   const [swapping, setSwapping] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const left = steps.slice(index);
   // Undo is two taps: the first arms it for UNDO_ARM_MS, so a stray tap mid-rest can never delete a set.
   const [undoArmedAt, setUndoArmedAt] = useState<number | null>(null);
   const undoArmed = undoArmedAt !== null && now - undoArmedAt < UNDO_ARM_MS;
@@ -101,16 +103,21 @@ export default function RestView() {
         </div>
       ) : upcoming ? (
         <section className="rest-next" aria-label="Up next">
-          <p className="rest-label">Up next</p>
+          {/* Up here, not below the photo: photo and name change height per move, and pushed the button off small screens. */}
+          <div className="rest-next-head">
+            <p className="rest-label">Up next</p>
+            <RemainingButton left={left} onOpen={() => setListOpen(true)} />
+          </div>
           <ExercisePhoto className="rest-photo" exerciseId={upcoming.exerciseId} name={name} />
           <h2 className="rest-next-name">{name}</h2>
           <p className="rest-next-detail">{`${setLabel(upcoming)} · ${targetText(upcoming)}`}</p>
           <button type="button" className="session-btn rest-btn" disabled={pending} onClick={() => setSwapping(true)}>
             Swap exercise
           </button>
-          <ComingUp left={steps.slice(index)} />
         </section>
       ) : null}
+      {/* Doesn't hold up the workout like swapping does: when the rest ends, the next set comes up. */}
+      {listOpen && upcoming && <RemainingSheet left={left} onClose={() => setListOpen(false)} />}
       {swapping && upcoming && <SwapSheet step={upcoming} onClose={() => setSwapping(false)} />}
     </div>
   );

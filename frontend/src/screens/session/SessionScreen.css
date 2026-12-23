@@ -57,11 +57,13 @@
 .session-btn:disabled { opacity: 0.5; }
 /* Remaining: one list, every row on the same inset. A superset is marked by a yellow edge down its
    rows instead of a box, so single moves no longer sit outside the boxes at a different indent. */
-.coming-up { display: flex; flex-direction: column; gap: 8px; }
-.coming-up-toggle { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 2px;
-  background: transparent; border: 0; color: var(--text); font: inherit; font-size: 1rem; font-weight: 600; text-align: left; }
-.coming-up-toggle .chev { color: var(--muted); transition: transform 0.15s; }
-.coming-up-toggle[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.rest-next-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.remaining-btn { min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, 0.1);
+  color: var(--text); font: inherit; font-size: 0.9rem; font-weight: 600; touch-action: manipulation; }
+/* Low enough to keep the countdown in view above it. Only the list scrolls, so Close is always there. */
+.sheet.remaining-sheet { max-height: 58vh; overflow: hidden; }
+.remaining-sheet .coming-up-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.remaining-close { flex: none; }
 .coming-up-list { list-style: none; margin: 0; padding: 0; border-radius: 14px; overflow: hidden;
   background: rgba(0, 0, 0, 0.22); border: 1px solid rgba(255, 255, 255, 0.08); }
 .coming-up-list > li + li { border-top: 1px solid rgba(255, 255, 255, 0.08); }
@@ -104,7 +106,7 @@
 .session-rest .session-close, .rest-btn { background: rgba(255, 255, 255, 0.1); color: var(--text); }
 .session-rest.done { background: var(--accent-dim); }
 .rest-label { text-align: center; color: var(--rest-soft); font-size: 1rem; }
-.rest-next .rest-label { text-align: left; margin-top: 6px; }
+.rest-next .rest-label { text-align: left; white-space: nowrap; }
 .rest-timer { text-align: center; font-family: var(--font-display); font-size: 8rem; font-weight: 800; line-height: 0.9; font-variant-numeric: tabular-nums; }
 .rest-actions { display: flex; gap: 10px; }
 .rest-quick { display: flex; flex-direction: column; gap: 10px; margin-top: auto; }
@@ -221,4 +223,4 @@
 /* WHY: the workout screens are flex columns, which shrink children to fit the screen. A grouped list
    (overflow: hidden for its rounded corners) then got squashed and hid its last rows instead of letting
    the page scroll: the summary lost its final exercise. Lists keep their full height. */
-.summary-list, .summary-stats, .exercise-pick-list, .exercise-search, .coming-up, .coming-up-list { flex: none; }
+.summary-list, .summary-stats, .exercise-pick-list, .exercise-search { flex: none; }

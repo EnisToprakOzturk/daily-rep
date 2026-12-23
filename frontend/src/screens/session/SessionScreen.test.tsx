@@ -382,7 +382,7 @@ describe('SessionScreen — RestView', () => {
     expect(state(s).mode).toBe('hold');
   });
 
-  it('Show remaining lists each move left with sets × target; tapping again hides it', async () => {
+  it('Show remaining lists each move left with sets × target; Close hides it', async () => {
     const { s } = await seedDips();
     await state(s).completeReps(10);
     renderSession(s);
@@ -393,25 +393,48 @@ describe('SessionScreen — RestView', () => {
     await user.click(toggle);
     const rows = () => within(screen.getByTestId('coming-up')).getAllByRole('listitem').map((li) => li.textContent);
     await vi.waitFor(() => expect(rows()).toEqual(['Dips3 × 10', 'Pike push-ups3 × 8']));
-    await user.click(screen.getByRole('button', { name: 'Hide remaining' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByTestId('coming-up')).not.toBeInTheDocument();
   });
 
-  // On an iPhone the toggle sits at the bottom edge of the rest screen, so the opened list landed below
-  // it and the tap looked like it did nothing.
-  it('opening Show remaining scrolls the list into view', async () => {
-    const scrolled: Element[] = [];
-    const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
-    try {
-      const { s } = await seedDips();
-      await state(s).completeReps(10);
-      renderSession(s);
-      await userEvent.setup().click(await screen.findByRole('button', { name: /Show remaining/ }));
-      await vi.waitFor(() => expect(scrolled).toContain(screen.getByTestId('coming-up')));
-    } finally {
-      Element.prototype.scrollIntoView = original;
-    }
+  // The list used to open inside the page: the photo shrank, the page scrolled and the button jumped away from
+  // the thumb, so a second tap hit something else. It now opens over the page, which must not change at all.
+  it('opening Show remaining leaves the page and its button as they were', async () => {
+    const { s } = await seedDips();
+    await state(s).completeReps(10);
+    renderSession(s);
+    const user = userEvent.setup();
+    const button = await screen.findByRole('button', { name: /Show remaining/ });
+    const upNext = screen.getByRole('region', { name: 'Up next' });
+    await vi.waitFor(() => expect(upNext).toHaveTextContent('Dips'));
+    const before = upNext.innerHTML;
+    await user.click(button);
+    const sheet = screen.getByRole('dialog', { name: 'Remaining' });
+    expect(within(sheet).getByTestId('coming-up')).toBeInTheDocument();
+    expect(upNext.innerHTML).toBe(before);
+    await user.click(within(sheet).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(button).toBeInTheDocument();
+  });
+
+  // The photo and the name change height from move to move, so anything after them moves too.
+  it('Show remaining comes before the photo and the name', async () => {
+    const { s } = await seedDips();
+    await state(s).completeReps(10);
+    renderSession(s);
+    const button = await screen.findByRole('button', { name: /Show remaining/ });
+    const name = await screen.findByRole('heading', { name: 'Dips' });
+    expect(button.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('the workout moves on when the rest ends with the list open', async () => {
+    const { s } = await seedDips();
+    await state(s).completeReps(10);
+    renderSession(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Show remaining/ }));
+    now += 600_000;
+    await vi.waitFor(() => expect(state(s).mode).toBe('set'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('a superset shows the same sets left for both moves after a round', async () => {

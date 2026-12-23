@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react';
 import type { SessionStep } from '../../services/sequencer';
 import { exerciseName, useExercise } from './exerciseHooks';
 import { groupBlocks, groupRemaining, type RemainingGroup } from './format';
@@ -15,31 +14,28 @@ function Row({ group }: { group: RemainingGroup }) {
   );
 }
 
-// Collapsed by default: the rest screen's job is the next exercise; the full list is on request.
 // WHY the up-next set is counted: in a superset the next round is both moves back to back, so
 // leaving it out made the first move look one set short of its partner.
-export default function ComingUp({ left }: { left: SessionStep[] }) {
-  const [open, setOpen] = useState(false);
-  const listRef = useRef<HTMLUListElement>(null);
-  // WHY: on an iPhone the toggle sits at the bottom edge of the rest screen, so the list opened below the
-  // screen and the tap looked like it did nothing. 'nearest' scrolls only as far as needed.
-  useEffect(() => {
-    if (open) listRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-  }, [open]);
+export function RemainingButton({ left, onOpen }: { left: SessionStep[]; onOpen: () => void }) {
   // Only the up-next set left: Up next already says everything.
   if (left.length <= 1) return null;
-  const groups = groupRemaining(left);
-  const moves = `${groups.length} ${groups.length === 1 ? 'move' : 'moves'}`;
-  const sets = `${left.length} sets`;
-  const label = open ? 'Hide remaining' : `Show remaining (${moves} · ${sets})`;
+  const moves = groupRemaining(left).length;
   return (
-    <div className="coming-up">
-      <button type="button" className="coming-up-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {label}
-        <svg className="chev" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
-      </button>
-      {open && (
-        <ul ref={listRef} className="coming-up-list" data-testid="coming-up">
+    <button type="button" className="remaining-btn" aria-haspopup="dialog" onClick={onOpen}>
+      {`Show remaining (${moves} ${moves === 1 ? 'move' : 'moves'} · ${left.length} sets)`}
+    </button>
+  );
+}
+
+// WHY a sheet over the page: opened inside the page, the list shrank the photo and scrolled, so its button
+// jumped away from the thumb and the next tap hit something else.
+export default function RemainingSheet({ left, onClose }: { left: SessionStep[]; onClose: () => void }) {
+  const groups = groupRemaining(left);
+  return (
+    <div className="sheet-backdrop">
+      <div className="sheet remaining-sheet" role="dialog" aria-modal="true" aria-label="Remaining">
+        <h2 className="sheet-title">Remaining</h2>
+        <ul className="coming-up-list" data-testid="coming-up">
           {groupBlocks(groups, (g) => g.step.supersetGroup).map((block) => {
             const rows = block.map((g) => <Row key={`${g.step.routineExerciseId}|${g.step.exerciseId}`} group={g} />);
             if (block.length === 1) return rows;
@@ -51,7 +47,8 @@ export default function ComingUp({ left }: { left: SessionStep[] }) {
             );
           })}
         </ul>
-      )}
+        <button type="button" className="session-btn remaining-close" onClick={onClose}>Close</button>
+      </div>
     </div>
   );
 }
