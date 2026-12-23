@@ -6,6 +6,7 @@ import type { createHabitRepo } from '../db/repos/habitRepo';
 import type { createMetaRepo, Settings } from '../db/repos/metaRepo';
 import type { Exercise, ISO } from '../db/types';
 import { buildSteps, type SessionStep } from './sequencer';
+import { DEFAULT_WEEKLY_GOAL } from './streaks';
 import { extendRest as extendRestBy, holdPhase, restRemainingMs, type Clock, type Hold, type Rest } from './timer';
 import { toLocalDate } from '../lib/dates';
 import { EmptyRoutineError, MissingExerciseError, NotFoundError, SwapTargetRequiredError, ValidationError } from '../lib/errors';
@@ -118,7 +119,7 @@ export interface ActiveSession {
   leftSeconds?: number | null;
 }
 
-export const DEFAULT_SETTINGS: Settings = { holdCountdown: 3, quickRestSeconds: 90 };
+export const DEFAULT_SETTINGS: Settings = { holdCountdown: 3, quickRestSeconds: 90, weeklyGoal: DEFAULT_WEEKLY_GOAL };
 
 const IDLE: SessionData = {
   mode: 'idle', sessionId: null, steps: [], index: 0, rest: null, hold: null,

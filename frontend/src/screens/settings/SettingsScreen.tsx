@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useServices } from '../../services/container';
 import { DEFAULT_SETTINGS } from '../../services/sessionStore';
+import { WEEKLY_GOALS, weeklyGoalOf } from '../../services/streaks';
 import { logger } from '../../lib/logger';
 import type { Habit, Local } from '../../db/types';
 import type { Settings } from '../../db/repos/metaRepo';
@@ -306,6 +307,13 @@ export default function SettingsScreen() {
         <h2>Workout</h2>
         <div className="set-group">
           <div className="set-row">
+            <label className="set-label" htmlFor="weekly-goal">Workout days a week</label>
+            <select id="weekly-goal" className="set-num" disabled={!loaded} value={weeklyGoalOf(settings)}
+              onChange={(e) => void persist({ ...settings, weeklyGoal: Number(e.target.value) })}>
+              {WEEKLY_GOALS.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </div>
+          <div className="set-row">
             <span className="set-label" id="countdown-label">Countdown before a hold</span>
             <div className="set-seg" role="radiogroup" aria-labelledby="countdown-label">
               {COUNTDOWNS.map((n) => (
@@ -337,6 +345,7 @@ export default function SettingsScreen() {
             </span>
           </div>
         </div>
+        <p className="set-note">Your weekly goal on Today. Weeks in a row are counted with it, also the past ones.</p>
         {settingsError && <p className="form-error" role="alert">{settingsError}</p>}
       </section>
 

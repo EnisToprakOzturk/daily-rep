@@ -77,6 +77,19 @@ describe('SettingsScreen', () => {
     expect((await s.meta.get('settings', DEFAULT_SETTINGS)).holdCountdown).toBe(3);
   });
 
+  it('saves how many days a week you want to work out', async () => {
+    const s = make();
+    renderScreen(s);
+    const goal = await screen.findByRole('combobox', { name: 'Workout days a week' });
+    await waitFor(() => expect(goal).toBeEnabled());
+    expect(goal).toHaveValue('4');
+    expect(within(goal).getAllByRole('option').map((o) => o.textContent)).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+    await userEvent.selectOptions(goal, '3');
+    await waitFor(async () => expect((await s.meta.get('settings', DEFAULT_SETTINGS)).weeklyGoal).toBe(3));
+    expect(goal).toHaveValue('3');
+    expect((await s.meta.get('settings', DEFAULT_SETTINGS)).quickRestSeconds).toBe(90);
+  });
+
   it('adds, renames and archives habits', async () => {
     const s = make();
     const stretch = await s.habits.create('Stretch');

@@ -129,6 +129,16 @@ describe('TodayScreen', () => {
     expect(row).not.toHaveTextContent('weeks in a row');
   });
 
+  it('counts the week toward the goal set in Settings', async () => {
+    const services = createAppServices(makeTestDb());
+    await services.meta.set('settings', { holdCountdown: 3, quickRestSeconds: 90, weeklyGoal: 1 });
+    const workout = await services.habits.ensureWorkoutHabit();
+    for (const n of [0, 7]) await services.habits.setDone(workout.id, addDays(todayLocal(), -n), true);
+    render(<ServicesProvider services={services}><MemoryRouter><TodayScreen /></MemoryRouter></ServicesProvider>);
+    expect(await screen.findByRole('img', { name: '1 of 1 workouts this week' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Workout/ }).closest('.habit-item')).toHaveTextContent('2 weeks in a row');
+  });
+
   it('shows this week as a grid: done days filled, the shown day marked, later days empty', async () => {
     const services = createAppServices(makeTestDb());
     const stretch = await services.habits.create('Stretch');

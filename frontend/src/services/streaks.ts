@@ -1,8 +1,13 @@
 import type { LocalDate } from '../db/types';
 import { addDays, parseLocalDate } from '../lib/dates';
 
-// The owner's goal: at least 4 workout days a week. Fixed for now; a setting can come later.
-export const WORKOUT_WEEKLY_GOAL = 4;
+export const WEEKLY_GOALS = [1, 2, 3, 4, 5, 6, 7] as const;
+export const DEFAULT_WEEKLY_GOAL = 4;
+
+// WHY checked: settings also come from restored backup files, and a goal of 0 would count weeks back forever.
+export function weeklyGoalOf(settings: { weeklyGoal?: unknown }): number {
+  return WEEKLY_GOALS.find((n) => n === settings.weeklyGoal) ?? DEFAULT_WEEKLY_GOAL;
+}
 
 // Whole days from a to b (b later = positive). Rounded so a DST shift never loses a day.
 const daysBetween = (a: LocalDate, b: LocalDate): number =>
@@ -29,7 +34,7 @@ export function cleanDays(done: Set<LocalDate>, date: LocalDate): number | null 
 
 // Weeks run Monday–Sunday. The current week only adds to the streak once it reaches the goal, and an
 // unfinished current week never breaks it.
-export function workoutStreak(done: Set<LocalDate>, date: LocalDate, goal = WORKOUT_WEEKLY_GOAL): { weeks: number; thisWeek: number } {
+export function workoutStreak(done: Set<LocalDate>, date: LocalDate, goal: number): { weeks: number; thisWeek: number } {
   const countWeek = (monday: LocalDate, until: LocalDate) => {
     let n = 0;
     for (let i = 0; i < 7; i += 1) {

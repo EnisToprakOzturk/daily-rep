@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../lib/dates';
-import { cleanDays, dailyStreak, workoutStreak } from './streaks';
+import { cleanDays, dailyStreak, weeklyGoalOf, workoutStreak } from './streaks';
 
 const D = '2026-12-17'; // a Thursday
 const days = (...ds: string[]) => new Set(ds);
@@ -39,18 +39,34 @@ describe('workoutStreak', () => {
   it('counts earlier weeks with 4+ days and shows this week\'s progress', () => {
     const done = days('2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03',
       '2026-12-07', '2026-12-08', '2026-12-10', '2026-12-12', '2026-12-14', '2026-12-16');
-    expect(workoutStreak(done, D)).toEqual({ weeks: 2, thisWeek: 2 });
+    expect(workoutStreak(done, D, 4)).toEqual({ weeks: 2, thisWeek: 2 });
   });
   it('this week joins the streak once it reaches 4', () => {
     const done = days('2026-12-07', '2026-12-08', '2026-12-10', '2026-12-12',
       '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17');
-    expect(workoutStreak(done, D)).toEqual({ weeks: 2, thisWeek: 4 });
+    expect(workoutStreak(done, D, 4)).toEqual({ weeks: 2, thisWeek: 4 });
   });
   it('a week with 3 days breaks it', () => {
     const done = days('2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-07', '2026-12-08', '2026-12-10');
-    expect(workoutStreak(done, D)).toEqual({ weeks: 0, thisWeek: 0 });
+    expect(workoutStreak(done, D, 4)).toEqual({ weeks: 0, thisWeek: 0 });
   });
   it('days after the shown day are not counted', () => {
-    expect(workoutStreak(days('2026-12-14', '2026-12-18', '2026-12-19'), D).thisWeek).toBe(1);
+    expect(workoutStreak(days('2026-12-14', '2026-12-18', '2026-12-19'), D, 4).thisWeek).toBe(1);
+  });
+  it('uses the chosen goal', () => {
+    const done = days('2026-12-07', '2026-12-08', '2026-12-14', '2026-12-15');
+    expect(workoutStreak(done, D, 2)).toEqual({ weeks: 2, thisWeek: 2 });
+    expect(workoutStreak(done, D, 3)).toEqual({ weeks: 0, thisWeek: 2 });
+  });
+});
+
+describe('weeklyGoalOf', () => {
+  it('gives the saved goal, or 4 when none is saved', () => {
+    expect(weeklyGoalOf({ weeklyGoal: 2 })).toBe(2);
+    expect(weeklyGoalOf({})).toBe(4);
+  });
+  // A goal of 0 would count weeks back forever; a restored backup file can hold anything.
+  it.each([0, -1, 8, 2.5, '3', null, Number.NaN])('falls back to 4 for %s', (bad) => {
+    expect(weeklyGoalOf({ weeklyGoal: bad })).toBe(4);
   });
 });

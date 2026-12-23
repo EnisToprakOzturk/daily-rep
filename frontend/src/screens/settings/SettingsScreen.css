@@ -28,6 +28,8 @@
 .set-unit { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .set-num { width: 72px; height: 44px; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; text-align: center; font-family: var(--font-display); font-size: 1.4rem; font-weight: 800; }
 
+select.set-num { text-align-last: center; padding: 0 8px; }
+
 .set-habit-name { flex: 1; min-width: 0; background: transparent; color: var(--text); border: 1px solid transparent; border-radius: 8px; padding: 8px 6px; margin-left: -6px; font: inherit; font-size: 1.05rem; }
 .set-habit-name:focus { border-color: var(--line); background: var(--bg); outline: none; }
 .set-tag { color: var(--muted); font-size: 0.8rem; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }

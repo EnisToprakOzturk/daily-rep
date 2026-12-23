@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
 import type { Habit, HabitLog, LocalDate } from '../../db/types';
+import type { Settings } from '../../db/repos/metaRepo';
 import ActivityEditor from './ActivityEditor';
 import { lastSeenText } from '../../lib/dates';
-import { cleanDays, dailyStreak, workoutStreak, WORKOUT_WEEKLY_GOAL } from '../../services/streaks';
+import { cleanDays, dailyStreak, DEFAULT_WEEKLY_GOAL, weeklyGoalOf, workoutStreak } from '../../services/streaks';
 import WeekGrid, { weekDays } from './WeekGrid';
 import Tally from './Tally';
 
@@ -16,7 +17,8 @@ interface Props { date: LocalDate; today: LocalDate }
 interface DayState { date: LocalDate; done: Record<string, boolean>; logs: Record<string, HabitLog>; last: Record<string, LocalDate | null>; past: Record<string, Set<LocalDate>>; after: Record<string, Set<LocalDate>> }
 
 export default function HabitChecklist({ date, today }: Props) {
-  const { habits, activity } = useServices();
+  const { habits, activity, meta } = useServices();
+  const [goal, setGoal] = useState(DEFAULT_WEEKLY_GOAL);
   const [list, setList] = useState<Habit[]>([]);
   // WHY: ticks are keyed by date so yesterday's state is never shown (or reused) for a new day.
   const [day, setDay] = useState<DayState>({ date, done: {}, logs: {}, last: {}, past: {}, after: {} });
@@ -33,7 +35,9 @@ export default function HabitChecklist({ date, today }: Props) {
     try {
       // All history up to the shown day: streaks need it, and years of daily ticks are only a few thousand rows.
       const sunday = weekDays(date)[6];
-      const [hs, all] = await Promise.all([habits.list({ includeArchived: false }), habits.logsBetween('2000-01-01', sunday)]);
+      const [hs, all, settings] = await Promise.all([
+        habits.list({ includeArchived: false }), habits.logsBetween('2000-01-01', sunday), meta.get<Partial<Settings>>('settings', {}),
+      ]);
       const rows = all.filter((l) => l.date === date);
       const pastDone: Record<string, Set<LocalDate>> = {};
       const afterDone: Record<string, Set<LocalDate>> = {};
@@ -45,6 +49,7 @@ export default function HabitChecklist({ date, today }: Props) {
       const lastDays = await Promise.all(bad.map((h) => habits.lastDoneOnOrBefore(h.id, date)));
       // Ignore responses from a superseded load (e.g. the previous date's).
       if (token !== latest.current) return;
+      setGoal(weeklyGoalOf(settings));
       setList(hs);
       setDay({
         date,
@@ -57,7 +62,7 @@ export default function HabitChecklist({ date, today }: Props) {
     } catch (err) {
       logger.error('HabitChecklist.load', err, { date });
     }
-  }, [habits, date]);
+  }, [habits, meta, date]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -87,7 +92,7 @@ export default function HabitChecklist({ date, today }: Props) {
   };
   const streakText = (h: Habit, days: Set<LocalDate>): string | null => {
     if (h.kind === 'workout') {
-      const { weeks } = workoutStreak(days, date);
+      const { weeks } = workoutStreak(days, date, goal);
       return weeks >= 2 ? `${weeks} weeks in a row` : null;
     }
     const n = dailyStreak(days, date);
@@ -128,8 +133,8 @@ export default function HabitChecklist({ date, today }: Props) {
                   </label>
                   {auto && fresh && (
                     <span className="habit-goal">
-                      <Tally count={workoutStreak(days, date).thisWeek} goal={WORKOUT_WEEKLY_GOAL} />
-                      <span className="habit-count">{workoutStreak(days, date).thisWeek}<span className="of">/{WORKOUT_WEEKLY_GOAL}</span></span>
+                      <Tally count={workoutStreak(days, date, goal).thisWeek} goal={goal} />
+                      <span className="habit-count">{workoutStreak(days, date, goal).thisWeek}<span className="of">/{goal}</span></span>
                     </span>
                   )}
                 </div>
