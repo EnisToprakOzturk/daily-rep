@@ -2,12 +2,13 @@ import type { DailyRepDB } from '../../db/database';
 import { starterMoveId } from '../../db/ids';
 import type { createMetaRepo } from '../../db/repos/metaRepo';
 import { newRow, touch } from '../../db/rows';
-import type { Exercise, Local } from '../../db/types';
-import { ValidationError } from '../../lib/errors';
+import type { Exercise, Local, Routine, RoutineExercise } from '../../db/types';
+import { NotFoundError, ValidationError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
-import { formatMuscles } from '../../lib/muscles';
+import { formatMuscles, musclesOf, type MuscleLevels } from '../../lib/muscles';
 import { nameKey } from '../import/parse';
 import type { Clock } from '../timer';
+import { EXAMPLE_ROUTINES, type ExampleRoutine } from './exampleRoutines';
 import { STARTER_MOVES, type StarterMove } from './starterMoves';
 
 // WHY a fixed past date: any real edit made on another phone is newer, so a starter added again elsewhere
@@ -23,12 +24,26 @@ export interface StarterStatus {
   fillable: number;
 }
 
+export interface ExampleMove {
+  name: string;
+  kind: 'reps' | 'time';
+  sets: number;
+  target: number;
+  perSide: boolean;
+  weightKg: number | null;
+  levels: MuscleLevels;
+}
+
 export interface StarterService {
   canAdd(): Promise<boolean>;
   seedIfNew(): Promise<number>;
   status(): Promise<StarterStatus>;
   addMissing(): Promise<number>;
   fillMuscles(): Promise<number>;
+  /** What addExample would use: the user's own moves where they match. */
+  previewExample(key: string): Promise<ExampleMove[]>;
+  /** Returns the routine's id; one that is already there is returned, not added twice. */
+  addExample(key: string): Promise<string>;
 }
 
 interface StarterDeps {
@@ -41,9 +56,10 @@ interface StarterDeps {
 type Row = Local<Exercise>;
 
 const BY_ID = new Map(STARTER_MOVES.map((m) => [starterMoveId(m.key), m]));
+const BY_KEY = new Map(STARTER_MOVES.map((m) => [m.key, m]));
 const BY_NAME = new Map(STARTER_MOVES.map((m) => [nameKey(m.name), m]));
 
-const isLive = (row: Row) => row.deleted_at === null;
+const isLive = (row: { deleted_at: string | null }) => row.deleted_at === null;
 const musclesFor = (m: StarterMove) => ({ main_muscles: formatMuscles(m.main), helper_muscles: formatMuscles(m.helper) });
 // The raw text, not the known keys: muscles only a newer version knows still count as set.
 const hasMuscles = (row: Row) => Boolean(row.main_muscles || row.helper_muscles);
@@ -60,6 +76,34 @@ function fillableIn(rows: Row[]): { row: Row; starter: StarterMove }[] {
     const starter = BY_ID.get(row.id) ?? BY_NAME.get(nameKey(row.name));
     return starter ? [{ row, starter }] : [];
   });
+}
+
+const fieldsOf = (m: StarterMove, name = m.name) => ({
+  name, kind: m.kind, notes: m.howTo, has_photo: false,
+  weight_kg: m.weighted ? 0 : null, per_side: m.perSide, ...musclesFor(m),
+});
+
+/** Name for a second move when the plain one belongs to the user's move of the other kind. */
+const nameWithKind = (m: StarterMove) => `${m.name} (${m.kind})`;
+
+/** The user's move to use for this starter. Same kind only: a routine can't ask for seconds of a move counted in reps. */
+function findOwn(m: StarterMove, live: Row[]): Row | undefined {
+  const sameKind = live.filter((r) => r.kind === m.kind);
+  const named = (name: string) => sameKind.find((r) => nameKey(r.name) === nameKey(name));
+  return sameKind.find((r) => r.id === starterMoveId(m.key)) ?? named(m.name) ?? named(nameWithKind(m));
+}
+
+/** How the starter is created when findOwn found nothing. */
+function newIdentity(m: StarterMove, live: Row[]): { name: string; fixedId: boolean } {
+  const nameTaken = live.some((r) => nameKey(r.name) === nameKey(m.name));
+  const idTaken = live.some((r) => r.id === starterMoveId(m.key));
+  return { name: nameTaken ? nameWithKind(m) : m.name, fixedId: !nameTaken && !idTaken };
+}
+
+function exampleFor(key: string): ExampleRoutine {
+  const example = EXAMPLE_ROUTINES.find((e) => e.key === key);
+  if (!example) throw new NotFoundError(`No example routine "${key}"`);
+  return example;
 }
 
 export function createStarterService({ db, meta, clock, phoneOnly }: StarterDeps): StarterService {
@@ -82,10 +126,7 @@ export function createStarterService({ db, meta, clock, phoneOnly }: StarterDeps
     const revived: string[] = [];
     const next = starters.map((m) => {
       const id = starterMoveId(m.key);
-      const fresh = newRow<Exercise>({
-        name: m.name, kind: m.kind, notes: m.howTo, has_photo: false,
-        weight_kg: m.weighted ? 0 : null, per_side: m.perSide, ...musclesFor(m),
-      }, STARTER_UPDATED_AT, id);
+      const fresh = newRow<Exercise>(fieldsOf(m), STARTER_UPDATED_AT, id);
       const deleted = old.get(id);
       if (!deleted) return fresh;
       revived.push(id);
@@ -137,6 +178,62 @@ export function createStarterService({ db, meta, clock, phoneOnly }: StarterDeps
       });
       logger.debug('starters.fillMuscles', 'set muscles on own moves', { filled });
       return filled;
+    },
+
+    async previewExample(key) {
+      const live = (await db.exercises.toArray()).filter(isLive);
+      return exampleFor(key).items.map(({ move, sets, target }) => {
+        const m = BY_KEY.get(move)!;
+        const ex = findOwn(m, live) ?? fieldsOf(m, newIdentity(m, live).name);
+        return { name: ex.name, kind: ex.kind, sets, target, perSide: ex.per_side, weightKg: ex.weight_kg, levels: musclesOf(ex) };
+      });
+    },
+
+    async addExample(key) {
+      const example = exampleFor(key);
+      await requireCanAdd();
+      const now = new Date(clock());
+      // One transaction: a failure leaves no half-added routine and no stray moves.
+      const id = await db.transaction('rw', db.exercises, db.photos, db.routines, db.routine_exercises, async () => {
+        const routines = (await db.routines.toArray()).filter(isLive);
+        const already = routines.find((r) => nameKey(r.name) === nameKey(example.name));
+        if (already) return already.id;
+
+        const rows = await db.exercises.toArray();
+        const live = rows.filter(isLive);
+        const idOf = new Map<string, string>();
+        const starters: StarterMove[] = [];
+        for (const { move } of example.items) {
+          const m = BY_KEY.get(move)!;
+          const own = findOwn(m, live);
+          const identity = newIdentity(m, live);
+          if (own) idOf.set(move, own.id);
+          else if (identity.fixedId) {
+            starters.push(m);
+            idOf.set(move, starterMoveId(move));
+          } else {
+            const extra = newRow<Exercise>(fieldsOf(m, identity.name), now);
+            await db.exercises.add(extra);
+            idOf.set(move, extra.id);
+          }
+        }
+        await add(starters, rows);
+
+        const position = routines.reduce((max, r) => Math.max(max, r.position + 1), 0);
+        const routine = newRow<Routine>({ name: example.name, position }, now);
+        await db.routines.add(routine);
+        await db.routine_exercises.bulkAdd(example.items.map(({ move, sets, target }, i) => {
+          const timed = BY_KEY.get(move)!.kind === 'time';
+          return newRow<RoutineExercise>({
+            routine_id: routine.id, exercise_id: idOf.get(move)!, position: i, target_sets: sets,
+            target_reps: timed ? null : target, target_seconds: timed ? target : null,
+            rest_seconds: example.rest, superset_group: null,
+          }, now);
+        }));
+        return routine.id;
+      });
+      logger.debug('starters.addExample', 'example routine added', { key, id });
+      return id;
     },
   };
 }

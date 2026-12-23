@@ -4,6 +4,7 @@
 .muscle-area.helper { fill: var(--muscle-helper); }
 .muscle-area.main { fill: var(--accent); }
 .muscle-view { fill: var(--muted); font-size: 13px; }
+.muscle-summary { text-align: center; margin: 8px 0 0; }
 .muscle-map.tappable .muscle-area { cursor: pointer; }
 /* Tapping twice sets "also helps"; without this an iPhone may zoom the page instead. */
 .muscle-map.tappable, .muscle-button { touch-action: manipulation; }

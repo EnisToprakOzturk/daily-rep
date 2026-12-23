@@ -4,15 +4,19 @@ import { useServices } from '../../services/container';
 import { nextRoutine } from '../../services/rotation';
 import { logger } from '../../lib/logger';
 import type { Local, Routine } from '../../db/types';
+import ExampleDetail from './ExampleDetail';
+import ExamplesSection from './ExamplesSection';
 import RoutineEditor from './RoutineEditor';
 import { useStartWorkout } from './useStartWorkout';
 import './RoutinesScreen.css';
 
 export default function RoutinesScreen() {
   const { routines, sessions } = useServices();
-  const [list, setList] = useState<Local<Routine>[]>([]);
+  // null until loaded, so a list with routines never flashes the "None yet" view first.
+  const [list, setList] = useState<Local<Routine>[] | null>(null);
   const [next, setNext] = useState<Routine | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [exampleKey, setExampleKey] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const { busy, error: startError, start } = useStartWorkout();
@@ -74,6 +78,18 @@ export default function RoutinesScreen() {
     );
   }
 
+  if (exampleKey) {
+    return (
+      <ExampleDetail
+        exampleKey={exampleKey}
+        onClose={() => {
+          setExampleKey(null);
+          void reload();
+        }}
+      />
+    );
+  }
+
   return (
     <section className="routines">
       <header className="routines-header">
@@ -98,8 +114,9 @@ export default function RoutinesScreen() {
       </div>
 
       <h2 className="routines-title">Your routines</h2>
+      {list?.length === 0 && <p className="routines-empty">None yet. Add an example or create your own.</p>}
       <ul className="routine-list">
-        {list.map((r) => (
+        {list?.map((r) => (
           <li key={r.id} className="routine-item">
             <button type="button" className="routine-row" onClick={() => setOpenId(r.id)}>{r.name}</button>
             <button type="button" className="routine-start" aria-label={`Start ${r.name}`} disabled={busy}
@@ -115,7 +132,8 @@ export default function RoutinesScreen() {
         </li>
       </ul>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <p className="routines-note">Tap a routine to edit it.</p>
+      {list && list.length > 0 && <p className="routines-note">Tap a routine to edit it.</p>}
+      {list && <ExamplesSection routines={list} onOpen={setExampleKey} />}
     </section>
   );
 }

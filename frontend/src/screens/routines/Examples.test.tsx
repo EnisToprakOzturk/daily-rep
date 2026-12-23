@@ -1,0 +1,93 @@
+import '@testing-library/jest-dom/vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { makeTestDb } from '../../../test/fixtures';
+import { createAppServices, ServicesProvider } from '../../services/container';
+import RoutinesScreen from './RoutinesScreen';
+
+afterEach(() => vi.restoreAllMocks());
+
+const NONE = 'None yet. Add an example or create your own.';
+const button = (name: string | RegExp) => screen.queryByRole('button', { name });
+
+async function open({ phoneOnly = true, routine = '' } = {}) {
+  const services = createAppServices(makeTestDb(), undefined, { phoneOnly });
+  if (routine) await services.routines.create(routine);
+  render(<ServicesProvider services={services}><MemoryRouter><RoutinesScreen /></MemoryRouter></ServicesProvider>);
+  await screen.findByText('Examples');
+  return { services, user: userEvent.setup() };
+}
+
+describe('example routines', () => {
+  it('without routines, says so and shows both groups; none can be started yet', async () => {
+    await open();
+    expect(screen.getByText(NONE)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Gym' })).toBeInTheDocument();
+    expect(button(/^Full body/)).toBeInTheDocument();
+    expect(button(/^Start/)).toBeNull();
+  });
+
+  it('with a routine, Examples is folded and opens on tap', async () => {
+    const { user } = await open({ routine: 'Mine' });
+    expect(screen.queryByText(NONE)).toBeNull();
+    expect(button('Examples')).toHaveAttribute('aria-expanded', 'false');
+    expect(button(/^Full body/)).toBeNull();
+    await user.click(button('Examples')!);
+    expect(button('Examples')).toHaveAttribute('aria-expanded', 'true');
+    expect(button(/^Full body/)).toBeInTheDocument();
+  });
+
+  it("shows an example's moves with the user's own settings, and its muscles", async () => {
+    const { services, user } = await open();
+    await services.exercises.create({ name: 'Lunge', kind: 'reps', notes: '', has_photo: false, weight_kg: 12, per_side: true, main_muscles: 'quads' });
+    await user.click(button(/^Legs and core/)!);
+    expect(await screen.findByRole('heading', { name: 'Legs and core' })).toBeInTheDocument();
+    const rows = (await screen.findAllByRole('listitem')).map((li) => li.textContent);
+    expect(rows).toEqual([
+      'Squat3 × 12', 'Lunge3 × 8 per side · 12 kg', 'Calf raise3 × 15', 'Side plank3 × 20 s per side', 'Lying leg raise3 × 10',
+    ]);
+    expect(screen.getByRole('img', { name: /^Main: abs, obliques, glutes, quads, calves\./ })).toBeInTheDocument();
+    expect(await services.routines.list()).toEqual([]);
+    await user.click(button(/Routines/)!);
+    expect(await screen.findByText(NONE)).toBeInTheDocument();
+  });
+
+  it('Add adds it once; it reads Added until the routine is deleted', async () => {
+    const { services, user } = await open();
+    await user.click(button(/^Full body/)!);
+    await user.dblClick(await screen.findByRole('button', { name: 'Add to your routines' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Added');
+    expect(button('Add to your routines')).toBeNull();
+    const [added, ...more] = await services.routines.list();
+    expect(more).toEqual([]);
+
+    await user.click(button(/Routines/)!);
+    expect(await screen.findByRole('button', { name: 'Start: Full body' })).toBeInTheDocument();
+    await user.click(button('Examples')!);
+    expect(button('Full body No equipment Added')).toBeInTheDocument();
+
+    await services.routines.remove(added.id);
+    await user.click(button('Full body No equipment Added')!);
+    expect(await screen.findByRole('button', { name: 'Add to your routines' })).toBeEnabled();
+  });
+
+  it('with a PC, Add waits for the first sync and says so', async () => {
+    const { user } = await open({ phoneOnly: false });
+    await user.click(button(/^Gym push/)!);
+    expect(await screen.findByRole('button', { name: 'Add to your routines' })).toBeDisabled();
+    expect(screen.getByText('Sync with your PC first')).toBeInTheDocument();
+  });
+
+  it('a failed add says so and can be tried again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { services, user } = await open();
+    vi.spyOn(services.starters, 'addExample').mockRejectedValueOnce(new Error('disk full'));
+    await user.click(button(/^Full body/)!);
+    await user.click(await screen.findByRole('button', { name: 'Add to your routines' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't add this routine. Try again.");
+    expect(button('Add to your routines')).toBeEnabled();
+  });
+});
