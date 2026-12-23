@@ -19,6 +19,11 @@
 .exercise-sub { color: var(--muted); font-size: 0.85rem; }
 .row-chev { color: var(--muted); flex: none; }
 
+.starter-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.starter-actions button { flex: 1; }
+.starter-actions button:disabled { opacity: 0.5; }
+.starter-actions p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 0.9rem; text-align: center; }
+
 /* Form */
 .exercise-form { gap: 18px; }
 .exercise-form label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 0.9rem; }

@@ -5,6 +5,7 @@ import { logger } from '../../lib/logger';
 import { muscleName, parseMuscles } from '../../lib/muscles';
 import type { Exercise, Local } from '../../db/types';
 import ExerciseForm from './ExerciseForm';
+import StarterActions from './StarterActions';
 import './ExercisesScreen.css';
 
 function Thumb({ exercise }: { exercise: Local<Exercise> }) {
@@ -47,7 +48,7 @@ function subtitle(ex: Local<Exercise>): string {
 type Editing = { exercise: Local<Exercise> | null } | null;
 
 export default function ExercisesScreen() {
-  const { exercises } = useServices();
+  const { exercises, sync } = useServices();
   const [search, setSearch] = useState('');
   const [items, setItems] = useState<Local<Exercise>[]>([]);
   const [editing, setEditing] = useState<Editing>(null);
@@ -69,6 +70,11 @@ export default function ExercisesScreen() {
       stale = true;
     };
   }, [reload]);
+
+  // The first sync of a new phone brings the PC's moves, or the starters, while this screen may be open.
+  useEffect(() => sync?.onStatus(({ state }) => {
+    if (state === 'ok') void reload();
+  }), [sync, reload]);
 
   if (editing) {
     return (
@@ -110,6 +116,7 @@ export default function ExercisesScreen() {
           </li>
         ))}
       </ul>
+      <StarterActions moves={items} onChanged={reload} />
     </section>
   );
 }

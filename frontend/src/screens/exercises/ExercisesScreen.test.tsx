@@ -379,4 +379,75 @@ describe('ExercisesScreen', () => {
       expect(screen.getByRole('img', { name: 'No muscles set.' })).toBeInTheDocument();
     });
   });
+
+  describe('starter moves', () => {
+    const ADD = 'Add starter moves';
+    const FILL = 'Fill in muscles';
+    const button = (name: string) => screen.queryByRole('button', { name });
+
+    async function open(phoneOnly = true) {
+      const services = createAppServices(makeTestDb(), undefined, { phoneOnly });
+      const own = await services.exercises.create({ name: 'Pull-up', kind: 'reps', notes: 'mine', has_photo: false });
+      renderScreen(services);
+      await screen.findByRole('button', { name: ADD });
+      return { services, own, user: userEvent.setup() };
+    }
+
+    it('Add asks first, adds the missing ones, then has nothing left to do', async () => {
+      const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const { services, user } = await open();
+      await user.click(button(ADD)!);
+      expect(ask).toHaveBeenCalledWith('Add 37 moves? 1 you already have is kept.');
+      expect(await screen.findByRole('button', { name: /Bench press/ })).toBeInTheDocument();
+      expect(await services.exercises.list()).toHaveLength(38);
+      await vi.waitFor(() => expect(button(ADD)).toBeNull());
+      expect(button(FILL)).toBeInTheDocument();
+    });
+
+    it('Fill in muscles asks first and only sets muscles', async () => {
+      const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const { services, own, user } = await open();
+      await user.click(button(FILL)!);
+      expect(ask).toHaveBeenCalledWith('Set muscles on 1 of your moves?');
+      await vi.waitFor(() => expect(button(FILL)).toBeNull());
+      expect(await services.exercises.list()).toHaveLength(1);
+      expect(await services.exercises.get(own.id)).toMatchObject({ notes: 'mine', main_muscles: 'lats' });
+      expect(screen.getByRole('button', { name: /Pull-up/ }).textContent).toContain('Lats');
+    });
+
+    it('refusing changes nothing', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const { services, own, user } = await open();
+      await user.click(button(ADD)!);
+      await user.click(button(FILL)!);
+      expect(await services.exercises.list()).toEqual([own]);
+    });
+
+    it('double-clicking Add asks and adds once', async () => {
+      const ask = vi.spyOn(window, 'confirm').mockClear().mockReturnValue(true);
+      const { services, user } = await open();
+      await user.dblClick(button(ADD)!);
+      await vi.waitFor(() => expect(button(ADD)).toBeNull());
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(await services.exercises.list()).toHaveLength(38);
+    });
+
+    it('with a PC, both wait for the first sync and say so', async () => {
+      const { services } = await open(false);
+      expect(button(ADD)).toBeDisabled();
+      expect(button(FILL)).toBeDisabled();
+      expect(screen.getByText('Sync with your PC first')).toBeInTheDocument();
+      expect(services.sync).not.toBeNull();
+    });
+
+    it('a failure is shown and can be tried again', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { services, user } = await open();
+      vi.spyOn(services.starters, 'addMissing').mockRejectedValueOnce(new Error('disk full'));
+      await user.click(button(ADD)!);
+      expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't add the moves. Try again.");
+      expect(button(ADD)).toBeEnabled();
+    });
+  });
 });
