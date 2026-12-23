@@ -25,13 +25,16 @@ export default function MovePicker({ library, onPick, onClose }: Props) {
   const levels = muscle ? { [muscle]: 'main' as const } : {};
   const name = muscle ? muscleName(muscle).toLowerCase() : '';
   const matches = filterMoves(library, search, muscle);
+  const none = search.trim() ? `No moves match “${search.trim()}”${muscle ? ` for ${name}` : ''}` : muscle ? `No moves for ${name} yet` : 'No moves yet';
+  // The list starts near the bottom of a phone screen, so the result of a tap is also said here.
+  const found = matches.length === 0 ? none : `${matches.length} ${matches.length === 1 ? 'move' : 'moves'} for ${name}, listed below`;
 
   return (
-    <section className="routine-editor" ref={top}>
+    <section className="routine-editor move-picker" ref={top}>
       <button type="button" className="back-btn" onClick={onClose}><span className="chev" aria-hidden="true">‹</span>Edit routine</button>
       <h1>Add a move</h1>
       <MuscleMap levels={levels} onTap={tap} label={muscle ? `Showing moves for ${name}` : 'Body, front and back'} />
-      <p className="muscle-hint">Tap a muscle to see the moves that train it.</p>
+      <p className="muscle-hint" role="status">{muscle ? found : 'Tap a muscle to see the moves that train it.'}</p>
       <MuscleButtons levels={levels} onTap={tap} filter />
       <div className="picker">
         <label>
@@ -40,7 +43,7 @@ export default function MovePicker({ library, onPick, onClose }: Props) {
         </label>
         {matches.length === 0 && (
           <div className="picker-empty">
-            <p>{search.trim() ? `No moves match “${search.trim()}”${muscle ? ` for ${name}` : ''}` : muscle ? `No moves for ${name} yet` : 'No moves yet'}</p>
+            <p>{none}</p>
             {(muscle || search.trim()) && (
               <button type="button" className="text-btn" onClick={() => { setMuscle(null); setSearch(''); }}>Show all</button>
             )}

@@ -63,10 +63,21 @@ describe('MovePicker', () => {
     expect(rows()).toHaveLength(4);
   });
 
+  it('says next to the body what a tap found, because the list can be below the screen', async () => {
+    const { user } = await open();
+    expect(screen.getByRole('status')).toHaveTextContent('Tap a muscle to see the moves that train it.');
+    await user.click(button('Chest'));
+    expect(screen.getByRole('status')).toHaveTextContent('3 moves for chest, listed below');
+    await user.click(button('Quads'));
+    expect(screen.getByRole('status')).toHaveTextContent('1 move for quads, listed below');
+    await user.click(button('Calves'));
+    expect(screen.getByRole('status')).toHaveTextContent('No moves for calves yet');
+  });
+
   it('says when nothing matches, with a way back to everything', async () => {
     const { user } = await open();
     await user.click(button('Calves'));
-    expect(screen.getByText('No moves for calves yet')).toBeInTheDocument();
+    expect(document.querySelector('.picker-empty')).toHaveTextContent('No moves for calves yet');
     await user.click(button('Show all'));
     expect(rows()).toHaveLength(4);
     await user.type(screen.getByLabelText('Search exercises'), 'zzz');
