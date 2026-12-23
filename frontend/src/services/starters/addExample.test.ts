@@ -37,7 +37,7 @@ describe('addExample', () => {
     const s = setup();
     const squat = await s.own('squat ', { weight_kg: 60, per_side: true, main_muscles: 'calves' });
     const preview = await s.starters.previewExample('full_body');
-    expect(preview[0]).toEqual({ name: 'squat ', kind: 'reps', sets: 3, target: 10, perSide: true, weightKg: 60, levels: { calves: 'main' } });
+    expect(preview[0]).toEqual({ name: 'squat ', kind: 'reps', sets: 3, target: 10, perSide: true, weightKg: 60, levels: { calves: 'main' }, notes: '' });
     expect(preview[4]).toMatchObject({ name: 'Plank', kind: 'time', target: 20, perSide: false, weightKg: null });
     expect(await s.exercises.list()).toHaveLength(1);
     const id = await s.starters.addExample('full_body');

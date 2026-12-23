@@ -78,9 +78,10 @@ export default function ExercisesScreen() {
     };
   }, [reload]);
 
-  // The first sync of a new phone brings the PC's moves, or the starters, while this screen may be open.
+  // The first sync of a new phone brings the PC's moves, or the starters, while this screen may be open. Also after
+  // a failed one: starters are added after the first sync, and the sync that sends them may not get through.
   useEffect(() => sync?.onStatus(({ state }) => {
-    if (state === 'ok') void reload();
+    if (state !== 'syncing') void reload();
   }), [sync, reload]);
 
   if (editing) {

@@ -18,17 +18,17 @@ describe('syncFirst', () => {
     expect(done).not.toHaveBeenCalled();
     finish();
     await vi.advanceTimersByTimeAsync(0);
-    expect(done).toHaveBeenCalled();
+    expect(done).toHaveBeenCalledWith(true);
     expect(vi.getTimerCount()).toBe(0);
   });
 
   it('goes on when away from home, and after 3 seconds of a slow connection', async () => {
-    await createSyncFirst(() => Promise.reject(new Error('offline')), 3000)();
+    expect(await createSyncFirst(() => Promise.reject(new Error('offline')), 3000)()).toBe(false);
     const done = vi.fn();
     void createSyncFirst(() => new Promise(() => {}), 3000)().then(done);
     await vi.advanceTimersByTimeAsync(2999);
     expect(done).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(done).toHaveBeenCalled();
+    expect(done).toHaveBeenCalledWith(false);
   });
 });

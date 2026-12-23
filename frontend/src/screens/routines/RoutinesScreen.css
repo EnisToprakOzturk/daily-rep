@@ -32,6 +32,7 @@
 
 /* Examples */
 .examples .routines-title { margin-bottom: 0; }
+.examples h2:has(.examples-toggle) { margin: 0; }
 .routines .examples-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 48px; margin-top: 16px; padding: 0 2px; background: transparent; color: var(--muted); font-size: 0.95rem; font-weight: 600; }
 .examples-toggle svg { transition: transform 0.15s; }
 .examples-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
@@ -44,7 +45,11 @@
 .example-info { margin: 0 0 16px; }
 .example-detail .routine-list { margin-top: 16px; }
 .example-move { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 6px 14px; }
-.example-move + .example-move { border-top: 1px solid var(--line); }
+.example-detail .routine-list > li + li { border-top: 1px solid var(--line); }
+summary.example-move { cursor: pointer; list-style: none; }
+summary.example-move::-webkit-details-marker { display: none; }
+.example-notes { margin: 0; padding: 0 14px 14px; color: var(--muted); font-size: 0.95rem; line-height: 1.4; white-space: pre-line; }
+.example-added:focus, .move-picker h1:focus { outline: none; }
 .example-move span:last-child { color: var(--muted); font-size: 0.9rem; text-align: right; }
 .example-detail > .primary { margin-top: 16px; min-height: 52px; border-radius: 14px; }
 .example-detail > .example-added, .example-wait { margin: 16px 0 0; text-align: center; }
@@ -83,6 +88,12 @@
 /* Scrolled into view on opening; without the margin its Back button would end up under the iPhone clock. */
 .move-picker { scroll-margin-top: calc(env(safe-area-inset-top) + 16px); }
 .move-picker .muscle-map { max-height: 210px; }
+/* On a small phone six rows of names would push the moves more than a screen down; one row slides sideways instead. */
+@media (max-width: 360px) {
+  .move-picker .muscle-map { max-height: 170px; }
+  .move-picker .muscle-buttons { flex-wrap: nowrap; overflow-x: auto; }
+  .move-picker .muscle-button { flex: none; }
+}
 .picker { background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; margin-top: 10px; overflow: hidden; }
 .picker label { display: block; padding: 10px; }
 .picker input { width: 100%; }

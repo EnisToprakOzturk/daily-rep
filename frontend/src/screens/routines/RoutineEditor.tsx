@@ -34,6 +34,8 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
   const [items, setItems] = useState<Item[]>([]);
   const [library, setLibrary] = useState<Local<Exercise>[]>([]);
   const [name, setName] = useState('');
+  // Apart from `error`, which the next change that works clears: adding a move would hide this one unread.
+  const [nameError, setNameError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [picking, setPicking] = useState(false);
   // Counts returns from the picker, so each one scrolls once, after the list with the new move has rendered.
@@ -68,7 +70,9 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
   // The picker replaces this view, so the page would otherwise stay at the picker's position: the top.
   // "Add exercise" is where the user was, and a new move appears right above it.
   useEffect(() => {
-    if (returns > 0) addButton.current?.scrollIntoView?.({ block: 'center' });
+    if (returns === 0) return;
+    addButton.current?.scrollIntoView?.({ block: 'center' });
+    addButton.current?.focus({ preventScroll: true });
   }, [returns]);
 
   const byId = useMemo(() => new Map(library.map((e) => [e.id, e])), [library]);
@@ -93,7 +97,7 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
     const trimmed = name.trim();
     if (!trimmed) {
       setName(routine.name);
-      setError('Name is required');
+      setNameError('Name is required');
       return;
     }
     if (trimmed === routine.name) return;
@@ -227,8 +231,9 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
       <h1>Edit routine</h1>
       <label className="editor-name">
         <span>Routine name</span>
-        <input value={name} disabled={!loaded} onChange={(e) => setName(e.target.value)} onBlur={() => void saveName()} />
+        <input value={name} disabled={!loaded} onChange={(e) => { setName(e.target.value); setNameError(null); }} onBlur={() => void saveName()} />
       </label>
+      {nameError && <p className="form-error" role="alert">{nameError}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
 
       {Object.keys(levels).length > 0 && (

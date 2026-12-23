@@ -112,7 +112,7 @@ export default function HoldView({ step, running }: { step: SessionStep; running
         </>
       ) : (
         <>
-          <SetTools onSwap={() => setSwapping(true)} disabled={pending} />
+          <SetTools exercise={ex} onSwap={() => setSwapping(true)} disabled={pending} />
           <button
             type="button"
             className="session-btn primary start"

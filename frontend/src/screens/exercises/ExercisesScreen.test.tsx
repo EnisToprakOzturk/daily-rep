@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ServicesProvider, createAppServices } from '../../services/container';
@@ -9,6 +9,7 @@ import { ValidationError } from '../../lib/errors';
 
 vi.mock('../../lib/image', () => ({ resizeImage: vi.fn() }));
 import { resizeImage } from '../../lib/image';
+import type { SyncStatusListener } from '../../services/sync/types';
 import ExercisesScreen from './ExercisesScreen';
 
 beforeEach(() => {
@@ -352,6 +353,18 @@ describe('ExercisesScreen', () => {
       await vi.waitFor(async () => expect(await stored()).toMatchObject({ name: 'Pull-ups', main_muscles: 'lats,wings' }));
     });
 
+    it('changing a muscle keeps keys only a newer version knows', async () => {
+      const { user, stored } = await openPullUp({ main_muscles: 'lats,wings' });
+      await tap(user, 'Biceps, not used');
+      await tap(user, 'Save');
+      await vi.waitFor(async () => expect((await stored()).main_muscles).toBe('biceps,lats,wings'));
+    });
+
+    it('says how to clear a muscle', async () => {
+      await openPullUp();
+      expect(screen.getByText(/a third tap clears it/)).toBeInTheDocument();
+    });
+
     it('a new exercise can be saved with muscles', async () => {
       const services = renderScreen();
       const user = userEvent.setup();
@@ -397,7 +410,7 @@ describe('ExercisesScreen', () => {
   describe('starter moves', () => {
     const ADD = 'Add starter moves';
     const FILL = 'Fill in muscles';
-    const button = (name: string) => screen.queryByRole('button', { name });
+    const button = (name: string | RegExp) => screen.queryByRole('button', { name });
 
     async function open(phoneOnly = true) {
       const services = createAppServices(makeTestDb(), undefined, { phoneOnly });
@@ -416,6 +429,8 @@ describe('ExercisesScreen', () => {
       expect(await services.exercises.list()).toHaveLength(38);
       await vi.waitFor(() => expect(button(ADD)).toBeNull());
       expect(button(FILL)).toBeInTheDocument();
+      // The button is gone, so the keyboard and screen reader go on from the result.
+      await vi.waitFor(() => expect(screen.getByText('Added 37 moves')).toHaveFocus());
     });
 
     it('Fill in muscles asks first and only sets muscles', async () => {
@@ -427,6 +442,28 @@ describe('ExercisesScreen', () => {
       expect(await services.exercises.list()).toHaveLength(1);
       expect(await services.exercises.get(own.id)).toMatchObject({ notes: 'mine', main_muscles: 'lats' });
       expect(screen.getByRole('button', { name: /Pull-up/ }).textContent).toContain('Lats');
+      await vi.waitFor(() => expect(screen.getByText('Set muscles on 1 move')).toHaveFocus());
+    });
+
+    it('says why muscles were not filled in when the PC is out of reach', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { services, user } = await open();
+      vi.spyOn(services.starters, 'fillMuscles').mockRejectedValueOnce(new ValidationError("Couldn't reach your PC"));
+      await user.click(button(FILL)!);
+      expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't reach your PC");
+      expect(screen.getByRole('alert')).toHaveClass('form-error');
+    });
+
+    it('starters show up even when the sync right after them fails', async () => {
+      const services = createAppServices(makeTestDb(), undefined, { phoneOnly: false });
+      const listeners = new Set<SyncStatusListener>();
+      vi.spyOn(services.sync!, 'onStatus').mockImplementation((l) => { listeners.add(l); return () => listeners.delete(l); });
+      renderScreen(services);
+      await services.exercises.create({ name: 'Plank', kind: 'time', notes: '', has_photo: false });
+      expect(button(/Plank/)).toBeNull();
+      act(() => listeners.forEach((l) => l({ state: 'offline', at: '2026-12-25T10:00:00.000Z', message: 'offline' })));
+      expect(await screen.findByRole('button', { name: /Plank/ })).toBeInTheDocument();
     });
 
     it('refusing changes nothing', async () => {
@@ -450,6 +487,7 @@ describe('ExercisesScreen', () => {
       const { services } = await open(false);
       expect(button(ADD)).toBeDisabled();
       expect(button(FILL)).toBeDisabled();
+      expect(button(ADD)).toHaveAccessibleDescription('Sync with your PC first');
       expect(screen.getByText('Sync with your PC first')).toBeInTheDocument();
       expect(services.sync).not.toBeNull();
     });

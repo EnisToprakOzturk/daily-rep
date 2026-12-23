@@ -29,6 +29,9 @@ describe('muscles', () => {
   });
 
   it('turns levels back into columns', () => {
+    // Keys from a newer version stay where they were.
+    expect(toColumns({ lats: 'main' }, { main_muscles: 'wings,chest', helper_muscles: 'abs, tail' }))
+      .toEqual({ main_muscles: 'lats,wings', helper_muscles: 'tail' });
     expect(toColumns({ biceps: 'helper', lats: 'main' })).toEqual({ main_muscles: 'lats', helper_muscles: 'biceps' });
   });
 

@@ -81,9 +81,38 @@ describe('MovePicker', () => {
     await user.click(button('Show all'));
     expect(rows()).toHaveLength(4);
     await user.type(screen.getByLabelText('Search exercises'), 'zzz');
-    expect(screen.getByText('No moves match “zzz”')).toBeInTheDocument();
+    expect(document.querySelector('.picker-empty')).toHaveTextContent('No moves match “zzz”');
     await user.click(button('Show all'));
     expect(rows()).toHaveLength(4);
+  });
+
+  it('says what a search found, with and without a muscle', async () => {
+    const { user } = await open();
+    await user.type(screen.getByLabelText('Search exercises'), 'push');
+    expect(screen.getByRole('status')).toHaveTextContent('1 move matching “push”, listed below');
+    await user.click(button('Chest'));
+    expect(screen.getByRole('status')).toHaveTextContent('1 move for chest matching “push”, listed below');
+    await user.click(button('Quads'));
+    expect(screen.getByRole('status')).toHaveTextContent('No moves match “push” for quads');
+  });
+
+  it('moves the keyboard and screen reader along: to the title, and back to Add exercise', async () => {
+    const { user } = await open();
+    expect(screen.getByRole('heading', { name: 'Add a move' })).toHaveFocus();
+    await user.click(button(/Edit routine/));
+    await vi.waitFor(() => expect(button('Add exercise')).toHaveFocus());
+  });
+
+  it('a name problem is still shown after adding a move, until the name is changed', async () => {
+    const { user } = await open();
+    await user.click(button(/Edit routine/));
+    await user.clear(await screen.findByLabelText('Routine name'));
+    await user.click(button('Add exercise'));
+    await user.click(button(/^Push-up/));
+    await screen.findByRole('listitem', { name: 'Push-up' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Name is required');
+    await user.type(screen.getByLabelText('Routine name'), 's');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('picking a move returns to the routine with it added', async () => {

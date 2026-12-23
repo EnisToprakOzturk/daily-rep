@@ -237,6 +237,28 @@ def test_rollback_restores_db_when_revision_changed(repos, installed):
     assert _rows(installed.db_path) == []
 
 
+def test_rollback_keeps_syncs_made_during_the_build(repos, installed):
+    def add(note: str, migrate: bool = False):
+        with sqlite3.connect(installed.db_path) as c:
+            c.execute("insert into notes values (?)", (note,))
+            if migrate:
+                c.execute("update alembic_version set version_num = 'rev2'")
+        c.close()
+
+    class SyncWhileBuilding(FakeSteps):
+        def build(self, out_dir: Path) -> None:
+            super().build(out_dir)
+            add("synced during the build")
+
+    target = repos.push_commit({"frontend/a.txt": "new"})
+    check(repos.work, {})
+    steps = SyncWhileBuilding(repos.work, healthy=False, on_first_start=lambda: add("new version", migrate=True))
+    ok, _ = apply(repos.work, installed, target, steps, LOG)
+    assert not ok
+    assert _revision(installed.db_path) == "rev1"
+    assert _rows(installed.db_path) == ["synced during the build"]
+
+
 def test_rollback_keeps_db_when_revision_unchanged(repos, installed):
     def write():
         with sqlite3.connect(installed.db_path) as c:

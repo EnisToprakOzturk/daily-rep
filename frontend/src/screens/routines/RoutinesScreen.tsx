@@ -18,6 +18,7 @@ export default function RoutinesScreen() {
   const [next, setNext] = useState<Routine | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [exampleKey, setExampleKey] = useState<string | null>(null);
+  const [unfolded, setUnfolded] = useState(false);
   const rememberScroll = useViewScroll(openId !== null || exampleKey !== null);
   const [newName, setNewName] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -140,7 +141,15 @@ export default function RoutinesScreen() {
       </ul>
       {error && <p className="form-error" role="alert">{error}</p>}
       {list && list.length > 0 && <p className="routines-note">Tap a routine to edit it.</p>}
-      {list && <ExamplesSection routines={list} onOpen={(key) => { rememberScroll(); setExampleKey(key); }} />}
+      {list && (
+        <ExamplesSection routines={list} unfolded={unfolded} onUnfold={setUnfolded}
+          onOpen={(key) => {
+            // Adding one from there makes this no longer a new phone, which would fold the section on return.
+            setUnfolded(true);
+            rememberScroll();
+            setExampleKey(key);
+          }} />
+      )}
     </section>
   );
 }

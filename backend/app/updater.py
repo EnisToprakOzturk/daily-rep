@@ -148,6 +148,12 @@ def apply(repo: Path, settings: Settings, target: str, steps: Steps, log: loggin
         steps.build(dist_next)
         stopped = True
         steps.stop()
+        if snapshot is not None:
+            # Again, now that nothing writes any more: the copy from before the build misses what phones synced since.
+            try:
+                snapshot = take_named_snapshot(settings.db_path, settings.backups_dir, old[:12])
+            except sqlite3.Error as e:
+                raise StepFailed("database copy", str(e)) from e
         steps.sync_python()
         shutil.rmtree(dist_prev, ignore_errors=True)
         if dist.exists():

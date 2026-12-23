@@ -132,6 +132,8 @@
 .paused .dialog-title { font-family: inherit; font-weight: 600; font-size: 1rem; color: var(--muted); }
 .paused-timer { font-size: 5.5rem; line-height: 0.9; margin: 4px 0 14px; }
 
+.session .how-to-text { font-size: 1.1rem; line-height: 1.45; white-space: pre-line; }
+
 /* Swap sheet */
 .sheet-backdrop { align-items: flex-end; padding: 0; }
 .sheet {

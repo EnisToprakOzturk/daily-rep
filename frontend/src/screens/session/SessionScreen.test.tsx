@@ -458,6 +458,27 @@ describe('SessionScreen — RestView', () => {
     expect(block).toHaveTextContent(/^Superset/);
   });
 
+  it('How to shows the notes of the move; without notes there is no button', async () => {
+    const s = newServices();
+    const plank = await mkExercise(s, 'Plank', 'reps');
+    await s.exercises.update(plank.id, { notes: 'Keep your back straight.' });
+    const dips = await mkExercise(s, 'Dips', 'reps');
+    const routine = await s.routines.create('Two');
+    await s.routines.addItem(routine.id, repsItem(plank.id, 1, 10, 0));
+    await s.routines.addItem(routine.id, repsItem(dips.id, 1, 10, 0));
+    await state(s).startRoutine(routine.id);
+    renderSession(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'How to' }));
+    const sheet = screen.getByRole('dialog', { name: 'How to: Plank' });
+    expect(sheet).toHaveTextContent('Keep your back straight.');
+    await user.click(within(sheet).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Log/ }));
+    expect(await screen.findByRole('heading', { name: 'Dips' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'How to' })).not.toBeInTheDocument();
+  });
+
   it('Show remaining boxes the superset moves together, solo moves stay outside', async () => {
     const s = newServices();
     const push = await mkExercise(s, 'Pushups', 'reps');

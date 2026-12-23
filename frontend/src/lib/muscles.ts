@@ -49,8 +49,15 @@ export function musclesOf(ex: { main_muscles?: string; helper_muscles?: string }
 export const keysAt = (levels: MuscleLevels, level: MuscleLevel): MuscleKey[] =>
   MUSCLES.filter((m) => levels[m.key] === level).map((m) => m.key);
 
-export function toColumns(levels: MuscleLevels): { main_muscles: string; helper_muscles: string } {
-  return { main_muscles: keysAt(levels, 'main').join(','), helper_muscles: keysAt(levels, 'helper').join(',') };
+const unknownKeys = (text: string | undefined): string[] =>
+  (text ?? '').split(',').map((k) => k.trim()).filter((k) => k !== '' && !MUSCLES.some((m) => m.key === k));
+
+/** `stored`: the columns being replaced, so keys only a newer version knows are kept. */
+export function toColumns(levels: MuscleLevels, stored: { main_muscles?: string; helper_muscles?: string } = {}): { main_muscles: string; helper_muscles: string } {
+  return {
+    main_muscles: [...keysAt(levels, 'main'), ...unknownKeys(stored.main_muscles)].join(','),
+    helper_muscles: [...keysAt(levels, 'helper'), ...unknownKeys(stored.helper_muscles)].join(','),
+  };
 }
 
 export function cycleLevel(level: MuscleLevel | undefined): MuscleLevel | undefined {

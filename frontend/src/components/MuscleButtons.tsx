@@ -3,7 +3,6 @@ import './MuscleMap.css';
 
 const STATE = { main: 'main', helper: 'also helps' } as const;
 
-// The same taps as the drawing, big enough for a thumb and readable by a screen reader.
 interface Props {
   levels: MuscleLevels;
   onTap: (key: MuscleKey) => void;
@@ -11,6 +10,7 @@ interface Props {
   filter?: boolean;
 }
 
+// The same taps as the drawing, big enough for a thumb and readable by a screen reader.
 export default function MuscleButtons({ levels, onTap, filter = false }: Props) {
   return (
     <div className="muscle-buttons">

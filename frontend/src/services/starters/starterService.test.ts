@@ -148,6 +148,7 @@ describe('with a PC', () => {
     const syncFirst = vi.fn(async () => {
       seen.push(await s.db.exercises.count());
       if (seen.length === 1) await s.own('Squat', { weight_kg: 60 });
+      return true;
     });
     const starters = createStarterService({ db: s.db, meta: s.meta, clock: () => NOW, phoneOnly: true, syncFirst });
     const id = await starters.addExample('full_body');
@@ -161,6 +162,16 @@ describe('with a PC', () => {
 });
 
 describe('fillMuscles', () => {
+  // It saves whole rows as the newest version, so a phone that is behind would undo newer edits from another one.
+  it('changes nothing when the PC could not be reached; adding still works', async () => {
+    const s = setup();
+    const pull = await s.own('Pull-up');
+    const starters = createStarterService({ db: s.db, meta: s.meta, clock: () => NOW, phoneOnly: true, syncFirst: async () => false });
+    await expect(starters.fillMuscles()).rejects.toThrow("Couldn't reach your PC");
+    expect(await s.exercises.get(pull.id)).toEqual(pull);
+    expect(await starters.addMissing()).toBe(37);
+  });
+
   it('sets muscles only on matching moves with none set, and changes nothing else', async () => {
     const { exercises, starters, own } = setup();
     const pull = await own('pull-up', { weight_kg: 20, notes: 'mine' });

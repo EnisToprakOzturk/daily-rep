@@ -32,6 +32,8 @@ export interface ExampleMove {
   perSide: boolean;
   weightKg: number | null;
   levels: MuscleLevels;
+  /** How to do it: the move's notes. */
+  notes: string;
 }
 
 export interface StarterService {
@@ -51,8 +53,8 @@ interface StarterDeps {
   meta: ReturnType<typeof createMetaRepo>;
   clock: Clock;
   phoneOnly: boolean;
-  /** PC setup: catch up with the PC before changing anything (see syncFirst.ts). */
-  syncFirst?: () => Promise<void>;
+  /** PC setup: catch up with the PC before changing anything; false if that failed (see syncFirst.ts). */
+  syncFirst?: () => Promise<boolean>;
 }
 
 type Row = Local<Exercise>;
@@ -115,9 +117,10 @@ export function createStarterService({ db, meta, clock, phoneOnly, syncFirst }: 
     return phoneOnly || (await meta.get<string | null>('last_synced_at', null)) !== null;
   }
 
-  async function prepare(): Promise<void> {
+  /** True when this phone has everything the PC has (always, without a PC). */
+  async function prepare(): Promise<boolean> {
     if (!(await canAdd())) throw new ValidationError('Sync with your PC first');
-    await syncFirst?.();
+    return syncFirst ? syncFirst() : true;
   }
 
   // Later than the row's last change even if this phone's clock is behind, or the PC would keep the old version.
@@ -174,7 +177,9 @@ export function createStarterService({ db, meta, clock, phoneOnly, syncFirst }: 
     },
 
     async fillMuscles() {
-      await prepare();
+      // WHY stricter than adding: this saves the user's own rows as the newest version, so on a phone that is
+      // behind it would undo newer edits from another one.
+      if (!(await prepare())) throw new ValidationError("Couldn't reach your PC, so nothing was changed. Try again when it's on and you're home.");
       const filled = await db.transaction('rw', db.exercises, async () => {
         const found = fillableIn(await db.exercises.toArray());
         await db.exercises.bulkPut(found.map(({ row, starter }) => touch<Exercise>(row, musclesFor(starter), after(row))));
@@ -189,7 +194,7 @@ export function createStarterService({ db, meta, clock, phoneOnly, syncFirst }: 
       return exampleFor(key).items.map(({ move, sets, target }) => {
         const m = BY_KEY.get(move)!;
         const ex = findOwn(m, live) ?? fieldsOf(m, newIdentity(m, live).name);
-        return { name: ex.name, kind: ex.kind, sets, target, perSide: ex.per_side, weightKg: ex.weight_kg, levels: musclesOf(ex) };
+        return { name: ex.name, kind: ex.kind, sets, target, perSide: ex.per_side, weightKg: ex.weight_kg, levels: musclesOf(ex), notes: ex.notes };
       });
     },
 

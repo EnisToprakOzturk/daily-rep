@@ -22,6 +22,8 @@
 .starter-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .starter-actions button { flex: 1; }
 .starter-actions button:disabled { opacity: 0.5; }
+.starter-actions p:focus { outline: none; }
+.starter-actions p.form-error { color: var(--warn); }
 .starter-actions p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 0.9rem; text-align: center; }
 
 /* Form */

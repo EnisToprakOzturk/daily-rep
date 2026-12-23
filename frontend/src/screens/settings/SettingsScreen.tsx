@@ -345,7 +345,7 @@ export default function SettingsScreen() {
             </span>
           </div>
         </div>
-        <p className="set-note">Your weekly goal on Today. Weeks in a row are counted with it, also the past ones.</p>
+        <p className="set-note">Workout days a week is your goal on Today. Changing it also recounts your past weeks in a row.</p>
         {settingsError && <p className="form-error" role="alert">{settingsError}</p>}
       </section>
 

@@ -17,24 +17,31 @@ export default function MovePicker({ library, onPick, onClose }: Props) {
   const [search, setSearch] = useState('');
   const [muscle, setMuscle] = useState<MuscleKey | null>(null);
   const top = useRef<HTMLElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
 
   // "Add exercise" sits below the moves, so on a long routine this view would open scrolled past the body.
-  useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }); }, []);
+  // The tapped button is gone too, so a keyboard or screen reader starts again from the title.
+  useEffect(() => {
+    top.current?.scrollIntoView?.({ block: 'start' });
+    title.current?.focus({ preventScroll: true });
+  }, []);
 
   const tap = (key: MuscleKey) => setMuscle((prev) => (prev === key ? null : key));
   const levels = muscle ? { [muscle]: 'main' as const } : {};
   const name = muscle ? muscleName(muscle).toLowerCase() : '';
   const matches = filterMoves(library, search, muscle);
-  const none = search.trim() ? `No moves match “${search.trim()}”${muscle ? ` for ${name}` : ''}` : muscle ? `No moves for ${name} yet` : 'No moves yet';
+  const query = search.trim();
+  const none = query ? `No moves match “${query}”${muscle ? ` for ${name}` : ''}` : muscle ? `No moves for ${name} yet` : 'No moves yet';
   // The list starts near the bottom of a phone screen, so the result of a tap is also said here.
-  const found = matches.length === 0 ? none : `${matches.length} ${matches.length === 1 ? 'move' : 'moves'} for ${name}, listed below`;
+  const found = matches.length === 0 ? none
+    : `${matches.length} ${matches.length === 1 ? 'move' : 'moves'}${muscle ? ` for ${name}` : ''}${query ? ` matching “${query}”` : ''}, listed below`;
 
   return (
     <section className="routine-editor move-picker" ref={top}>
       <button type="button" className="back-btn" onClick={onClose}><span className="chev" aria-hidden="true">‹</span>Edit routine</button>
-      <h1>Add a move</h1>
+      <h1 ref={title} tabIndex={-1}>Add a move</h1>
       <MuscleMap levels={levels} onTap={tap} label={muscle ? `Showing moves for ${name}` : 'Body, front and back'} />
-      <p className="muscle-hint" role="status">{muscle ? found : 'Tap a muscle to see the moves that train it.'}</p>
+      <p className="muscle-hint" role="status">{muscle || query ? found : 'Tap a muscle to see the moves that train it.'}</p>
       <MuscleButtons levels={levels} onTap={tap} filter />
       <div className="picker">
         <label>
@@ -44,7 +51,7 @@ export default function MovePicker({ library, onPick, onClose }: Props) {
         {matches.length === 0 && (
           <div className="picker-empty">
             <p>{none}</p>
-            {(muscle || search.trim()) && (
+            {(muscle || query) && (
               <button type="button" className="text-btn" onClick={() => { setMuscle(null); setSearch(''); }}>Show all</button>
             )}
           </div>

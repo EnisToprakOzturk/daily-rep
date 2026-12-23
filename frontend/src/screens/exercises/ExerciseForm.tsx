@@ -22,8 +22,7 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
   const [kind, setKind] = useState<Exercise['kind']>(exercise?.kind ?? 'reps');
   const [notes, setNotes] = useState(exercise?.notes ?? '');
   const [levels, setLevels] = useState(() => musclesOf(exercise ?? {}));
-  // WHY: muscles are only written if the user changed them, so saving a new name can't drop muscle keys a newer
-  // app version stored and this one doesn't know.
+  // WHY: muscles are only written if the user changed them, so saving a new name never touches them.
   const [musclesTouched, setMusclesTouched] = useState(false);
   const [perSide, setPerSide] = useState(exercise?.per_side ?? false);
   const [weighted, setWeighted] = useState(exercise?.weight_kg != null);
@@ -105,7 +104,7 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
     }
     setSaving(true);
     try {
-      const fields = { name: name.trim(), kind, notes, weight_kg: weightKg, per_side: perSide, ...(musclesTouched ? toColumns(levels) : {}) };
+      const fields = { name: name.trim(), kind, notes, weight_kg: weightKg, per_side: perSide, ...(musclesTouched ? toColumns(levels, exercise ?? {}) : {}) };
       let id = exerciseId ?? createdId.current;
       if (id) await exercises.update(id, fields);
       else {
@@ -150,7 +149,7 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
         <legend>Muscles</legend>
         <MuscleMap levels={levels} onTap={tapMuscle} />
         <p className="muscle-summary" aria-live="polite">{describeLevels(levels)}</p>
-        <p className="muscle-hint">Tap a muscle once for main, twice for also helps.</p>
+        <p className="muscle-hint">Tap a muscle once for main, twice for also helps; a third tap clears it.</p>
         <MuscleButtons levels={levels} onTap={tapMuscle} />
       </fieldset>
       <fieldset className="seg-field">

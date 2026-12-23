@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { Local, Routine } from '../../db/types';
 import { nameKey } from '../../services/import/parse';
 import { EXAMPLE_ROUTINES } from '../../services/starters/exampleRoutines';
@@ -6,8 +5,15 @@ import { EXAMPLE_ROUTINES } from '../../services/starters/exampleRoutines';
 const GROUPS = ['Home', 'Gym'] as const;
 
 // Open for someone with no routines yet; one folded row for everyone else.
-export default function ExamplesSection({ routines, onOpen }: { routines: Local<Routine>[]; onOpen: (key: string) => void }) {
-  const [unfolded, setUnfolded] = useState(false);
+// The screen holds `unfolded`: this section is gone while an example is open, and would come back folded.
+interface Props {
+  routines: Local<Routine>[];
+  unfolded: boolean;
+  onUnfold: (unfolded: boolean) => void;
+  onOpen: (key: string) => void;
+}
+
+export default function ExamplesSection({ routines, unfolded, onUnfold, onOpen }: Props) {
   const isNew = routines.length === 0;
   const open = isNew || unfolded;
   const names = new Set(routines.map((r) => nameKey(r.name)));
@@ -15,10 +21,10 @@ export default function ExamplesSection({ routines, onOpen }: { routines: Local<
   return (
     <div className="examples">
       {isNew ? <h2 className="routines-title">Examples</h2> : (
-        <button type="button" className="examples-toggle" aria-expanded={open} onClick={() => setUnfolded(!open)}>
+        <h2><button type="button" className="examples-toggle" aria-expanded={open} onClick={() => onUnfold(!open)}>
           Examples
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg>
-        </button>
+        </button></h2>
       )}
       {open && GROUPS.map((group) => (
         <section key={group}>
