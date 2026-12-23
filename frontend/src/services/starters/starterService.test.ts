@@ -113,6 +113,20 @@ describe('addMissing', () => {
     expect(await db.exercises.count()).toBe(38);
   });
 
+  it('a revived starter beats only the deletion it saw, never a later edit on another phone', async () => {
+    const [a, b] = [setup(), setup()];
+    const id = starterMoveId('squat');
+    await a.starters.seedIfNew();
+    await a.exercises.remove(id);
+    const deleted = (await a.db.exercises.get(id))!;
+    await b.db.exercises.bulkPut(await a.db.exercises.toArray());
+    await a.starters.addMissing();
+    await b.starters.addMissing();
+    const back = await a.exercises.get(id);
+    expect(back).toEqual(await b.exercises.get(id));
+    expect(Date.parse(back.updated_at)).toBe(Date.parse(deleted.updated_at) + 1);
+  });
+
   it('called twice at once adds 38, not 76', async () => {
     const { exercises, starters } = setup();
     const added = await Promise.all([starters.addMissing(), starters.addMissing()]);
@@ -124,6 +138,25 @@ describe('addMissing', () => {
     const { starters } = setup(false);
     await expect(starters.addMissing()).rejects.toThrow(new ValidationError('Sync with your PC first'));
     await expect(starters.fillMuscles()).rejects.toThrow('Sync with your PC first');
+  });
+});
+
+describe('with a PC', () => {
+  it('syncs before changing anything, so deletions and edits from another phone are seen', async () => {
+    const s = setup();
+    const seen: number[] = [];
+    const syncFirst = vi.fn(async () => {
+      seen.push(await s.db.exercises.count());
+      if (seen.length === 1) await s.own('Squat', { weight_kg: 60 });
+    });
+    const starters = createStarterService({ db: s.db, meta: s.meta, clock: () => NOW, phoneOnly: true, syncFirst });
+    const id = await starters.addExample('full_body');
+    expect(seen).toEqual([0]);
+    const first = (await s.db.routine_exercises.where('routine_id').equals(id).toArray()).find((i) => i.position === 0)!;
+    expect((await s.exercises.get(first.exercise_id)).weight_kg).toBe(60);
+    await starters.addMissing();
+    await starters.fillMuscles();
+    expect(syncFirst).toHaveBeenCalledTimes(3);
   });
 });
 

@@ -1,10 +1,11 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { makeTestDb } from '../../../test/fixtures';
 import { createAppServices, ServicesProvider } from '../../services/container';
+import type { SyncStatusListener } from '../../services/sync/types';
 import RoutinesScreen from './RoutinesScreen';
 
 afterEach(() => vi.restoreAllMocks());
@@ -79,6 +80,49 @@ describe('example routines', () => {
     await user.click(button(/^Gym push/)!);
     expect(await screen.findByRole('button', { name: 'Add to your routines' })).toBeDisabled();
     expect(screen.getByText('Sync with your PC first')).toBeInTheDocument();
+  });
+
+  describe('with a PC, when the first sync arrives', () => {
+    async function openUnsynced() {
+      const services = createAppServices(makeTestDb(), undefined, { phoneOnly: false });
+      const listeners = new Set<SyncStatusListener>();
+      vi.spyOn(services.sync!, 'onStatus').mockImplementation((l) => { listeners.add(l); return () => listeners.delete(l); });
+      render(<ServicesProvider services={services}><MemoryRouter><RoutinesScreen /></MemoryRouter></ServicesProvider>);
+      await screen.findByText(NONE);
+      const synced = async () => {
+        await services.routines.create('My plan');
+        await services.meta.set('last_synced_at', '2026-12-25T10:00:00.000Z');
+        act(() => listeners.forEach((l) => l({ state: 'ok', at: '2026-12-25T10:00:00.000Z' })));
+      };
+      return { user: userEvent.setup(), synced };
+    }
+
+    it('the list shows the routines from the PC', async () => {
+      const { synced } = await openUnsynced();
+      await synced();
+      expect(await screen.findByRole('button', { name: 'My plan' })).toBeInTheDocument();
+      expect(screen.queryByText(NONE)).toBeNull();
+    });
+
+    it('an open example can be added', async () => {
+      const { user, synced } = await openUnsynced();
+      await user.click(button(/^Full body/)!);
+      expect(await screen.findByRole('button', { name: 'Add to your routines' })).toBeDisabled();
+      await synced();
+      await vi.waitFor(() => expect(button('Add to your routines')).toBeEnabled());
+      expect(screen.queryByText('Sync with your PC first')).toBeNull();
+    });
+  });
+
+  it('opens at the top of the page and returns to where the list was', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(400);
+    const { user } = await open();
+    await user.click(button(/^Gym legs/)!);
+    await screen.findByRole('heading', { name: 'Gym legs' });
+    await user.click(button(/Routines/)!);
+    await screen.findByText(NONE);
+    expect(scrollTo.mock.calls).toEqual([[0, 0], [0, 400]]);
   });
 
   it('a failed add says so and can be tried again', async () => {

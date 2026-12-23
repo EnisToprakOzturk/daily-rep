@@ -18,7 +18,8 @@ export default function StarterActions({ moves, onChanged }: Props) {
   const { starters } = useServices();
   const [state, setState] = useState<(StarterStatus & { canAdd: boolean }) | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // A ref, not state: the second click of a double click arrives before React has re-rendered.
+  const [working, setWorking] = useState(false);
+  // Also a ref: the second click of a double click arrives before React has re-rendered.
   const busy = useRef(false);
 
   const load = useCallback(async (isStale: () => boolean = () => false) => {
@@ -44,6 +45,7 @@ export default function StarterActions({ moves, onChanged }: Props) {
     setError(null);
     try {
       if (!window.confirm(question)) return;
+      setWorking(true);
       await action();
       await onChanged();
       await load();
@@ -51,6 +53,7 @@ export default function StarterActions({ moves, onChanged }: Props) {
       logger.error('StarterActions.run', err, { question });
       setError(failed);
     } finally {
+      setWorking(false);
       busy.current = false;
     }
   }
@@ -59,18 +62,19 @@ export default function StarterActions({ moves, onChanged }: Props) {
   return (
     <div className="starter-actions">
       {state.missing > 0 && (
-        <button type="button" disabled={!state.canAdd}
+        <button type="button" disabled={!state.canAdd || working}
           onClick={() => void run(`Add ${count(state.missing)}?${kept(state.present)}`, starters.addMissing, "Couldn't add the moves. Try again.")}>
           Add starter moves
         </button>
       )}
       {state.fillable > 0 && (
-        <button type="button" disabled={!state.canAdd}
+        <button type="button" disabled={!state.canAdd || working}
           onClick={() => void run(`Set muscles on ${state.fillable} of your moves?`, starters.fillMuscles, "Couldn't set the muscles. Try again.")}>
           Fill in muscles
         </button>
       )}
       {!state.canAdd && <p>Sync with your PC first</p>}
+      {working && <p role="status">One moment…</p>}
       {error && <p role="alert">{error}</p>}
     </div>
   );

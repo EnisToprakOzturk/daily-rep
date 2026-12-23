@@ -17,6 +17,7 @@ import { createWebBeeper, type Beeper } from './beeper';
 import { createProgressService, type ProgressService } from './progress/progressService';
 import { createImporter, type Importer } from './import/plan';
 import { createStarterService, type StarterService } from './starters/starterService';
+import { createSyncFirst } from './starters/syncFirst';
 import { PHONE_ONLY } from '../lib/mode';
 
 export interface AppServices {
@@ -84,7 +85,9 @@ export function createAppServices(
   const beeper = options.beeper ?? createWebBeeper();
   const importer = createImporter(db, clock);
   const progress = options.progress ?? createProgressService(db);
-  const starters = createStarterService({ db, meta, clock, phoneOnly });
+  const starters = createStarterService({
+    db, meta, clock, phoneOnly, syncFirst: sync ? createSyncFirst(sync.syncNow) : undefined,
+  });
   return { db, exercises, routines, habits, activity, dailyLogs, sessions, meta, session, sync, phoneOnly, clock, beeper, importer, progress, starters };
 }
 

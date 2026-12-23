@@ -380,6 +380,20 @@ describe('ExercisesScreen', () => {
     });
   });
 
+  it('a move opens at the top of its form, and closing returns to its place in the list', async () => {
+    const services = createAppServices(makeTestDb());
+    await services.exercises.create({ name: 'Squat', kind: 'reps', notes: '', has_photo: false });
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockClear().mockImplementation(() => {});
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(1850);
+    renderScreen(services);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Squat/ }));
+    expect(scrollTo.mock.calls).toEqual([[0, 0]]);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(scrollTo.mock.calls).toEqual([[0, 0], [0, 1850]]);
+    vi.restoreAllMocks();
+  });
+
   describe('starter moves', () => {
     const ADD = 'Add starter moves';
     const FILL = 'Fill in muscles';

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useCallback, useEffect, useState } from 'react';
 import { useServices } from '../../services/container';
+import { useViewScroll } from '../../hooks/useViewScroll';
 import { logger } from '../../lib/logger';
 import { muscleName, parseMuscles } from '../../lib/muscles';
 import type { Exercise, Local } from '../../db/types';
@@ -52,6 +53,12 @@ export default function ExercisesScreen() {
   const [search, setSearch] = useState('');
   const [items, setItems] = useState<Local<Exercise>[]>([]);
   const [editing, setEditing] = useState<Editing>(null);
+  const rememberScroll = useViewScroll(editing !== null);
+
+  function open(exercise: Local<Exercise> | null) {
+    rememberScroll();
+    setEditing({ exercise });
+  }
 
   const reload = useCallback(async (isStale: () => boolean = () => false) => {
     try {
@@ -94,7 +101,7 @@ export default function ExercisesScreen() {
       <Link to="/routines" className="back-btn"><span className="chev" aria-hidden="true">‹</span>Routines</Link>
       <header className="exercises-header">
         <h1>Exercises</h1>
-        <button type="button" className="primary" onClick={() => setEditing({ exercise: null })}>
+        <button type="button" className="primary" onClick={() => open(null)}>
           Add exercise
         </button>
       </header>
@@ -105,7 +112,7 @@ export default function ExercisesScreen() {
       <ul className="exercise-list">
         {items.map((ex) => (
           <li key={ex.id}>
-            <button type="button" className="exercise-row" onClick={() => setEditing({ exercise: ex })}>
+            <button type="button" className="exercise-row" onClick={() => open(ex)}>
               <Thumb exercise={ex} />
               <span className="exercise-text">
                 <span className="exercise-name">{ex.name}</span>

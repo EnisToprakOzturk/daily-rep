@@ -51,6 +51,8 @@ interface StarterDeps {
   meta: ReturnType<typeof createMetaRepo>;
   clock: Clock;
   phoneOnly: boolean;
+  /** PC setup: catch up with the PC before changing anything (see syncFirst.ts). */
+  syncFirst?: () => Promise<void>;
 }
 
 type Row = Local<Exercise>;
@@ -106,15 +108,16 @@ function exampleFor(key: string): ExampleRoutine {
   return example;
 }
 
-export function createStarterService({ db, meta, clock, phoneOnly }: StarterDeps): StarterService {
+export function createStarterService({ db, meta, clock, phoneOnly, syncFirst }: StarterDeps): StarterService {
   // WHY: with a PC, a new or re-added phone looks empty until its first sync. Adding before that would push
   // 38 moves into a library that already exists on the PC.
   async function canAdd(): Promise<boolean> {
     return phoneOnly || (await meta.get<string | null>('last_synced_at', null)) !== null;
   }
 
-  async function requireCanAdd(): Promise<void> {
+  async function prepare(): Promise<void> {
     if (!(await canAdd())) throw new ValidationError('Sync with your PC first');
+    await syncFirst?.();
   }
 
   // Later than the row's last change even if this phone's clock is behind, or the PC would keep the old version.
@@ -130,7 +133,8 @@ export function createStarterService({ db, meta, clock, phoneOnly }: StarterDeps
       const deleted = old.get(id);
       if (!deleted) return fresh;
       revived.push(id);
-      return touch(deleted, fresh, after(deleted));
+      // WHY not now: just later than the deletion wins over it, but still loses to anything another phone did since.
+      return touch(deleted, fresh, new Date(Date.parse(deleted.updated_at) + 1));
     });
     await db.photos.bulkDelete(revived);
     await db.exercises.bulkPut(next);
@@ -159,8 +163,8 @@ export function createStarterService({ db, meta, clock, phoneOnly }: StarterDeps
     },
 
     async addMissing() {
-      // Checked before the transaction: Dexie re-wraps errors thrown inside one, which would hide the message.
-      await requireCanAdd();
+      // Before the transaction: Dexie re-wraps errors thrown inside one, which would hide the message.
+      await prepare();
       const added = await db.transaction('rw', db.exercises, db.photos, async () => {
         const rows = await db.exercises.toArray();
         return add(missingFrom(rows), rows);
@@ -170,7 +174,7 @@ export function createStarterService({ db, meta, clock, phoneOnly }: StarterDeps
     },
 
     async fillMuscles() {
-      await requireCanAdd();
+      await prepare();
       const filled = await db.transaction('rw', db.exercises, async () => {
         const found = fillableIn(await db.exercises.toArray());
         await db.exercises.bulkPut(found.map(({ row, starter }) => touch<Exercise>(row, musclesFor(starter), after(row))));
@@ -191,7 +195,7 @@ export function createStarterService({ db, meta, clock, phoneOnly }: StarterDeps
 
     async addExample(key) {
       const example = exampleFor(key);
-      await requireCanAdd();
+      await prepare();
       const now = new Date(clock());
       // One transaction: a failure leaves no half-added routine and no stray moves.
       const id = await db.transaction('rw', db.exercises, db.photos, db.routines, db.routine_exercises, async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import MuscleMap from '../../components/MuscleMap';
 import { logger } from '../../lib/logger';
 import { combineLevels, describeLevels } from '../../lib/muscles';
@@ -15,29 +15,42 @@ function targetOf(m: ExampleMove): string {
 interface Loaded { moves: ExampleMove[]; added: boolean; canAdd: boolean }
 
 export default function ExampleDetail({ exampleKey, onClose }: { exampleKey: string; onClose: () => void }) {
-  const { starters, routines } = useServices();
+  const { starters, routines, sync } = useServices();
   const example = EXAMPLE_ROUTINES.find((e) => e.key === exampleKey)!;
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // A ref, not state: the second click of a double click arrives before React has re-rendered.
+  const [working, setWorking] = useState(false);
+  // Also a ref: the second click of a double click arrives before React has re-rendered.
   const busy = useRef(false);
 
+  const load = useCallback(async (isStale: () => boolean) => {
+    try {
+      const [moves, list, canAdd] = await Promise.all([starters.previewExample(exampleKey), routines.list(), starters.canAdd()]);
+      if (!isStale()) setData({ moves, canAdd, added: list.some((r) => nameKey(r.name) === nameKey(example.name)) });
+    } catch (err) {
+      logger.error('ExampleDetail.load', err, { exampleKey });
+      if (!isStale()) setError('Could not load this example');
+    }
+  }, [starters, routines, exampleKey, example.name]);
+
+  // Again after each sync: the first one allows adding, and any can bring the user's own version of a move.
   useEffect(() => {
     let stale = false;
-    Promise.all([starters.previewExample(exampleKey), routines.list(), starters.canAdd()])
-      .then(([moves, list, canAdd]) => {
-        if (!stale) setData({ moves, canAdd, added: list.some((r) => nameKey(r.name) === nameKey(example.name)) });
-      })
-      .catch((err: unknown) => {
-        logger.error('ExampleDetail.load', err, { exampleKey });
-        if (!stale) setError('Could not load this example');
-      });
-    return () => { stale = true; };
-  }, [starters, routines, exampleKey, example.name]);
+    const isStale = () => stale;
+    void load(isStale);
+    const stop = sync?.onStatus(({ state }) => {
+      if (state === 'ok') void load(isStale);
+    });
+    return () => {
+      stale = true;
+      stop?.();
+    };
+  }, [load, sync]);
 
   async function add() {
     if (busy.current) return;
     busy.current = true;
+    setWorking(true);
     setError(null);
     try {
       await starters.addExample(exampleKey);
@@ -46,6 +59,7 @@ export default function ExampleDetail({ exampleKey, onClose }: { exampleKey: str
       logger.error('ExampleDetail.add', err, { exampleKey });
       setError("Couldn't add this routine. Try again.");
     } finally {
+      setWorking(false);
       busy.current = false;
     }
   }
@@ -67,7 +81,7 @@ export default function ExampleDetail({ exampleKey, onClose }: { exampleKey: str
           </ul>
           {data.added
             ? <p role="status" className="example-added">Added to your routines</p>
-            : <button type="button" className="primary" disabled={!data.canAdd} onClick={() => void add()}>Add to your routines</button>}
+            : <button type="button" className="primary" disabled={!data.canAdd || working} onClick={() => void add()}>{working ? 'Adding…' : 'Add to your routines'}</button>}
           {!data.canAdd && !data.added && <p className="example-wait">Sync with your PC first</p>}
         </>
       )}
