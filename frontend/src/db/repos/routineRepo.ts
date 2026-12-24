@@ -34,6 +34,13 @@ export function createRoutineRepo(db: DailyRepDB) {
       return new Map((await db.routines.toArray()).map((r) => [r.id, r.name]));
     },
 
+    // Routine item id -> its planned exercise, for spotting swapped sets in past workouts. Deleted items and
+    // routines are included for the same reason as in namesEver.
+    async plannedEver(routineId: string): Promise<Map<string, string>> {
+      const rows = await db.routine_exercises.where('routine_id').equals(routineId).toArray();
+      return new Map(rows.map((i) => [i.id, i.exercise_id]));
+    },
+
     // Live routines with a live item on this exercise, in rotation order. Full scans are fine: a personal
     // library is tiny and an exercise_id index would need a schema migration.
     async usingExercise(exerciseId: string): Promise<Local<Routine>[]> {

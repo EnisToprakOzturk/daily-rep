@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useServices } from '../../services/container';
-import { NotFoundError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import { toLocalDate } from '../../lib/dates';
 import { withWeight } from '../../lib/weight';
@@ -38,16 +37,11 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
     let cancelled = false;
     (async () => {
       try {
-        const [sets, exerciseNames] = await Promise.all([services.sessions.setsFor(session.id), services.exercises.namesEver()]);
-        const plannedBySlot = new Map<string, string>();
-        if (session.routine_id !== null) {
-          try {
-            for (const item of (await services.routines.get(session.routine_id)).items) plannedBySlot.set(item.id, item.exercise_id);
-          } catch (err) {
-            // WHY: a routine deleted after the workout is expected; the sets are still worth showing, just without swap marks.
-            if (!(err instanceof NotFoundError)) throw err;
-          }
-        }
+        const [sets, exerciseNames, plannedBySlot] = await Promise.all([
+          services.sessions.setsFor(session.id),
+          services.exercises.namesEver(),
+          session.routine_id !== null ? services.routines.plannedEver(session.routine_id) : new Map<string, string>(),
+        ]);
         if (!cancelled) setLoaded({ sets, exerciseNames, plannedBySlot });
       } catch (err) {
         logger.error('SessionDetail.load', err, { sessionId: session.id });

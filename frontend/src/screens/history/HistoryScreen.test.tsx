@@ -319,5 +319,16 @@ describe('HistoryScreen — after deleting things', () => {
     expect(await screen.findByRole('heading', { name: 'Push day' })).toBeInTheDocument();
     const sets = await screen.findAllByRole('listitem');
     expect(within(sets[0]).getByText('Dips')).toBeInTheDocument();
+    expect(within(sets[0]).queryByText(/swapped from/)).toBeNull();
+    expect(within(sets[1]).getByText('swapped from Dips')).toBeInTheDocument();
+  });
+
+  it('taking a move out of a routine keeps the swap note on past sets', async () => {
+    const { s } = await seed();
+    const [routine] = await s.routines.list();
+    await s.routines.removeItem((await s.routines.get(routine.id)).items[0].id);
+    renderScreen(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: /42 min/ }));
+    expect(await screen.findByText('swapped from Dips')).toBeInTheDocument();
   });
 });
