@@ -15,7 +15,7 @@ import { exerciseName, useExercise } from './exerciseHooks';
 import { formatClock, setLabel, targetLine } from './format';
 import { useNow } from './useNow';
 import { useSessionAction } from './useSessionAction';
-import { useCountdownBeeps } from './useCountdownBeeps';
+import { useCountdownBeeps, usePrepareSound } from './useCountdownBeeps';
 
 function HoldTimer({ target, onTarget }: { target: number | null; onTarget: () => void }) {
   const { session, clock, beeper } = useServices();
@@ -25,6 +25,8 @@ function HoldTimer({ target, onTarget }: { target: number | null; onTarget: () =
   const now = useNow(clock, hold !== null && pausedAt === null);
   const phase = hold ? holdPhase(hold, pausedAt ?? now) : null;
   useCountdownBeeps(phase?.phase === 'countdown' ? phase.secondsLeft : null, pausedAt === null);
+  // The chime at the target needs working sound too.
+  usePrepareSound(phase?.phase === 'holding' && target !== null ? target - phase.elapsedMs / 1000 : null, pausedAt === null);
 
   // No target (quick workout) means the owner decides when to stop, so it never ends by itself.
   // Not while the End dialog is open (the timer stays mounted behind it): the owner hasn't decided yet,

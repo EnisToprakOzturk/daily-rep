@@ -47,18 +47,19 @@ export default function SessionScreen() {
   if (mode === 'idle') return <Navigate to="/" replace />;
   if (mode === 'summary') return <SummaryView />;
   // Any tap during the workout unlocks audio, so the countdown beeps can play later without one.
+  // WHY click as well: for a finger, the browser may only count the end of the tap as permission to play sound.
   const unlock = () => beeper.unlock();
   if (mode === 'confirm-end') {
     // The workout stays visible (and its timers keep running) behind the confirmation.
     return (
-      <div onPointerDownCapture={unlock}>
+      <div onPointerDownCapture={unlock} onClickCapture={unlock}>
         <ActiveView mode={prevMode} />
         <EndDialog />
       </div>
     );
   }
   return (
-    <div onPointerDownCapture={unlock}>
+    <div onPointerDownCapture={unlock} onClickCapture={unlock}>
       <ActiveView mode={mode} />
       <PausedOverlay />
     </div>

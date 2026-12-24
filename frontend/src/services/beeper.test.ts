@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWebBeeper } from './beeper';
 
-afterEach(() => vi.restoreAllMocks());
+// Fake timers keep the stall check (see beeper.stall.test.ts) from running after a test is over.
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 interface Tone { type: string; hz: number; start: number; stop: number }
 
@@ -15,6 +17,7 @@ function fakeAudio(initialState = 'suspended') {
     currentTime = 5;
     destination = {};
     resume = resumed;
+    suspend = () => Promise.resolve();
     createOscillator() {
       const tone: Tone = { type: 'sine', hz: 0, start: -1, stop: -1 };
       tones.push(tone);
@@ -30,6 +33,7 @@ function fakeAudio(initialState = 'suspended') {
       return {
         gain: { setValueAtTime: () => {}, exponentialRampToValueAtTime: (v: number) => { if (v > 0.01) peaks.push(v); } },
         connect: (n: unknown) => n,
+        disconnect: () => {},
       };
     }
   }

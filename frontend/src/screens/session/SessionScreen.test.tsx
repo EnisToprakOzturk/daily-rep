@@ -231,7 +231,7 @@ describe('SessionScreen — holds end at the target', () => {
   async function seedPlank(visibility: DocumentVisibilityState = 'visible') {
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visibility);
     const done = vi.fn();
-    const s = createAppServices(makeTestDb(), clock, { beeper: { unlock: vi.fn(), beep: vi.fn(), done } });
+    const s = createAppServices(makeTestDb(), clock, { beeper: { unlock: vi.fn(), prepare: vi.fn(), beep: vi.fn(), done } });
     const plank = await mkExercise(s, 'Plank', 'time');
     const routine = await s.routines.create('Holds');
     await s.routines.addItem(routine.id, { exercise_id: plank.id, target_sets: 2, target_reps: null, target_seconds: 20, rest_seconds: 60, superset_group: null });
@@ -752,7 +752,7 @@ describe('SessionScreen — Skip set and Swap placement', () => {
 describe('SessionScreen — countdown beeps', () => {
   function withBeeper() {
     const beep = vi.fn();
-    const s = createAppServices(makeTestDb(), clock, { beeper: { unlock: vi.fn(), beep, done: vi.fn() } });
+    const s = createAppServices(makeTestDb(), clock, { beeper: { unlock: vi.fn(), prepare: vi.fn(), beep, done: vi.fn() } });
     return { s, beep };
   }
 
@@ -777,6 +777,36 @@ describe('SessionScreen — countdown beeps', () => {
     }
     await new Promise((r) => setTimeout(r, 600)); // several more ticks within the same second
     expect(beep).toHaveBeenCalledTimes(3);
+  });
+
+  it('checks the sound once shortly before the beeps, not at the start of the rest', async () => {
+    const prepare = vi.fn();
+    const s = createAppServices(makeTestDb(), clock, { beeper: { unlock: vi.fn(), prepare, beep: vi.fn(), done: vi.fn() } });
+    await restOn(s);
+    renderSession(s);
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('0:10'));
+    expect(prepare).not.toHaveBeenCalled();
+    for (const left of [8, 7]) {
+      now = now + (left === 8 ? 2_000 : 1_000);
+      await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent(`0:0${left}`));
+    }
+    await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(1));
+  });
+
+  it('checks the sound before the chime at the end of a hold', async () => {
+    const prepare = vi.fn();
+    const s = createAppServices(makeTestDb(), clock, { beeper: { unlock: vi.fn(), prepare, beep: vi.fn(), done: vi.fn() } });
+    const plank = await mkExercise(s, 'Plank', 'time');
+    const routine = await s.routines.create('Core');
+    await s.routines.addItem(routine.id, { exercise_id: plank.id, target_sets: 1, target_reps: null, target_seconds: 20, rest_seconds: 0, superset_group: null });
+    await state(s).startRoutine(routine.id);
+    state(s).startHold();
+    now += 4_000; // past the 3 s countdown
+    renderSession(s);
+    await vi.waitFor(() => expect(screen.getByRole('timer')).toHaveTextContent('0:01'));
+    expect(prepare).not.toHaveBeenCalled();
+    now += 12_000;
+    await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(1));
   });
 
   it('does not beep while paused', async () => {
@@ -810,7 +840,7 @@ describe('SessionScreen — countdown beeps', () => {
 
   it('a tap in the workout unlocks audio', async () => {
     const unlock = vi.fn();
-    const s = createAppServices(makeTestDb(), clock, { beeper: { unlock, beep: vi.fn(), done: vi.fn() } });
+    const s = createAppServices(makeTestDb(), clock, { beeper: { unlock, prepare: vi.fn(), beep: vi.fn(), done: vi.fn() } });
     await restOn(s);
     renderSession(s);
     await userEvent.setup().click(await screen.findByRole('button', { name: '+15s' }));
