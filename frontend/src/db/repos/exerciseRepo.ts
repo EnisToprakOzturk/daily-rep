@@ -23,6 +23,12 @@ export function createExerciseRepo(db: DailyRepDB) {
         .sort((a, b) => a.name.localeCompare(b.name));
     },
 
+    // id -> name for showing past workouts. Deleted rows are included on purpose: history keeps the name
+    // the thing had.
+    async namesEver(): Promise<Map<string, string>> {
+      return new Map((await db.exercises.toArray()).map((e) => [e.id, e.name]));
+    },
+
     get,
 
     async create(fields: NewExerciseFields): Promise<Local<Exercise>> {

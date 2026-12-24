@@ -38,7 +38,7 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
     let cancelled = false;
     (async () => {
       try {
-        const [sets, exercises] = await Promise.all([services.sessions.setsFor(session.id), services.exercises.list()]);
+        const [sets, exerciseNames] = await Promise.all([services.sessions.setsFor(session.id), services.exercises.namesEver()]);
         const plannedBySlot = new Map<string, string>();
         if (session.routine_id !== null) {
           try {
@@ -48,7 +48,7 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
             if (!(err instanceof NotFoundError)) throw err;
           }
         }
-        if (!cancelled) setLoaded({ sets, exerciseNames: new Map(exercises.map((e) => [e.id, e.name])), plannedBySlot });
+        if (!cancelled) setLoaded({ sets, exerciseNames, plannedBySlot });
       } catch (err) {
         logger.error('SessionDetail.load', err, { sessionId: session.id });
         if (!cancelled) setFailed(true);

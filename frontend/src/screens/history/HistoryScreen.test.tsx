@@ -307,3 +307,17 @@ describe('HistoryScreen', () => {
     expect(spy).toHaveBeenCalled();
   });
 });
+
+describe('HistoryScreen — after deleting things', () => {
+  it('a past workout keeps its routine and exercise names', async () => {
+    const { s, dips } = await seed();
+    const [routine] = await s.routines.list();
+    await s.routines.remove(routine.id);
+    await s.exercises.remove(dips.id);
+    renderScreen(s);
+    await userEvent.setup().click(await screen.findByRole('button', { name: /42 min/ }));
+    expect(await screen.findByRole('heading', { name: 'Push day' })).toBeInTheDocument();
+    const sets = await screen.findAllByRole('listitem');
+    expect(within(sets[0]).getByText('Dips')).toBeInTheDocument();
+  });
+});

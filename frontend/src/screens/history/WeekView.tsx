@@ -22,10 +22,9 @@ export default function WeekView({ weekStart, onOpenSession }: Props) {
 
   return (
     <LoadState state={state}>
-      {({ habits, logs, daily, sessions, routines }) => {
+      {({ habits, logs, daily, sessions, routineNames }) => {
         const grid = weekGrid(weekStart, habits, logs, daily);
-        const names = new Map(routines.map((r) => [r.id, r.name]));
-        const nameOf = (s: WorkoutSession) => (s.routine_id === null ? 'Quick workout' : names.get(s.routine_id) ?? 'Workout');
+        const nameOf = (s: WorkoutSession) => (s.routine_id === null ? 'Quick workout' : routineNames.get(s.routine_id) ?? 'Workout');
         const activityIds = new Set(habits.filter((h) => h.kind === 'activity').map((h) => h.id));
         const habitName = new Map(habits.map((h) => [h.id, h.name]));
         const feed = weekFeed(sessions, logs, activityIds);

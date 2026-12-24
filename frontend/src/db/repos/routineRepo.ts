@@ -28,6 +28,12 @@ export function createRoutineRepo(db: DailyRepDB) {
       return (await db.routines.toArray()).filter(isLive).sort((a, b) => a.position - b.position);
     },
 
+    // id -> name for showing past workouts. Deleted rows are included on purpose: history keeps the name
+    // the thing had.
+    async namesEver(): Promise<Map<string, string>> {
+      return new Map((await db.routines.toArray()).map((r) => [r.id, r.name]));
+    },
+
     // Live routines with a live item on this exercise, in rotation order. Full scans are fine: a personal
     // library is tiny and an exercise_id index would need a schema migration.
     async usingExercise(exerciseId: string): Promise<Local<Routine>[]> {
