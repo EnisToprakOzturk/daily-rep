@@ -3,6 +3,7 @@ import type { Local, Routine, RoutineExercise } from '../types';
 import { newRow, softDelete, touch } from '../rows';
 import { ValidationError } from '../../lib/errors';
 import { isLive, requireLive } from './live';
+import { reordered } from '../../lib/reorder';
 
 export type RoutineItemFields = Omit<RoutineExercise, 'id' | 'updated_at' | 'deleted_at' | 'routine_id' | 'position'>;
 
@@ -56,6 +57,17 @@ export function createRoutineRepo(db: DailyRepDB) {
       const next = touch(await getRoutine(id), { name });
       await db.routines.put(next);
       return next;
+    },
+
+    // The order also decides which routine is suggested next (services/rotation.ts). Only rows that moved are
+    // written, so the rest don't win over another device's edits at the next sync.
+    async reorderRoutines(ids: string[]): Promise<void> {
+      await db.transaction('rw', db.routines, async () => {
+        const rows = (await db.routines.toArray()).filter(isLive).sort((a, b) => a.position - b.position);
+        const before = new Map(rows.map((r) => [r.id, r]));
+        const changed = reordered(rows, ids).filter((r) => before.get(r.id)?.position !== r.position);
+        await db.routines.bulkPut(changed.map((r) => touch(before.get(r.id)!, { position: r.position })));
+      });
     },
 
     async remove(id: string): Promise<void> {

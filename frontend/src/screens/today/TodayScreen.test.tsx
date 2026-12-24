@@ -714,3 +714,48 @@ describe('TodayScreen — Day card position', () => {
     expect(await screen.findByLabelText('Note')).toBeInTheDocument();
   });
 });
+
+describe('HabitChecklist — change the order', () => {
+  const HINT = 'Hold a habit to change the order.';
+  async function habitsOn() {
+    const services = createAppServices(makeTestDb());
+    await services.habits.create('Stretch');
+    await services.habits.create('Smoking', 'bad');
+    await services.habits.create('Read');
+    await services.habits.create('Snacks', 'bad');
+    const d = todayLocal();
+    const view = render(<ServicesProvider services={services}><HabitChecklist date={d} today={d} /></ServicesProvider>);
+    await screen.findByText(HINT);
+    return { services, view, d };
+  }
+  const saved = async (s: ReturnType<typeof createAppServices>) => (await s.habits.list({ includeArchived: false })).map((h) => h.name);
+
+  it('hold, move, Done: saved, the week follows, nothing is ticked, and the hint is gone for good', async () => {
+    const { services, view, d } = await habitsOn();
+    const user = userEvent.setup();
+    fireEvent.pointerDown(screen.getByLabelText('Read').closest('label')!);
+    await screen.findByRole('button', { name: 'Done' }, { timeout: 2000 });
+    fireEvent.pointerUp(document.body);
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Move Read up' }));
+    await user.click(screen.getByRole('button', { name: 'Move Snacks up' }));
+    await vi.waitFor(async () => expect(await saved(services)).toEqual(['Read', 'Snacks', 'Stretch', 'Smoking']));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getAllByRole('checkbox').every((c) => !(c as HTMLInputElement).checked)).toBe(true);
+    expect(screen.getAllByRole('rowheader').map((r) => r.textContent)).toEqual(['Read', 'Snacks', 'Stretch', 'Smoking']);
+    expect(await services.habits.logsBetween('2000-01-01', '2100-01-01')).toHaveLength(0);
+
+    view.unmount();
+    render(<ServicesProvider services={services}><HabitChecklist date={d} today={d} /></ServicesProvider>);
+    await screen.findByLabelText('Read');
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+  });
+
+  it('screen readers get a Reorder button', async () => {
+    await habitsOn();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Reorder habits' }));
+    expect(screen.getByRole('button', { name: 'Move Stretch up' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move Smoking up' })).toBeDisabled();
+  });
+});

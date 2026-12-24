@@ -129,3 +129,15 @@ describe('habitRepo — bad habits', () => {
     expect(await repo.lastDoneOnOrBefore(h.id, '2026-10-31')).toBeNull();
   });
 });
+
+describe('reorder', () => {
+  it('saves the new order, marks only moved rows for sync, and leaves archived habits alone', async () => {
+    const repo = createHabitRepo(makeTestDb());
+    const [a, b, c, d] = [await repo.create('A'), await repo.create('B'), await repo.create('C'), await repo.create('D')];
+    await repo.archive(b.id);
+    await repo.reorder([d.id, c.id]);
+    const all = await repo.list({ includeArchived: true });
+    expect(all.map((h) => h.name)).toEqual(['A', 'B', 'D', 'C']);
+    expect(all[0].updated_at).toBe(a.updated_at);
+  });
+});

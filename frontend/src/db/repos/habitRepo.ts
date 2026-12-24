@@ -3,6 +3,7 @@ import type { ActivityFields, Habit, HabitLog, Local, LocalDate } from '../types
 import { EMPTY_ACTIVITY, newRow, touch } from '../rows';
 import { habitLogId } from '../ids';
 import { isLive, requireLive } from './live';
+import { reordered } from '../../lib/reorder';
 
 export const WORKOUT_HABIT_NAME = 'Workout';
 export const ACTIVITY_HABIT_NAME = 'Activity';
@@ -45,6 +46,17 @@ export function createHabitRepo(db: DailyRepDB) {
       const next = touch(await get(id), { name });
       await db.habits.put(next);
       return next;
+    },
+
+    // ids: the habits that change places among themselves, in their new order. Only rows that moved are
+    // written, so the rest don't win over another device's edits at the next sync.
+    async reorder(ids: string[]): Promise<void> {
+      await db.transaction('rw', db.habits, async () => {
+        const rows = (await liveHabits()).sort((a, b) => a.position - b.position);
+        const before = new Map(rows.map((h) => [h.id, h]));
+        const changed = reordered(rows, ids).filter((h) => before.get(h.id)?.position !== h.position);
+        await db.habits.bulkPut(changed.map((h) => touch(before.get(h.id)!, { position: h.position })));
+      });
     },
 
     // Archive instead of delete so past logs and streaks stay intact.

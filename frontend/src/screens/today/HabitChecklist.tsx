@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useServices } from '../../services/container';
+import { useLongPress } from '../../hooks/useLongPress';
 import { logger } from '../../lib/logger';
+import { moved, reordered } from '../../lib/reorder';
+import { ReorderRows, ReorderToggle } from '../../components/Reorder';
 import type { Habit, HabitLog, LocalDate } from '../../db/types';
 import type { Settings } from '../../db/repos/metaRepo';
 import ActivityEditor from './ActivityEditor';
@@ -29,6 +32,14 @@ export default function HabitChecklist({ date, today }: Props) {
   const past = fresh ? day.past : {};
   const after = fresh ? day.after : {};
   const latest = useRef(0);
+  const [reordering, setReordering] = useState(false);
+  const [orderError, setOrderError] = useState(false);
+  // True until loaded, so the hint never flashes for someone who already knows.
+  const [knowsHold, setKnowsHold] = useState(true);
+  const good = list.filter((h) => h.kind !== 'bad');
+  const bad = list.filter((h) => h.kind === 'bad');
+  const canReorder = good.length > 1 || bad.length > 1;
+  const hold = useLongPress(() => { if (canReorder) reorder(true); });
 
   const load = useCallback(async () => {
     const token = ++latest.current;
@@ -65,6 +76,38 @@ export default function HabitChecklist({ date, today }: Props) {
   }, [habits, meta, date]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    let stale = false;
+    meta.get('habit_reorder_known', false)
+      .then((known) => { if (!stale) setKnowsHold(known); })
+      .catch((err: unknown) => logger.error('HabitChecklist.loadHint', err));
+    return () => { stale = true; };
+  }, [meta]);
+
+  function reorder(on: boolean) {
+    setReordering(on);
+    if (!on) setOrderError(false);
+    if (!on || knowsHold) return;
+    setKnowsHold(true);
+    meta.set('habit_reorder_known', true).catch((err: unknown) => logger.error('HabitChecklist.saveHint', err));
+  }
+
+  // Good and bad habits are separate lists on screen, so each one is reordered on its own.
+  async function move(group: Habit[], index: number, direction: -1 | 1) {
+    const ids = moved(group.map((h) => h.id), index, direction);
+    const token = ++latest.current;
+    setList(reordered(list, ids));
+    try {
+      await habits.reorder(ids);
+      setOrderError(false);
+    } catch (err) {
+      logger.error('HabitChecklist.move', err, { index, direction });
+      setOrderError(true);
+    }
+    // Quick taps: only the last one reloads, or the list would jump back in between.
+    if (token === latest.current) await load();
+  }
 
   async function toggle(habit: Habit, next: boolean) {
     // WHY: optimistic update keeps the tap instant; reload on failure restores the true state.
@@ -106,8 +149,7 @@ export default function HabitChecklist({ date, today }: Props) {
   };
 
   if (list.length === 0) return null;
-  const good = list.filter((h) => h.kind !== 'bad');
-  const bad = list.filter((h) => h.kind === 'bad');
+  const toggleOrder = (canReorder || reordering) && <ReorderToggle what="habits" on={reordering} onChange={reorder} />;
   const weekRows = list.map((h) => ({
     id: h.id, name: h.name, bad: h.kind === 'bad',
     days: new Set([...doneDays(h.id), ...(after[h.id] ?? [])]),
@@ -117,15 +159,16 @@ export default function HabitChecklist({ date, today }: Props) {
     <>
       {good.length > 0 && (
         <section className="habit-list">
-          <h2>Habits</h2>
-          {good.map((h) => {
+          <div className="reorder-head"><h2>Habits</h2>{toggleOrder}</div>
+          {reordering && <ReorderRows rows={good} rowClass="habit-order" onMove={(i, d) => void move(good, i, d)} />}
+          {!reordering && good.map((h) => {
             const auto = h.kind === 'workout';
             const log = logs[h.id];
             const days = doneDays(h.id);
             return (
               <div key={h.id} className="habit-item">
                 {/* Streak and tally sit outside the label so the checkbox's name stays just the habit's name. */}
-                <div className="habit-line">
+                <div className="habit-line holdable" {...hold}>
                   <label className="habit-row">
                     <input type="checkbox" checked={done[h.id] ?? false} disabled={auto}
                       onChange={(e) => void toggle(h, e.target.checked)} />
@@ -153,11 +196,12 @@ export default function HabitChecklist({ date, today }: Props) {
       {bad.length > 0 && (
         // Ticked means "it happened": a slip log, kept apart from (and never counted with) good habits.
         <section className="habit-list">
-          <h2>Bad habits</h2>
-          {bad.map((h) => (
+          <div className="reorder-head"><h2>Bad habits</h2>{good.length === 0 && toggleOrder}</div>
+          {reordering && <ReorderRows rows={bad} rowClass="habit-order bad" onMove={(i, d) => void move(bad, i, d)} />}
+          {!reordering && bad.map((h) => (
             // The "last" line sits outside the label so the checkbox's name is just the habit's name.
             <div key={h.id} className="habit-item">
-              <div className="habit-line">
+              <div className="habit-line holdable" {...hold}>
                 <label className="habit-row bad">
                   <input type="checkbox" checked={done[h.id] ?? false} onChange={(e) => void toggle(h, e.target.checked)} />
                   <span className="habit-name">{h.name}</span>
@@ -168,6 +212,8 @@ export default function HabitChecklist({ date, today }: Props) {
           ))}
         </section>
       )}
+      {orderError && <p className="form-error" role="alert">Could not save the new order</p>}
+      {canReorder && !knowsHold && !reordering && <p className="reorder-hint">Hold a habit to change the order.</p>}
       {fresh && <WeekGrid rows={weekRows} date={date} today={today} />}
     </>
   );

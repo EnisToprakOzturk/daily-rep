@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useServices } from '../../services/container';
 import { nextRoutine } from '../../services/rotation';
+import { useLongPress } from '../../hooks/useLongPress';
 import { useViewScroll } from '../../hooks/useViewScroll';
 import { logger } from '../../lib/logger';
+import { moved, reordered } from '../../lib/reorder';
+import { ReorderRows, ReorderToggle } from '../../components/Reorder';
 import type { Local, Routine } from '../../db/types';
 import ExampleDetail from './ExampleDetail';
 import ExamplesSection from './ExamplesSection';
@@ -15,7 +18,14 @@ export default function RoutinesScreen() {
   const { routines, sessions, sync } = useServices();
   // null until loaded, so a list with routines never flashes the "None yet" view first.
   const [list, setList] = useState<Local<Routine>[] | null>(null);
-  const [next, setNext] = useState<Routine | null>(null);
+  const [lastId, setLastId] = useState<string | null>(null);
+  // Worked out from the list on screen, so the suggestion follows every tap on an arrow.
+  const next: Routine | null = nextRoutine(list ?? [], lastId);
+  const [reordering, setReordering] = useState(false);
+  const canReorder = (list?.length ?? 0) > 1;
+  const hold = useLongPress(() => { if (canReorder) setReordering(true); });
+  // Newest load or move; an older load finishing late must not undo what the arrows just showed.
+  const latest = useRef(0);
   const [openId, setOpenId] = useState<string | null>(null);
   const [exampleKey, setExampleKey] = useState<string | null>(null);
   const [unfolded, setUnfolded] = useState(false);
@@ -34,11 +44,12 @@ export default function RoutinesScreen() {
   }, [flash, navigate, location.pathname]);
 
   const reload = useCallback(async (isStale: () => boolean = () => false) => {
+    const token = ++latest.current;
     try {
       const [rows, last] = await Promise.all([routines.list(), sessions.lastRoutineSession()]);
-      if (isStale()) return;
+      if (isStale() || token !== latest.current) return;
       setList(rows);
-      setNext(nextRoutine(rows, last?.routine_id ?? null));
+      setLastId(last?.routine_id ?? null);
     } catch (err) {
       logger.error('RoutinesScreen.reload', err);
       if (!isStale()) setError('Could not load routines');
@@ -72,6 +83,22 @@ export default function RoutinesScreen() {
       logger.error('RoutinesScreen.create', err, { name });
       setError(err instanceof Error ? err.message : 'Could not create routine');
     }
+  }
+
+  async function move(index: number, direction: -1 | 1) {
+    if (!list) return;
+    const ids = moved(list.map((r) => r.id), index, direction);
+    const token = ++latest.current;
+    setList(reordered(list, ids));
+    try {
+      await routines.reorderRoutines(ids);
+      setError(null);
+    } catch (err) {
+      logger.error('RoutinesScreen.move', err, { index, direction });
+      setError('Could not save the new order');
+    }
+    // Quick taps: only the last one reloads, or the list would jump back in between.
+    if (token === latest.current) await reload();
   }
 
   if (openId) {
@@ -121,12 +148,20 @@ export default function RoutinesScreen() {
         {startError && <p role="alert" className="form-error">{startError}</p>}
       </div>
 
-      <h2 className="routines-title">Your routines</h2>
+      <div className="reorder-head">
+        <h2 className="routines-title">Your routines</h2>
+        {(canReorder || reordering) && <ReorderToggle what="routines" on={reordering} onChange={setReordering} />}
+      </div>
       {list?.length === 0 && <p className="routines-empty">None yet. Add an example or create your own.</p>}
-      <ul className="routine-list">
+      {reordering && list && (
+        <div className="routine-list">
+          <ReorderRows rows={list} rowClass="routine-item" onMove={(i, d) => void move(i, d)} />
+        </div>
+      )}
+      {!reordering && <ul className="routine-list">
         {list?.map((r) => (
           <li key={r.id} className="routine-item">
-            <button type="button" className="routine-row" onClick={() => { rememberScroll(); setOpenId(r.id); }}>{r.name}</button>
+            <button type="button" className="routine-row holdable" {...hold} onClick={() => { rememberScroll(); setOpenId(r.id); }}>{r.name}</button>
             <button type="button" className="routine-start" aria-label={`Start ${r.name}`} disabled={busy}
               onClick={() => void start(r.id)}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5z" /></svg>Start</button>
           </li>
@@ -138,9 +173,9 @@ export default function RoutinesScreen() {
             <button type="submit" className="primary">Create</button>
           </form>
         </li>
-      </ul>
+      </ul>}
       {error && <p className="form-error" role="alert">{error}</p>}
-      {list && list.length > 0 && <p className="routines-note">Tap a routine to edit it.</p>}
+      {!reordering && list && list.length > 0 && <p className="routines-note">{canReorder ? 'Tap to edit. Hold to reorder.' : 'Tap to edit.'}</p>}
       {list && (
         <ExamplesSection routines={list} unfolded={unfolded} onUnfold={setUnfolded}
           onOpen={(key) => {

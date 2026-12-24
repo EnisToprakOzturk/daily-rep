@@ -98,3 +98,13 @@ describe('routineRepo', () => {
     expect((await repo.get(r.id)).items.every((i) => i.superset_group === null)).toBe(true);
   });
 });
+
+describe('reorderRoutines', () => {
+  it('saves the new order', async () => {
+    const own = createRoutineRepo(makeTestDb());
+    const [a, b, c] = [await own.create('A'), await own.create('B'), await own.create('C')];
+    await own.reorderRoutines([c.id, a.id, b.id]);
+    expect((await own.list()).map((r) => r.name)).toEqual(['C', 'A', 'B']);
+    expect((await own.list()).every((r) => r._dirty === 1)).toBe(true);
+  });
+});

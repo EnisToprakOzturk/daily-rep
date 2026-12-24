@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ServicesProvider, createAppServices } from '../../services/container';
@@ -311,5 +311,71 @@ describe('RoutinesScreen flash', () => {
       await open();
       expect(map()).toHaveAccessibleName('Main: chest.');
     });
+  });
+});
+
+describe('RoutinesScreen — change the order', () => {
+  async function three() {
+    const services = createAppServices(makeTestDb());
+    const made = [];
+    for (const n of ['Push', 'Pull', 'Legs']) made.push(await services.routines.create(n));
+    const s = await services.sessions.create(made[0].id, new Date().toISOString());
+    await services.sessions.end(s.id, new Date().toISOString());
+    renderScreen(services);
+    await screen.findByRole('button', { name: 'Start: Pull' });
+    return services;
+  }
+  async function hold(name: string) {
+    fireEvent.pointerDown(screen.getByRole('button', { name }));
+    await screen.findByRole('button', { name: 'Done' }, { timeout: 2000 });
+    fireEvent.pointerUp(document.body);
+  }
+
+  it('hold, move, Done: the order is saved and the suggestion follows it', async () => {
+    const services = await three();
+    const user = userEvent.setup();
+    await hold('Legs');
+    expect(screen.queryByLabelText('New routine name')).not.toBeInTheDocument();
+    // Two quick taps: Push, Pull, Legs → Pull, Legs, Push. Push was last, so the list starts over.
+    await user.click(screen.getByRole('button', { name: 'Move Push down' }));
+    await user.click(screen.getByRole('button', { name: 'Move Push down' }));
+    expect(screen.getByRole('button', { name: 'Move Push down' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Move Legs up' }));
+    expect(await screen.findByRole('button', { name: 'Start: Legs' })).toBeInTheDocument();
+    await vi.waitFor(async () => expect((await services.routines.list()).map((r) => r.name)).toEqual(['Legs', 'Pull', 'Push']));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('button', { name: 'Move Push up' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Legs' })).toBeInTheDocument();
+  });
+
+  it('holding Start does not open reordering', async () => {
+    await three();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Start Legs' }));
+    await new Promise((r) => setTimeout(r, 700));
+    expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
+  });
+
+  it('screen readers get a Reorder button', async () => {
+    await three();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Reorder routines' }));
+    expect(screen.getByRole('button', { name: 'Move Legs up' })).toBeInTheDocument();
+  });
+
+  it('a failed save says so and shows the saved order again', async () => {
+    const services = await three();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(services.routines, 'reorderRoutines').mockRejectedValue(new Error('disk full'));
+    await hold('Legs');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Move Push down' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the new order');
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Move Push up' })).toBeDisabled());
+  });
+
+  it('one routine has nothing to reorder', async () => {
+    const services = createAppServices(makeTestDb());
+    await services.routines.create('Push');
+    renderScreen(services);
+    expect(await screen.findByText('Tap to edit.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reorder routines' })).not.toBeInTheDocument();
   });
 });

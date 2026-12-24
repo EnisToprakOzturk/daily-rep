@@ -21,6 +21,8 @@
 .habit-list { margin-top: 20px; border-top: 1px solid var(--line); }
 .habit-list h2 { font-size: 0.95rem; font-weight: 600; color: var(--muted); margin: 14px 0 2px; }
 .habit-item { border-bottom: 1px solid var(--line); padding: 10px 0; }
+.habit-order { border-bottom: 1px solid var(--line); font-size: 1.15rem; font-weight: 600; }
+.habit-order.bad { color: var(--warn); }
 .habit-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .habit-row { display: flex; align-items: center; gap: 14px; min-height: 48px; flex: 1; min-width: 0; }
 .habit-name { font-size: 1.15rem; font-weight: 600; }
