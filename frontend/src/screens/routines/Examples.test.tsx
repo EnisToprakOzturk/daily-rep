@@ -98,10 +98,12 @@ describe('example routines', () => {
     await user.click(button(/Routines/)!);
     expect(await screen.findByRole('button', { name: 'Start: Full body' })).toBeInTheDocument();
     if (button('Examples')!.getAttribute('aria-expanded') === 'false') await user.click(button('Examples')!);
-    expect(button('Full body No equipment Added')).toBeInTheDocument();
+    // \s*: the test library trims the space between inline elements when it builds a button's name; browsers keep it.
+    const addedRow = /^Full body No equipment\s*Added$/;
+    expect(button(addedRow)).toBeInTheDocument();
 
     await services.routines.remove(added.id);
-    await user.click(button('Full body No equipment Added')!);
+    await user.click(button(addedRow)!);
     expect(await screen.findByRole('button', { name: 'Add to your routines' })).toBeEnabled();
   });
 
