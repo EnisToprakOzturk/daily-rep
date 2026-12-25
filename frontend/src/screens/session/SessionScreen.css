@@ -52,7 +52,6 @@
 .session-btn.stop { min-height: 64px; background: var(--warn); color: #fff; font-size: 1.3rem; font-weight: 800; }
 .session-btn.start { min-height: 96px; font-size: 2rem; margin-top: 12px; }
 .session-btn.danger { background: transparent; color: var(--warn); border: 1px solid var(--warn); }
-.session-btn.ghost { background: transparent; color: var(--muted); border: 0; }
 .session-btn.quiet { background: transparent; color: var(--muted); border: 0; min-height: 48px; font-size: 1rem; }
 .session-btn:disabled { opacity: 0.5; }
 /* Remaining: one list, every row on the same inset. A superset is marked by a yellow edge down its

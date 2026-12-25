@@ -7,10 +7,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Read-only by default. WHY: the build job runs code from npm packages, which must not be able to publish.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One publish at a time; a newer push waits instead of cancelling a deploy halfway.
 concurrency:
@@ -43,6 +42,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

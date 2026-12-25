@@ -100,7 +100,6 @@ export interface SessionActions {
 }
 
 export type SessionState = SessionData & SessionActions;
-export type SessionStore = ReturnType<typeof createSessionStore>;
 
 // Shape written to meta 'active_session' so a killed app can pick the workout back up.
 export interface ActiveSession {

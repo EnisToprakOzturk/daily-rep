@@ -1,0 +1,58 @@
+name: Tests
+
+# Runs before a pull request is merged. WHY: every self-hosted PC updates itself from main, so a change
+# has to be proven before it lands there, not after.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Read-only: this runs code from the pull request and from packages.
+permissions:
+  contents: read
+
+# A newer push to the same pull request makes the older run pointless.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      # Both versions people use: the one PCs build for themselves, and the github.io one.
+      - run: npm run build
+      - run: npm run build:phone
+
+  backend:
+    name: Backend
+    # Windows, because that is what every install runs on and the updater tests depend on its file locking.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Pinned to a commit: a tag of a third-party action can be moved to different code.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      - run: uv run --locked pytest
