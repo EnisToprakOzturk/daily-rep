@@ -29,6 +29,11 @@ export function createExerciseRepo(db: DailyRepDB) {
       return new Map((await db.exercises.toArray()).map((e) => [e.id, e.name]));
     },
 
+    // Deleted rows included, for the muscles of past workouts.
+    async listEver(): Promise<Local<Exercise>[]> {
+      return db.exercises.toArray();
+    },
+
     get,
 
     async create(fields: NewExerciseFields): Promise<Local<Exercise>> {

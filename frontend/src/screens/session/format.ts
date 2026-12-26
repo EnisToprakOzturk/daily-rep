@@ -49,6 +49,21 @@ export function groupRemaining(steps: SessionStep[]): RemainingGroup[] {
   return [...groups.values()];
 }
 
+export interface MoveGroup<T extends SetLog = SetLog> { key: string; exerciseId: string; routineExerciseId: string | null; sets: T[] }
+
+// One group per move done. Superset partners alternate set by set, so listing sets in time order scattered each
+// move. Groups keep the order each move was first done; a swapped move is its own group.
+export function groupMoves<T extends SetLog>(sets: T[]): MoveGroup<T>[] {
+  const groups = new Map<string, MoveGroup<T>>();
+  for (const set of sets) {
+    const key = `${set.routine_exercise_id ?? ''}|${set.exercise_id}`;
+    const g = groups.get(key);
+    if (g) g.sets.push(set);
+    else groups.set(key, { key, exerciseId: set.exercise_id, routineExerciseId: set.routine_exercise_id, sets: [set] });
+  }
+  return [...groups.values()];
+}
+
 // Neighbours sharing a non-null superset group form one block; everything else is a block of one.
 // Used to box superset partners together so they read as one unit instead of loose rows.
 export function groupBlocks<T>(items: T[], groupOf: (item: T) => string | null): T[][] {

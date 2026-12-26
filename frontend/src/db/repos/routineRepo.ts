@@ -5,6 +5,9 @@ import { ValidationError } from '../../lib/errors';
 import { isLive, requireLive } from './live';
 import { reordered } from '../../lib/reorder';
 
+/** What a routine slot planned, for showing past workouts. */
+export interface PlannedSlot { exerciseId: string; supersetGroup: string | null }
+
 export type RoutineItemFields = Omit<RoutineExercise, 'id' | 'updated_at' | 'deleted_at' | 'routine_id' | 'position'>;
 
 const NOT_ADJACENT = 'Superset exercises must be adjacent';
@@ -34,11 +37,11 @@ export function createRoutineRepo(db: DailyRepDB) {
       return new Map((await db.routines.toArray()).map((r) => [r.id, r.name]));
     },
 
-    // Routine item id -> its planned exercise, for spotting swapped sets in past workouts. Deleted items and
-    // routines are included for the same reason as in namesEver.
-    async plannedEver(routineId: string): Promise<Map<string, string>> {
+    // Routine item id -> what it planned, for spotting swapped sets and supersets in past workouts. Deleted items
+    // and routines are included for the same reason as in namesEver.
+    async plannedEver(routineId: string): Promise<Map<string, PlannedSlot>> {
       const rows = await db.routine_exercises.where('routine_id').equals(routineId).toArray();
-      return new Map(rows.map((i) => [i.id, i.exercise_id]));
+      return new Map(rows.map((i) => [i.id, { exerciseId: i.exercise_id, supersetGroup: i.superset_group }]));
     },
 
     // Live routines with a live item on this exercise, in rotation order. Full scans are fine: a personal

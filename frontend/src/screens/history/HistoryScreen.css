@@ -67,9 +67,18 @@
 .detail-head { margin: 4px 0 14px; }
 .detail-head h2 { font-family: var(--font-display); font-weight: 800; font-size: 2.4rem; line-height: 0.95; margin: 0; }
 .detail-head p { margin: 4px 0 0; }
-.set-list { list-style: none; margin: 0; padding: 0 14px; }
-.set-item { padding: 10px 0; border-bottom: 1px solid var(--line); }
-.set-item:last-child { border-bottom: 0; }
-.set-item b { font-weight: 600; }
-.set-value { font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; white-space: nowrap; }
+/* The superset edge and the muscle rows are styled in SessionScreen.css, shared with the end of a workout. */
+.move-list { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+.move-list > li + li { border-top: 1px solid var(--line); }
+.move-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 52px; padding: 8px 14px; background: transparent; border: 0; text-align: left; touch-action: manipulation; }
+.move-name { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.move-name b { font-weight: 600; }
+.move-name .set-meta { display: block; }
+/* May wrap: per-side holds and changing weights make long lines that would squeeze the name away. */
+.set-value { max-width: 62%; font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; line-height: 1.2; text-align: right; }
 .set-meta { font-size: 0.8rem; }
+.move-chev { flex: none; width: 14px; color: var(--muted); font-size: 1.3rem; line-height: 1; text-align: center; transform: rotate(90deg); }
+.move-row[aria-expanded='true'] .move-chev { transform: rotate(-90deg); }
+.move-sets { list-style: none; margin: 0; padding: 0 14px 10px; }
+.move-sets li { display: grid; grid-template-columns: 48px 1fr auto; gap: 8px; padding: 5px 0; color: var(--muted); font-size: 0.85rem; }
+.move-sets b { color: var(--text); font-weight: 600; }
