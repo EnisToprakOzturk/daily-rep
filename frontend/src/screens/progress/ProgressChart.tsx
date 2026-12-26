@@ -11,11 +11,14 @@ interface Props { points: Bar[]; next: number; kind: Exercise['kind'] }
 // The line is a stretched drawing; the points are real buttons on top, one full-height column each, because a dot
 // alone is too small to tap reliably on an iPhone. The last column is the next target.
 export default function ProgressChart({ points, next, kind }: Props) {
-  const [picked, setPicked] = useState(points.length - 1);
+  // null = not tapped yet, so the latest workout is selected even if the workouts arrive after the first render.
+  const [tapped, setTapped] = useState<number | null>(null);
+  if (points.length === 0) return null;
   const x = (i: number) => ((i + 0.5) / (points.length + 1)) * 100;
   // The best can be older than the points shown, but next is always above it, so nothing leaves the chart.
   const y = (value: number) => (value / next) * TOP;
   const last = points.length - 1;
+  const picked = tapped ?? last;
   const line = points.map((p, i) => `${x(i)},${100 - y(p.value)}`).join(' ');
   const text = (p: Bar) => `${dayMonth(p.date)} · ${formatValue(p.value, kind)}${p.record ? ' · new record' : ''}`;
 
@@ -29,7 +32,7 @@ export default function ProgressChart({ points, next, kind }: Props) {
         </svg>
         {points.map((p, i) => (
           <button key={p.sessionId} type="button" data-testid="point" className={p.record ? 'point record' : 'point'}
-            aria-label={text(p)} aria-pressed={i === picked} onClick={() => setPicked(i)}>
+            aria-label={text(p)} aria-pressed={i === picked} onClick={() => setTapped(i)}>
             <i style={{ bottom: `${y(p.value)}%` }} />
           </button>
         ))}
