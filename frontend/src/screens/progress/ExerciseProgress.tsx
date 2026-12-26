@@ -2,17 +2,12 @@ import { useState } from 'react';
 import TrophyIcon from '../../components/TrophyIcon';
 import { Link, useParams } from 'react-router-dom';
 import { useServices } from '../../services/container';
-import type { Exercise } from '../../db/types';
-import { formatKg } from '../../lib/weight';
-import { BODYWEIGHT, type ExerciseHistory } from '../../services/progress/records';
-import { chartBars, exerciseDetail, formatValue, type Bar } from '../../services/progress/views';
+import type { ExerciseHistory } from '../../services/progress/records';
+import { bare, bucketStory, chartBars, exerciseDetail } from '../../services/progress/views';
 import { dayMonth } from '../history/format';
+import ProgressChart from './ProgressChart';
 import { useProgress } from './ProgressScreen';
 import './ProgressScreen.css';
-
-const bucketText = (bucket: number) => (bucket === BODYWEIGHT ? 'bodyweight' : formatKg(bucket));
-const chartTitle = (kind: Exercise['kind'], bucket: number) =>
-  `${kind === 'reps' ? 'Reps' : 'Hold'}${bucket === BODYWEIGHT ? ' · bodyweight' : ` at ${formatKg(bucket)}`}`;
 
 export default function ExerciseProgress() {
   const { exerciseId } = useParams();
@@ -30,16 +25,33 @@ export default function ExerciseProgress() {
 
 function Detail({ h }: { h: ExerciseHistory }) {
   const { clock } = useServices();
-  const detail = exerciseDetail(h, new Date(clock()));
+  const now = new Date(clock());
+  const detail = exerciseDetail(h, now);
   const [bucket, setBucket] = useState(detail.current);
-  const [tapped, setTapped] = useState<Bar | null>(null);
-  const bars = chartBars(h, bucket);
-  const max = Math.max(...bars.map((b) => b.value), 1);
-  const barText = (b: Bar) => `${dayMonth(b.date)} · ${formatValue(b.value, detail.kind)} · ${bucketText(bucket)}`;
+  const story = bucketStory(h, bucket, now);
 
   return (
     <>
       <h1>{detail.name}</h1>
+      {detail.cards.length > 0 && (
+        <div className="weight-cards" role="group" aria-label="Weights you've used">
+          {detail.cards.map((c) => (
+            <button key={c.bucket} type="button" className="weight-card" aria-pressed={c.bucket === bucket} onClick={() => setBucket(c.bucket)}>
+              <b>{c.label}</b>
+              <span>{c.best}{c.current ? ' · now' : ''}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="best">
+        <span className="best-value" data-testid="best">{bare(story.best, detail.kind)}{detail.kind === 'reps' && <small> reps</small>}</span>
+        {story.recent && <span className="best-new"><TrophyIcon /> <span>New</span></span>}
+      </div>
+      <p className="best-story">
+        {story.workouts > 1 ? `Started at ${bare(story.from, detail.kind)} on ${dayMonth(story.since)}` : `First done on ${dayMonth(story.since)}`}
+      </p>
+      {/* Keyed by weight so picking another one starts on its latest workout. */}
+      <ProgressChart key={bucket} points={chartBars(h, bucket)} next={story.next} kind={detail.kind} />
       <h2 id="records">Records</h2>
       <ul className="record-list" aria-labelledby="records">
         {detail.records.map((r) => (
@@ -49,45 +61,6 @@ function Detail({ h }: { h: ExerciseHistory }) {
           </li>
         ))}
       </ul>
-      {detail.cards.length > 0 && (
-        <>
-          <h2>Weights you&apos;ve used</h2>
-          <div className="weight-cards">
-            {detail.cards.map((c) => (
-              <button
-                key={c.bucket}
-                type="button"
-                className="weight-card"
-                aria-pressed={c.bucket === bucket}
-                onClick={() => { setBucket(c.bucket); setTapped(null); }}
-              >
-                <b>{c.label}</b>
-                <span>{c.best}{c.current ? ' · now' : ''}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      <h2>{chartTitle(detail.kind, bucket)}</h2>
-      {/* Plain buttons, not a chart library: 12 bars need no axes, and a tap must work reliably on iPhone. */}
-      <div className="bar-chart">
-        {bars.map((b) => (
-          <button
-            key={b.sessionId}
-            type="button"
-            data-testid="bar"
-            className={b.record ? 'bar record' : 'bar'}
-            aria-label={barText(b)}
-            aria-pressed={tapped?.sessionId === b.sessionId}
-            onClick={() => setTapped(b)}
-          >
-            {b.record && <span className="bar-trophy"><TrophyIcon /></span>}
-            <span className="bar-value" aria-hidden="true">{detail.kind === 'reps' ? b.value : formatValue(b.value, detail.kind)}</span>
-            <i style={{ height: `${Math.max(6, (b.value / max) * 100)}%` }} />
-          </button>
-        ))}
-      </div>
-      <p className="bar-readout" data-testid="bar-readout">{tapped ? barText(tapped) : 'Tap a bar to see that workout.'}</p>
     </>
   );
 }

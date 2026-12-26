@@ -56,13 +56,21 @@ describe('ExerciseProgress', () => {
     const ten = await screen.findByRole('button', { name: /^10 kg/ });
     expect(ten).toHaveAttribute('aria-pressed', 'true');
     expect(ten).toHaveTextContent('best 3 · now');
-    expect(screen.getByText('Reps at 10 kg')).toBeInTheDocument();
-    expect(screen.getAllByTestId('bar')).toHaveLength(3);
+    expect(screen.getByTestId('best')).toHaveTextContent('3 reps');
+    expect(screen.getByText('Started at 2 on 1 Dec')).toBeInTheDocument();
+    expect(screen.getByText('Next 4')).toBeInTheDocument();
+    expect(screen.getByText('New')).toBeInTheDocument();
+    expect(screen.getAllByTestId('point')).toHaveLength(3);
     await userEvent.setup().click(screen.getByRole('button', { name: /^5 kg/ }));
     expect(screen.getByRole('button', { name: /^5 kg/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('Reps at 5 kg')).toBeInTheDocument();
-    expect(screen.getAllByTestId('bar').map((b) => b.getAttribute('aria-label'))).toEqual([
-      '20 Nov · 6 reps · 5 kg', '22 Nov · 7 reps · 5 kg', '24 Nov · 8 reps · 5 kg',
+    expect(screen.getByTestId('best')).toHaveTextContent('8 reps');
+    expect(screen.getByText('Started at 6 on 20 Nov')).toBeInTheDocument();
+    expect(screen.getByText('Next 9')).toBeInTheDocument();
+    expect(screen.queryByText('New')).toBeNull();
+    // The chart selects the newest workout at the weight just picked.
+    expect(screen.getByTestId('chart-readout')).toHaveTextContent('24 Nov · 8 reps · new record');
+    expect(screen.getAllByTestId('point').map((b) => b.getAttribute('aria-label'))).toEqual([
+      '20 Nov · 6 reps', '22 Nov · 7 reps · new record', '24 Nov · 8 reps · new record',
     ]);
   });
 
@@ -71,17 +79,22 @@ describe('ExerciseProgress', () => {
     const plank = await s.exercises.create({ name: 'Plank', kind: 'time', notes: '', has_photo: false });
     await seedWorkout(s, '2026-12-01T08:00:00.000Z', [{ exerciseId: plank.id, seconds: 60 }]);
     renderDetail(s, plank.id);
-    expect(await screen.findByText('Hold · bodyweight')).toBeInTheDocument();
-    expect(screen.queryByText("Weights you've used")).toBeNull();
+    expect(await screen.findByTestId('best')).toHaveTextContent('1:00');
+    expect(screen.getByText('First done on 1 Dec')).toBeInTheDocument();
+    expect(screen.getByText('Next 1:05')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: "Weights you've used" })).toBeNull();
   });
 
-  it('tapping a bar shows its date and value', async () => {
+  it('starts on the latest workout; tapping another shows its date and value', async () => {
     const { s, wp } = await seedWeighted();
     renderDetail(s, wp.id);
-    const bars = await screen.findAllByTestId('bar');
-    expect(bars[2].querySelector('svg.trophy-icon')).not.toBeNull();
-    await userEvent.setup().click(bars[2]);
-    expect(screen.getByTestId('bar-readout')).toHaveTextContent('8 Dec · 3 reps · 10 kg');
+    const points = await screen.findAllByTestId('point');
+    expect(points[2]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('chart-readout')).toHaveTextContent('8 Dec · 3 reps · new record');
+    await userEvent.setup().click(points[0]);
+    expect(points[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(points[2]).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('chart-readout').textContent).toBe('1 Dec · 2 reps');
   });
 
   it('unknown exercise shows a message and a way back', async () => {

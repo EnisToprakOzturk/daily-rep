@@ -16,25 +16,50 @@
 .trend i { width: 4px; background: var(--done); border-radius: 2px; opacity: 0.45; }
 .trend i.now { background: var(--accent); opacity: 1; }
 
+/* How far you've come: the biggest gain fills a yellow card, the next two sit under it. */
+.gains { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.gain { flex: 1 1 0; min-width: 0; }
+.gain.lead { flex: 1 0 100%; }
+.gain a { display: block; height: 100%; padding: 12px 14px; border-radius: 14px; background: var(--surface); color: var(--text); text-decoration: none; }
+.gain-name { display: block; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+.gain-value { display: block; font-family: var(--font-display); font-weight: 800; font-size: 1.9rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.gain-value small { font-size: 1em; }
+.gain.lead a { padding: 16px 18px 14px; border-radius: 18px; background: var(--accent); color: var(--on-done); }
+.gain.lead .gain-name { color: inherit; font-size: 1rem; font-weight: 600; }
+.gain.lead .gain-value { font-size: 5.4rem; line-height: 1; }
+.gain.lead .gain-value small { font-size: 1.6rem; }
+.gain-since { display: block; font-size: 0.95rem; }
+.beaten { flex: none; font-family: var(--font-display); font-weight: 800; font-size: 1.5rem; line-height: 1; white-space: nowrap; }
+.beaten .was { color: var(--muted); }
+
 /* One exercise */
-.progress > h1 + h2 { margin-top: 14px; }
+.progress > h1 + .weight-cards { margin-top: 12px; }
+.best { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.best-value { font-family: var(--font-display); font-weight: 800; font-size: 6.4rem; line-height: 0.95; color: var(--accent); font-variant-numeric: tabular-nums; }
+.best-value small { font-size: 1.6rem; }
+.best-new { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px; background: var(--accent-dim); color: var(--accent); font-weight: 600; }
+.best-story { margin: 4px 0 0; color: var(--muted); }
 .record-list { list-style: none; margin: 0; padding: 0 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; }
 .record-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; }
 .record-list li + li { border-top: 1px solid var(--line); }
 .record-value { font-family: var(--font-display); font-weight: 800; font-size: 1.6rem; display: inline-flex; align-items: center; gap: 6px; }
-.weight-cards { display: flex; gap: 8px; overflow-x: auto; }
+.weight-cards { flex: none; display: flex; gap: 8px; overflow-x: auto; }
 .weight-card { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; min-width: 76px; display: flex; flex-direction: column; align-items: center; font: inherit; }
 .weight-card span { font-size: 0.75rem; color: var(--muted); }
 .weight-card[aria-pressed='true'] { background: var(--done); border-color: var(--done); color: var(--on-done); }
 .weight-card[aria-pressed='true'] span { color: var(--on-done); }
 
-/* Bars: chalk, records full strength with a trophy, the tapped one yellow. Value on top of each. */
-.bar-chart { display: flex; align-items: flex-end; justify-content: center; gap: 8px; height: 170px; padding: 28px 4px 0; border-bottom: 1px solid var(--line); }
-.bar { flex: 1; max-width: 44px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; background: none; border: 0; padding: 0; position: relative; color: var(--muted); font: inherit; }
-.bar i { display: block; width: 100%; background: var(--done); border-radius: 6px 6px 0 0; opacity: 0.35; }
-.bar.record i { opacity: 0.9; }
-.bar[aria-pressed='true'] i { background: var(--accent); opacity: 1; }
-.bar[aria-pressed='true'] .bar-value { color: var(--accent); }
-.bar-value { font-family: var(--font-display); font-weight: 800; font-size: 1rem; line-height: 1; }
-.bar-trophy { position: absolute; top: -24px; color: var(--accent); }
-.bar-readout { color: var(--muted); font-size: 0.9rem; min-height: 1.2em; margin: 10px 0 0; }
+/* The line, its tappable points, and a dashed step to the next target. */
+.line-chart { position: relative; display: flex; height: 180px; margin-top: 12px; border-bottom: 1px solid var(--line); }
+.line-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.line-chart polygon { fill: var(--accent); opacity: 0.12; }
+.line-chart polyline, .line-chart line { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.line-chart line { stroke-width: 2; stroke-dasharray: 4 4; }
+.point { position: relative; flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; touch-action: manipulation; }
+.point i { position: absolute; left: 50%; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); transform: translate(-50%, 50%); }
+.point.record i { width: 9px; height: 9px; }
+.point[aria-pressed='true'] i { width: 14px; height: 14px; background: var(--done); }
+.point.next i { width: 12px; height: 12px; background: var(--bg); border: 2px dashed var(--accent); }
+/* Anchored to the chart's right edge: in a narrow column a centred label would run off the screen. */
+.next-label { position: absolute; right: 0; margin-bottom: 10px; color: var(--accent); font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.chart-readout { color: var(--muted); font-size: 0.9rem; min-height: 1.2em; margin: 10px 0 0; }
