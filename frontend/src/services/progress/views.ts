@@ -2,14 +2,16 @@ import type { Exercise, ISO, LocalDate } from '../../db/types';
 import { toLocalDate } from '../../lib/dates';
 import { formatKg } from '../../lib/weight';
 import { formatClock } from '../../screens/session/format';
-import { BODYWEIGHT, type ExerciseHistory, type RecordEvent } from './records';
+import { BODYWEIGHT, type ExerciseHistory, type RecordEvent, type WorkoutEntry } from './records';
 
 // Turns histories into the exact rows and texts the Progress screens and the workout summary show,
 // so the screens only render and every wording rule is tested here.
 
 const TREND_WORKOUTS = 8;
 const CHART_WORKOUTS = 12;
-const RECENT_LIMIT = 5;
+const RECENT_LIMIT = 4;
+const GAINS_LIMIT = 3;
+const HOLD_STEP_S = 5;
 const RECENT_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -22,7 +24,7 @@ export function formatValue(value: number, kind: Exercise['kind']): string {
 }
 
 // The number alone, where the label already says "reps": "8" / "1:30".
-const bare = (value: number, kind: Exercise['kind']) => (kind === 'reps' ? `${value}` : formatValue(value, kind));
+export const bare = (value: number, kind: Exercise['kind']) => (kind === 'reps' ? `${value}` : formatValue(value, kind));
 const bucketName = (bucket: number) => (bucket === BODYWEIGHT ? 'bodyweight' : formatKg(bucket));
 const atWeight = (text: string, bucket: number) => (bucket === BODYWEIGHT ? text : `${text} @ ${formatKg(bucket)}`);
 
@@ -99,28 +101,85 @@ export function chartBars(h: ExerciseHistory, bucket: number): Bar[] {
   }));
 }
 
-export interface RecentRecord { exerciseId: string; name: string; text: string; date: LocalDate }
-
-function eventText(e: RecordEvent, kind: Exercise['kind']): string {
-  if (e.type === 'heaviest') return `${formatKg(e.value)} heaviest`;
-  if (e.type === 'workout') return `${formatValue(e.value, kind)} in one workout`;
-  return `${formatValue(e.value, kind)}${kind === 'time' ? ' longest hold' : ''} · ${bucketName(e.bucket!)}`;
+// The first workout that managed any: an attempt with 0 reps is no starting point to measure from.
+function startAt(h: ExerciseHistory, bucket: number): WorkoutEntry {
+  const workouts = atBucket(h, bucket);
+  return workouts.find((w) => w.best.get(bucket)! > 0) ?? workouts[0];
 }
 
-const liveEvents = (hs: Map<string, ExerciseHistory>) =>
-  [...hs.values()].filter(live).flatMap((h) => h.events.map((e) => ({ e, h })));
+export interface BucketStory {
+  best: number; from: number; since: LocalDate; workouts: number;
+  recent: boolean; // the best was set in the last 7 days
+  next: number; // one more rep, or the next full 5 seconds
+}
 
-export function recentRecords(hs: Map<string, ExerciseHistory>, limit = RECENT_LIMIT): RecentRecord[] {
-  return liveEvents(hs)
-    .map((x, i) => ({ ...x, i }))
-    // Newest workout first; within one workout keep bucket → heaviest → workout order.
-    .sort((a, b) => b.e.startedAt.localeCompare(a.e.startedAt) || a.i - b.i)
+export function bucketStory(h: ExerciseHistory, bucket: number, now: Date): BucketStory {
+  const workouts = atBucket(h, bucket);
+  const best = Math.max(...workouts.map((w) => w.best.get(bucket)!));
+  const start = startAt(h, bucket);
+  const record = h.events.filter((e) => e.type === 'bucket' && e.bucket === bucket).pop();
+  return {
+    best, from: start.best.get(bucket)!, since: toLocalDate(start.startedAt), workouts: workouts.length,
+    recent: record !== undefined && within(record.startedAt, now, RECENT_DAYS),
+    next: h.exercise.kind === 'reps' ? best + 1 : (Math.floor(best / HOLD_STEP_S) + 1) * HOLD_STEP_S,
+  };
+}
+
+export interface Gain { exerciseId: string; name: string; kind: Exercise['kind']; gain: string; from: string; best: string; since: LocalDate }
+
+// Ranked by ratio, not difference: +5 pull-ups from 4 is a bigger step than +10 s on a minute's plank. Compared at
+// one weight, so moving up to a heavier one never reads as getting worse.
+export function biggestGains(hs: Map<string, ExerciseHistory>, limit = GAINS_LIMIT): Gain[] {
+  return [...hs.values()].filter(live).flatMap((h) => {
+    const [top] = [...new Set(h.workouts.flatMap((w) => [...w.best.keys()]))]
+      .map((bucket) => {
+        const start = startAt(h, bucket);
+        const from = start.best.get(bucket)!;
+        const best = Math.max(...atBucket(h, bucket).map((w) => w.best.get(bucket)!));
+        return { h, bucket, from, best, since: toLocalDate(start.startedAt) };
+      })
+      .filter((g) => g.from > 0 && g.best > g.from)
+      .sort((a, b) => b.best / b.from - a.best / a.from);
+    return top ? [top] : [];
+  })
+    .sort((a, b) => b.best / b.from - a.best / a.from)
     .slice(0, limit)
-    .map(({ e, h }) => ({ exerciseId: h.exercise.id, name: h.exercise.name, text: eventText(e, h.exercise.kind), date: toLocalDate(e.startedAt) }));
+    .map(({ h, bucket, from, best, since }) => {
+      const { id, name, kind } = h.exercise;
+      return { exerciseId: id, name: atWeight(name, bucket), kind, gain: `+${bare(best - from, kind)}`, from: bare(from, kind), best: bare(best, kind), since };
+    });
 }
 
-export function recordsSince(hs: Map<string, ExerciseHistory>, now: Date, days = RECENT_DAYS): number {
-  return liveEvents(hs).filter(({ e }) => within(e.startedAt, now, days)).length;
+export interface RecentRecord { exerciseId: string; name: string; heaviest: boolean; from: string; to: string; date: LocalDate }
+
+// Newest first. Workout totals stay on the move's own page: they nearly always come with a better set, so
+// listing both showed the same move twice.
+const setRecords = (hs: Map<string, ExerciseHistory>) =>
+  [...hs.values()].filter(live)
+    .flatMap((h) => h.events.filter((e) => e.type !== 'workout').map((e) => ({ e, h })))
+    .sort((a, b) => b.e.startedAt.localeCompare(a.e.startedAt));
+
+// One row per move per workout: a better set wins over a heavier weight, and the heaviest such set over lighter ones.
+export function recentRecords(hs: Map<string, ExerciseHistory>, limit = RECENT_LIMIT): RecentRecord[] {
+  const rank = (e: RecordEvent) => e.bucket ?? -1;
+  const rows = new Map<string, { e: RecordEvent; h: ExerciseHistory }>();
+  for (const x of setRecords(hs)) {
+    const key = `${x.e.exerciseId}|${x.e.sessionId}`;
+    const shown = rows.get(key);
+    if (!shown || rank(x.e) > rank(shown.e)) rows.set(key, x);
+  }
+  return [...rows.values()].slice(0, limit).map(({ e, h }) => {
+    const heaviest = e.type === 'heaviest';
+    const text = (v: number) => (heaviest ? formatKg(v) : bare(v, h.exercise.kind));
+    return {
+      exerciseId: h.exercise.id, name: atWeight(h.exercise.name, e.bucket ?? BODYWEIGHT), heaviest,
+      from: text(e.previous), to: text(e.value), date: toLocalDate(e.startedAt),
+    };
+  });
+}
+
+export function movesImproved(hs: Map<string, ExerciseHistory>, now: Date): number {
+  return new Set(setRecords(hs).filter(({ e }) => within(e.startedAt, now, RECENT_DAYS)).map(({ e }) => e.exerciseId)).size;
 }
 
 export interface BeatenRecord { exerciseId: string; text: string }

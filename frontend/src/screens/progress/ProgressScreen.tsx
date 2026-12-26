@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
 import type { ExerciseHistory } from '../../services/progress/records';
-import { exerciseSummaries, recentRecords, recordsSince } from '../../services/progress/views';
+import { biggestGains, exerciseSummaries, movesImproved, recentRecords, type Gain } from '../../services/progress/views';
 import { dayMonth } from '../history/format';
 import './ProgressScreen.css';
 
@@ -51,15 +51,36 @@ export default function ProgressScreen() {
   );
 }
 
+function GainCard({ gain, lead }: { gain: Gain; lead: boolean }) {
+  return (
+    <li className={lead ? 'gain lead' : 'gain'}>
+      <Link to={`/progress/${gain.exerciseId}`}>
+        <span className="gain-name">{gain.name}</span>
+        <span className="gain-value">{gain.gain}{gain.kind === 'reps' && <small> reps</small>}</span>
+        {lead && <span className="gain-since">{`${gain.from} → ${gain.best} since ${dayMonth(gain.since)}`}</span>}
+      </Link>
+    </li>
+  );
+}
+
 function ProgressBody({ histories, now }: { histories: Map<string, ExerciseHistory>; now: Date }) {
   const summaries = exerciseSummaries(histories);
   if (summaries.length === 0) return <p className="progress-empty">Finish a workout to see your progress here.</p>;
-  const thisWeek = recordsSince(histories, now);
+  const gains = biggestGains(histories);
+  const thisWeek = movesImproved(histories, now);
   const recent = recentRecords(histories);
   return (
     <>
+      {gains.length > 0 && (
+        <section>
+          <h2 id="gains">How far you&apos;ve come</h2>
+          <ul className="gains" aria-labelledby="gains">
+            {gains.map((g, i) => <GainCard key={g.exerciseId} gain={g} lead={i === 0} />)}
+          </ul>
+        </section>
+      )}
       {thisWeek > 0 && (
-        <p className="record-banner"><TrophyIcon /> {thisWeek} new {thisWeek === 1 ? 'record' : 'records'} this week</p>
+        <p className="record-banner"><TrophyIcon /> {thisWeek} {thisWeek === 1 ? 'move' : 'moves'} improved this week</p>
       )}
       {recent.length > 0 && (
         <section>
@@ -68,8 +89,8 @@ function ProgressBody({ histories, now }: { histories: Map<string, ExerciseHisto
             {recent.map((r, i) => (
               <li key={`${r.exerciseId}-${i}`}>
                 <Link className="progress-row" to={`/progress/${r.exerciseId}`}>
-                  <span><b>{r.name}</b><span className="progress-sub">{r.text} · {dayMonth(r.date)}</span></span>
-                  <span className="trophy"><TrophyIcon /></span>
+                  <span><b>{r.name}</b><span className="progress-sub">{r.heaviest && 'Heaviest weight · '}{dayMonth(r.date)}</span></span>
+                  <span className="beaten"><span className="was">{r.from}</span>{' → '}{r.to}</span>
                 </Link>
               </li>
             ))}
@@ -77,7 +98,7 @@ function ProgressBody({ histories, now }: { histories: Map<string, ExerciseHisto
         </section>
       )}
       <section>
-        <h2 id="all-exercises">All exercises</h2>
+        <h2 id="all-exercises">All moves</h2>
         <ul className="progress-list" aria-labelledby="all-exercises">
           {summaries.map((s) => (
             <li key={s.exerciseId} data-testid="exercise-progress">

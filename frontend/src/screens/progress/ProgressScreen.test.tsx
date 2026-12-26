@@ -46,30 +46,38 @@ describe('ProgressScreen', () => {
     expect(within(rows[0]).getByText('Longest 1:30')).toBeInTheDocument();
     expect(within(rows[1]).getByText('Best 15 reps')).toBeInTheDocument();
     expect(within(rows[1]).getByTestId('trend').children).toHaveLength(1);
-    expect(screen.queryByText(/new record/)).toBeNull();
+    expect(screen.queryByText(/improved/)).toBeNull();
+    expect(screen.queryByText('Recent records')).toBeNull();
   });
 
-  it('shows recent records and the weekly banner', async () => {
+  it('opens with the biggest gains, then recent records with what they beat', async () => {
     const s = newServices();
     const dips = await s.exercises.create({ name: 'Dips', kind: 'reps', notes: '', has_photo: false });
-    await seedWorkout(s, '2026-12-01T08:00:00.000Z', [{ exerciseId: dips.id, reps: 11 }]);
-    await seedWorkout(s, '2026-12-08T08:00:00.000Z', [{ exerciseId: dips.id, reps: 12 }]);
+    const pike = await s.exercises.create({ name: 'Pike stretch', kind: 'time', notes: '', has_photo: false });
+    await seedWorkout(s, '2026-12-01T08:00:00.000Z', [{ exerciseId: dips.id, reps: 10 }, { exerciseId: pike.id, seconds: 20 }]);
+    await seedWorkout(s, '2026-12-08T08:00:00.000Z', [{ exerciseId: dips.id, reps: 12 }, { exerciseId: pike.id, seconds: 60 }]);
     renderScreen(s);
-    expect(await screen.findByText('2 new records this week')).toBeInTheDocument();
-    const recent = screen.getByRole('list', { name: 'Recent records' });
-    expect(within(recent).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      expect.stringContaining('12 reps · bodyweight'), expect.stringContaining('12 reps in one workout'),
+    const gains = await screen.findByRole('list', { name: "How far you've come" });
+    expect(within(gains).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Pike stretch+40s20s → 1:00 since 1 Dec', 'Dips+2 reps',
     ]);
-    expect(within(recent).getAllByRole('listitem')[0]).toHaveTextContent('8 Dec');
+    expect(within(gains).getByRole('link', { name: /Pike stretch/ })).toHaveAttribute('href', `/progress/${pike.id}`);
+    expect(screen.getByText('2 moves improved this week')).toBeInTheDocument();
+    const recent = within(screen.getByRole('list', { name: 'Recent records' })).getAllByRole('listitem').map((li) => li.textContent);
+    expect(recent).toHaveLength(2);
+    expect(recent).toEqual(expect.arrayContaining(['Dips8 Dec10 → 12', 'Pike stretch8 Dec20s → 1:00']));
   });
 
-  it('says "1 new record" for a single one', async () => {
+  it('says "1 move" for one, and names a heavier weight', async () => {
     const s = newServices();
     const dips = await s.exercises.create({ name: 'Dips', kind: 'reps', notes: '', has_photo: false });
-    await seedWorkout(s, '2026-12-01T08:00:00.000Z', [{ exerciseId: dips.id, reps: 11 }, { exerciseId: dips.id, reps: 5 }]);
-    await seedWorkout(s, '2026-12-08T08:00:00.000Z', [{ exerciseId: dips.id, reps: 12 }]);
+    await seedWorkout(s, '2026-12-01T08:00:00.000Z', [{ exerciseId: dips.id, reps: 5, kg: 10 }]);
+    await seedWorkout(s, '2026-12-08T08:00:00.000Z', [{ exerciseId: dips.id, reps: 3, kg: 12.5 }]);
     renderScreen(s);
-    expect(await screen.findByText('1 new record this week')).toBeInTheDocument();
+    expect(await screen.findByText('1 move improved this week')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Recent records' }).textContent).toBe('DipsHeaviest weight · 8 Dec10 kg → 12.5 kg');
+    // Nothing got better at the same weight, so there is no gain to show.
+    expect(screen.queryByText("How far you've come")).toBeNull();
   });
 
   it('tapping an exercise opens its detail', async () => {

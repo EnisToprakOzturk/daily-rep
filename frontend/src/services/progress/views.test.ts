@@ -3,7 +3,8 @@ import { newRow } from '../../db/rows';
 import type { Exercise, SetLog, WorkoutSession } from '../../db/types';
 import { buildHistories, type ExerciseHistory } from './records';
 import {
-  chartBars, currentBucket, exerciseDetail, exerciseSummaries, formatValue, recentRecords, recordsBeatenIn, recordsSince,
+  biggestGains, bucketStory, chartBars, currentBucket, exerciseDetail, exerciseSummaries, formatValue, movesImproved,
+  recentRecords, recordsBeatenIn,
 } from './views';
 
 const ex = (name: string, extra: Partial<Exercise> = {}) =>
@@ -129,20 +130,90 @@ describe('chartBars', () => {
 });
 
 describe('recent records', () => {
-  it('recentRecords newest first, max 5, skips deleted exercises', () => {
+  it('one row per move per workout with what it beat, newest first, deleted exercises skipped', () => {
     const old = { ...ex('Old'), deleted_at: day(9) };
     const { hs } = histories([...weightedPlan, [old, 0, [{ reps: 1 }]], [old, 1, [{ reps: 2 }]]]);
-    const recent = recentRecords(hs);
-    expect(recent).toHaveLength(5);
-    expect(recent[0]).toEqual({ exerciseId: wp.id, name: 'Weighted pull-up', text: '3 reps · 10 kg', date: '2026-12-06' });
-    expect(recent.map((r) => r.text)).toEqual(['3 reps · 10 kg', '10 kg heaviest', '8 reps · 5 kg', '8 reps in one workout', '7 reps · 5 kg']);
-    expect(recent.some((r) => r.name === 'Old')).toBe(false);
+    expect(recentRecords(hs)).toEqual([
+      { exerciseId: wp.id, name: 'Weighted pull-up @ 10 kg', heaviest: false, from: '2', to: '3', date: '2026-12-06' },
+      { exerciseId: wp.id, name: 'Weighted pull-up', heaviest: true, from: '5 kg', to: '10 kg', date: '2026-12-04' },
+      { exerciseId: wp.id, name: 'Weighted pull-up @ 5 kg', heaviest: false, from: '7', to: '8', date: '2026-12-03' },
+      { exerciseId: wp.id, name: 'Weighted pull-up @ 5 kg', heaviest: false, from: '6', to: '7', date: '2026-12-02' },
+    ]);
+    expect(recentRecords(hs, 2)).toHaveLength(2);
   });
 
-  it('recordsSince counts the last 7 days only', () => {
-    const { hs } = histories(weightedPlan);
-    expect(recordsSince(hs, new Date(Date.UTC(2026, 11, 8, 12)))).toBe(6); // all 6 events are within days 1-5
-    expect(recordsSince(hs, new Date(Date.UTC(2026, 11, 12, 12)))).toBe(1); // only 6 Dec's 10 kg record
+  it('a longer hold and a bigger total in one workout are one row, the hold', () => {
+    const pike = ex('Pike stretch', { kind: 'time' });
+    const { hs } = histories([[pike, 0, [{ duration_seconds: 45 }]], [pike, 1, [{ duration_seconds: 60 }, { duration_seconds: 50 }]]]);
+    expect(recentRecords(hs).map((r) => [r.name, r.from, r.to])).toEqual([['Pike stretch', '45s', '1:00']]);
+  });
+
+  it('a bigger workout total alone is not listed or counted', () => {
+    const dips = ex('Dips');
+    const { hs } = histories([[dips, 0, [{ reps: 10 }]], [dips, 1, [{ reps: 10 }, { reps: 10 }]]]);
+    expect(recentRecords(hs)).toEqual([]);
+    expect(movesImproved(hs, new Date(day(2)))).toBe(0);
+  });
+
+  it('movesImproved counts moves, not records, in the last 7 days', () => {
+    const dips = ex('Dips');
+    const { hs } = histories([...weightedPlan, [dips, 0, [{ reps: 5 }]], [dips, 1, [{ reps: 6 }]]]);
+    expect(movesImproved(hs, new Date(Date.UTC(2026, 11, 8, 12)))).toBe(2);
+    expect(movesImproved(hs, new Date(Date.UTC(2026, 11, 12, 12)))).toBe(1); // only 6 Dec's 10 kg record
+  });
+});
+
+describe('biggestGains', () => {
+  it('ranks moves by how many times better they got, each at its most improved weight', () => {
+    const dips = ex('Dips');
+    const pike = ex('Pike stretch', { kind: 'time' });
+    const { hs } = histories([
+      ...weightedPlan, [dips, 0, [{ reps: 10 }]], [dips, 1, [{ reps: 12 }]], [dips, 2, [{ reps: 11 }]],
+      [pike, 0, [{ duration_seconds: 20 }]], [pike, 4, [{ duration_seconds: 60 }]],
+    ]);
+    expect(biggestGains(hs)).toEqual([
+      { exerciseId: pike.id, name: 'Pike stretch', kind: 'time', gain: '+40s', from: '20s', best: '1:00', since: '2026-12-01' },
+      { exerciseId: wp.id, name: 'Weighted pull-up @ 10 kg', kind: 'reps', gain: '+1', from: '2', best: '3', since: '2026-12-04' },
+      { exerciseId: dips.id, name: 'Dips', kind: 'reps', gain: '+2', from: '10', best: '12', since: '2026-12-01' },
+    ]);
+    expect(biggestGains(hs, 1)).toHaveLength(1);
+  });
+
+  it('leaves out moves that did not improve, and deleted ones', () => {
+    const flat = ex('Flat');
+    const once = ex('Once');
+    const old = { ...ex('Old'), deleted_at: day(9) };
+    const { hs } = histories([
+      [flat, 0, [{ reps: 8 }]], [flat, 1, [{ reps: 6 }]], [once, 0, [{ reps: 5 }]], [old, 0, [{ reps: 1 }]], [old, 1, [{ reps: 9 }]],
+    ]);
+    expect(biggestGains(hs)).toEqual([]);
+  });
+
+  it('starts from the first workout that managed any', () => {
+    const muscleUp = ex('Muscle-up');
+    const { hs } = histories([[muscleUp, 0, [{ reps: 0 }]], [muscleUp, 1, [{ reps: 1 }]], [muscleUp, 2, [{ reps: 3 }]]]);
+    expect(biggestGains(hs)[0]).toMatchObject({ gain: '+2', from: '1', since: '2026-12-02' });
+  });
+});
+
+describe('bucketStory', () => {
+  const now = new Date(Date.UTC(2026, 11, 12, 12));
+
+  it('tells the best, the start and the next target at one weight', () => {
+    expect(bucketStory(wpHistory(), 10, now)).toEqual({ best: 3, from: 2, since: '2026-12-04', workouts: 3, recent: true, next: 4 });
+    expect(bucketStory(wpHistory(), 5, now)).toEqual({ best: 8, from: 6, since: '2026-12-01', workouts: 3, recent: false, next: 9 });
+  });
+
+  it.each([[55, 60], [57, 60], [60, 65]])('a %is hold aims for %is', (held, next) => {
+    const plank = ex('Plank', { kind: 'time' });
+    const { hs } = histories([[plank, 0, [{ duration_seconds: held }]]]);
+    expect(bucketStory(hs.get(plank.id)!, 0, now)).toMatchObject({ best: held, next, workouts: 1, recent: false });
+  });
+
+  it('the best can be older than the 12 workouts on the chart', () => {
+    const dips = ex('Dips');
+    const { hs } = histories(Array.from({ length: 14 }, (_, i) => [dips, i, [{ reps: i === 0 ? 20 : 10 }]] as [Exercise, number, Partial<SetLog>[]]));
+    expect(bucketStory(hs.get(dips.id)!, 0, now)).toMatchObject({ best: 20, next: 21 });
   });
 });
 
