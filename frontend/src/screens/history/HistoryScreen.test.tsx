@@ -95,7 +95,7 @@ describe('HistoryScreen', () => {
     expect(label).toHaveTextContent('2025');
   });
 
-  it('week view shows the habit grid, sleep and sessions; tapping one lists every set with swaps marked', async () => {
+  it('week view shows the habit grid, sleep and sessions; tapping one lists its moves with swaps marked', async () => {
     const { s } = await seed();
     renderScreen(s);
     const user = userEvent.setup();
@@ -107,15 +107,14 @@ describe('HistoryScreen', () => {
     await user.click(await screen.findByRole('button', { name: /Push day/ }));
     expect(await screen.findByRole('heading', { name: 'Push day' })).toBeInTheDocument();
     expect(screen.getByText(/42 min/)).toBeInTheDocument();
-    const sets = await screen.findAllByRole('listitem');
-    expect(sets).toHaveLength(2);
-    expect(within(sets[0]).getByText('Dips')).toBeInTheDocument();
-    expect(within(sets[0]).getByText('Set 1')).toBeInTheDocument();
-    expect(within(sets[0]).getByText('10 reps')).toBeInTheDocument();
-    expect(within(sets[0]).queryByText(/swapped from/)).toBeNull();
-    expect(within(sets[1]).getByText('Pike push-ups')).toBeInTheDocument();
-    expect(within(sets[1]).getByText('swapped from Dips')).toBeInTheDocument();
-    expect(within(sets[1]).getByText('8 reps @ 12.5 kg')).toBeInTheDocument();
+    const moves = within(await screen.findByTestId('move-list')).getAllByRole('listitem');
+    expect(moves).toHaveLength(2);
+    expect(within(moves[0]).getByText('Dips')).toBeInTheDocument();
+    expect(within(moves[0]).getByText('10 reps')).toBeInTheDocument();
+    expect(within(moves[0]).queryByText(/swapped from/)).toBeNull();
+    expect(within(moves[1]).getByText('Pike push-ups')).toBeInTheDocument();
+    expect(within(moves[1]).getByText('swapped from Dips')).toBeInTheDocument();
+    expect(within(moves[1]).getByText('8 reps @ 12.5 kg')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByRole('grid', { name: 'Habits this week' })).toBeInTheDocument();
@@ -313,14 +312,17 @@ describe('HistoryScreen — after deleting things', () => {
     const { s, dips } = await seed();
     const [routine] = await s.routines.list();
     await s.routines.remove(routine.id);
+    await s.exercises.update(dips.id, { main_muscles: 'chest' });
     await s.exercises.remove(dips.id);
     renderScreen(s);
     await userEvent.setup().click(await screen.findByRole('button', { name: /42 min/ }));
     expect(await screen.findByRole('heading', { name: 'Push day' })).toBeInTheDocument();
-    const sets = await screen.findAllByRole('listitem');
-    expect(within(sets[0]).getByText('Dips')).toBeInTheDocument();
-    expect(within(sets[0]).queryByText(/swapped from/)).toBeNull();
-    expect(within(sets[1]).getByText('swapped from Dips')).toBeInTheDocument();
+    const moves = within(await screen.findByTestId('move-list')).getAllByRole('listitem');
+    expect(within(moves[0]).getByText('Dips')).toBeInTheDocument();
+    expect(within(moves[0]).queryByText(/swapped from/)).toBeNull();
+    expect(within(moves[1]).getByText('swapped from Dips')).toBeInTheDocument();
+    // The deleted move still counts on the map.
+    expect((await screen.findByTestId('summary-muscles')).textContent).toBe('ChestDips1 set');
   });
 
   it('taking a move out of a routine keeps the swap note on past sets', async () => {
@@ -330,5 +332,87 @@ describe('HistoryScreen — after deleting things', () => {
     renderScreen(s);
     await userEvent.setup().click(await screen.findByRole('button', { name: /42 min/ }));
     expect(await screen.findByText('swapped from Dips')).toBeInTheDocument();
+  });
+});
+
+describe('HistoryScreen — one workout', () => {
+  // Pull-ups and Rows as a superset (two rounds, set by set), then one Plank.
+  async function openPullDay(before?: (s: AppServices, routineId: string) => Promise<unknown>) {
+    const { s } = await seed();
+    const make = (name: string, kind: 'reps' | 'time', main_muscles: string) =>
+      s.exercises.create({ name, kind, notes: '', has_photo: false, main_muscles });
+    const pull = await make('Pull-ups', 'reps', 'lats');
+    const rows = await make('Rows', 'reps', 'lats,traps');
+    const plank = await make('Plank', 'time', 'abs');
+    const routine = await s.routines.create('Pull day');
+    const slots: { id: string }[] = [];
+    for (const e of [pull, rows, plank]) slots.push(await s.routines.addItem(routine.id, repsItem(e.id)));
+    await s.routines.groupSuperset([slots[0].id, slots[1].id], 2);
+    const session = await s.sessions.create(routine.id, at(2026, 11, 10, 9, 0));
+    await s.sessions.end(session.id, at(2026, 11, 10, 9, 30));
+    let minute = 0;
+    const log = (i: number, exercise_id: string, set_number: number, reps: number | null, rest: number | null) => s.sessions.addSet({
+      session_id: session.id, exercise_id, routine_exercise_id: slots[i].id, set_number, reps,
+      target_reps: reps === null ? null : 8, target_seconds: reps === null ? 45 : null, duration_seconds: reps === null ? 40 : null,
+      right_duration_seconds: null, rest_taken_seconds: rest, weight_kg: null, completed_at: at(2026, 11, 10, 9, ++minute),
+    });
+    await log(0, pull.id, 1, 8, 5);
+    await log(1, rows.id, 1, 10, 90);
+    await log(0, pull.id, 2, 7, 5);
+    await log(1, rows.id, 2, 10, 90);
+    await log(2, plank.id, 1, null, null);
+    await before?.(s, routine.id);
+    renderScreen(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Pull day/ }));
+    return { s, user, list: await screen.findByTestId('move-list') };
+  }
+
+  it('shows one row per move, superset partners together', async () => {
+    const { list } = await openPullDay();
+    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      expect.stringContaining('Pull-ups8 · 7 reps'), expect.stringContaining('Rows2 × 10 reps'), expect.stringContaining('Plank40s'),
+    ]);
+    const box = within(list).getByTestId('superset-block');
+    expect(within(box).getAllByRole('button')).toHaveLength(2);
+    expect(within(box).queryByText('Plank')).toBeNull();
+  });
+
+  it('every move starts closed; a tap opens its sets with target and rest, another closes it', async () => {
+    const { user, list } = await openPullDay();
+    expect(within(list).queryByText(/Set 1/)).toBeNull();
+    const pull = within(list).getByRole('button', { name: /Pull-ups/ });
+    expect(pull).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(pull);
+    expect(pull).toHaveAttribute('aria-expanded', 'true');
+    const sets = within(within(list).getByRole('list', { name: 'Pull-ups sets' })).getAllByRole('listitem').map((li) => li.textContent);
+    expect(sets).toEqual(['Set 18 repsTarget 8 reps · Rest 5s', 'Set 27 repsTarget 8 reps · Rest 5s']);
+    expect(within(list).getByRole('button', { name: /Rows/ })).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(within(list).getByRole('button', { name: /Plank/ }));
+    expect(within(list).getByRole('list', { name: 'Plank sets' }).textContent).toBe('Set 140sTarget 45s');
+
+    await user.click(pull);
+    expect(within(list).queryByRole('list', { name: 'Pull-ups sets' })).toBeNull();
+  });
+
+  it('shows the muscles trained, like the end of a workout', async () => {
+    await openPullDay();
+    expect(await screen.findByRole('heading', { name: 'Muscles you trained most' })).toBeInTheDocument();
+    const rows = within(screen.getByTestId('summary-muscles')).getAllByRole('listitem').map((li) => li.textContent);
+    expect(rows).toEqual(['LatsPull-ups, Rows4 sets', 'TrapsRows2 sets', 'AbsPlank1 set']);
+  });
+
+  it('keeps the superset after its routine is deleted', async () => {
+    const { list } = await openPullDay((s, routineId) => s.routines.remove(routineId));
+    expect(within(list).getByTestId('superset-block')).toBeInTheDocument();
+  });
+
+  it('a muscle failure still shows the workout', async () => {
+    const { list } = await openPullDay(async (s) => { vi.spyOn(s.exercises, 'listEver').mockRejectedValue(new Error('boom')); });
+    expect(within(list).getByText('Plank')).toBeInTheDocument();
+    await vi.waitFor(() => expect(vi.mocked(console.error).mock.calls.flat().join(' ')).toContain('MuscleSummary.load'));
+    expect(screen.queryByText('Muscles you trained most')).toBeNull();
   });
 });

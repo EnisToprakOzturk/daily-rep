@@ -42,6 +42,11 @@ describe('exerciseRepo', () => {
     const res = await repo.list('pu');
     expect(res.map((e) => e.name)).toEqual(['Pull-ups']);
   });
+  it('listEver includes deleted exercises, with their muscles', async () => {
+    const gone = await repo.create({ ...f('Old move'), main_muscles: 'chest' });
+    await repo.remove(gone.id);
+    expect((await repo.listEver()).find((e) => e.id === gone.id)).toMatchObject({ name: 'Old move', main_muscles: 'chest' });
+  });
   it('create leaves dirty; update bumps and stays dirty', async () => {
     const e = await repo.create(f('A'));
     expect(e._dirty).toBe(1);

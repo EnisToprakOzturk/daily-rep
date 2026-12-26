@@ -1037,7 +1037,7 @@ describe('SessionScreen — SummaryView', () => {
 
     it('a muscle failure still shows the summary, and Save works', async () => {
       const s = newServices();
-      vi.spyOn(s.exercises, 'list').mockRejectedValue(new Error('boom'));
+      vi.spyOn(s.exercises, 'listEver').mockRejectedValue(new Error('boom'));
       await trained(s);
       expect(screen.queryByText('Muscles you trained most')).toBeNull();
       await userEvent.setup().click(screen.getByRole('button', { name: 'Save' }));

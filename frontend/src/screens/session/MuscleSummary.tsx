@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import MuscleMap from '../../components/MuscleMap';
-import type { Exercise, Local, SetLog } from '../../db/types';
+import type { Exercise, SetLog } from '../../db/types';
 import { logger } from '../../lib/logger';
 import { muscleName } from '../../lib/muscles';
 import { useServices } from '../../services/container';
 import { setsPerMuscle } from '../../services/muscles';
 
 // Loads its own exercises: like records, this is a bonus, and failing must never hide the workout or block Save.
-export default function MuscleSummary({ sets }: { sets: Local<SetLog>[] }) {
+export default function MuscleSummary({ sets }: { sets: SetLog[] }) {
   const { exercises } = useServices();
   const [byId, setById] = useState<Map<string, Exercise>>(new Map());
 
   useEffect(() => {
     let cancelled = false;
-    exercises.list()
+    // Deleted moves too: a past workout still trained their muscles.
+    exercises.listEver()
       .then((list) => { if (!cancelled) setById(new Map(list.map((e) => [e.id, e]))); })
       .catch((err: unknown) => logger.error('MuscleSummary.load', err, { sets: sets.length }));
     return () => { cancelled = true; };

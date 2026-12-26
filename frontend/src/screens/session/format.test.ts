@@ -1,11 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionStep } from '../../services/sequencer';
 import type { SetLog } from '../../db/types';
-import { groupBlocks, groupRemaining, holdValue, setsText, targetText } from './format';
+import { groupBlocks, groupMoves, groupRemaining, holdValue, setsText, targetText } from './format';
 
 const step = (exerciseId: string, setNumber: number, over: Partial<SessionStep> = {}): SessionStep => ({
   routineExerciseId: `item-${exerciseId}`, exerciseId, kind: 'reps', setNumber, totalSets: 3,
   targetReps: 10, targetSeconds: null, restAfterSeconds: 60, supersetGroup: null, perSide: false, ...over,
+});
+
+describe('groupMoves', () => {
+  const set = (routine_exercise_id: string | null, exercise_id: string, set_number: number) =>
+    ({ routine_exercise_id, exercise_id, set_number }) as SetLog;
+
+  it('gathers alternating superset sets per move, in the order each was first done', () => {
+    const groups = groupMoves([set('a', 'D', 1), set('b', 'S', 1), set('a', 'D', 2), set('b', 'S', 2)]);
+    expect(groups.map((g) => [g.exerciseId, g.sets.map((s) => s.set_number)])).toEqual([['D', [1, 2]], ['S', [1, 2]]]);
+  });
+
+  it('keeps a swapped move, and the same move in another slot, apart', () => {
+    const groups = groupMoves([set('a', 'D', 1), set('a', 'P', 2), set('c', 'D', 1)]);
+    expect(groups.map((g) => [g.routineExerciseId, g.exerciseId])).toEqual([['a', 'D'], ['a', 'P'], ['c', 'D']]);
+  });
+
+  it('groups a quick workout by move', () => {
+    expect(groupMoves([set(null, 'D', 1), set(null, 'P', 1), set(null, 'D', 2)]).map((g) => g.sets.length)).toEqual([2, 1]);
+  });
 });
 
 describe('groupRemaining', () => {

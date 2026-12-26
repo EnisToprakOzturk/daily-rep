@@ -7,19 +7,14 @@ import { logger } from '../../lib/logger';
 import type { Local, SetLog } from '../../db/types';
 import ErrorLine from './ErrorLine';
 import MuscleSummary from './MuscleSummary';
-import { formatClock, groupBlocks, setsText } from './format';
+import { formatClock, groupBlocks, groupMoves, setsText, type MoveGroup } from './format';
 import { useSessionAction } from './useSessionAction';
 import { recordsBeatenIn, type BeatenRecord } from '../../services/progress/views';
 
-// One move's sets in this workout. Superset partners alternate set by set, so listing sets in
-// time order scattered each move; one row per move with its sets side by side reads at a glance.
-interface MoveRow {
-  key: string;
-  exerciseId: string;
+interface MoveRow extends MoveGroup<Local<SetLog>> {
   name: string;
   swapped: boolean;
   supersetGroup: string | null;
-  sets: Local<SetLog>[];
 }
 
 interface Summary {
@@ -105,23 +100,15 @@ export default function SummaryView() {
           }
         }
 
-        // Rows keep the order each move was first done.
-        const moves = new Map<string, MoveRow>();
-        for (const set of sets) {
-          const key = `${set.routine_exercise_id ?? ''}|${set.exercise_id}`;
-          const existing = moves.get(key);
-          if (existing) {
-            existing.sets.push(set);
-            continue;
-          }
-          const slot = set.routine_exercise_id ? planned.get(set.routine_exercise_id) : undefined;
-          moves.set(key, {
-            key, exerciseId: set.exercise_id, name: names.get(set.exercise_id)!, sets: [set],
-            swapped: slot !== undefined && slot.exerciseId !== set.exercise_id,
+        const moves = groupMoves(sets).map((g): MoveRow => {
+          const slot = g.routineExerciseId ? planned.get(g.routineExerciseId) : undefined;
+          return {
+            ...g, name: names.get(g.exerciseId)!,
+            swapped: slot !== undefined && slot.exerciseId !== g.exerciseId,
             supersetGroup: slot?.supersetGroup ?? null,
-          });
-        }
-        if (!cancelled) setSummary({ durationS, sets, moves: [...moves.values()] });
+          };
+        });
+        if (!cancelled) setSummary({ durationS, sets, moves });
       } catch (err) {
         logger.error('SummaryView.load', err, { sessionId });
         if (!cancelled) setLoadError('Could not load the workout summary. Your sets are still saved.');

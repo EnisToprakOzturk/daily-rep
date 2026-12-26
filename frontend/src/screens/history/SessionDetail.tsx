@@ -5,13 +5,15 @@ import { toLocalDate } from '../../lib/dates';
 import { withWeight } from '../../lib/weight';
 import type { SetLog, WorkoutSession } from '../../db/types';
 import { dayMonth, durationMinutes } from './format';
-import { holdValue } from '../session/format';
+import type { PlannedSlot } from '../../db/repos/routineRepo';
+import { groupBlocks, groupMoves, holdValue, setsText, type MoveGroup } from '../session/format';
+import MuscleSummary from '../session/MuscleSummary';
 
 interface Loaded {
   sets: SetLog[];
   exerciseNames: Map<string, string>;
-  // routine_exercise_id -> planned exercise_id, for spotting swapped sets.
-  plannedBySlot: Map<string, string>;
+  // By routine_exercise_id, for spotting swapped moves and supersets.
+  plannedBySlot: Map<string, PlannedSlot>;
 }
 
 const DELETED = 'Deleted exercise';
@@ -28,6 +30,59 @@ function targetText(s: SetLog): string {
   return '';
 }
 
+function MoveItem({ move, name, swappedFrom }: { move: MoveGroup; name: string; swappedFrom: string | null }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li>
+      <button type="button" className="move-row" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="move-name">
+          <b>{name}</b>
+          {swappedFrom !== null && <span className="muted set-meta">swapped from {swappedFrom}</span>}
+        </span>
+        <span className="set-value">{setsText(move.sets)}</span>
+        <span className="move-chev" aria-hidden="true">›</span>
+      </button>
+      {open && (
+        <ul className="move-sets" aria-label={`${name} sets`}>
+          {move.sets.map((s) => {
+            const details = [targetText(s), s.rest_taken_seconds !== null ? `Rest ${s.rest_taken_seconds}s` : ''].filter(Boolean);
+            return (
+              <li key={s.id}>
+                <span>Set {s.set_number}</span>
+                <b>{valueText(s)}</b>
+                <span>{details.join(' · ')}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function MoveList({ loaded }: { loaded: Loaded }) {
+  const nameOf = (id: string) => loaded.exerciseNames.get(id) ?? DELETED;
+  const slotOf = (m: MoveGroup) => (m.routineExerciseId === null ? undefined : loaded.plannedBySlot.get(m.routineExerciseId));
+  return (
+    <ul className="history-card move-list" data-testid="move-list">
+      {groupBlocks(groupMoves(loaded.sets), (m) => slotOf(m)?.supersetGroup ?? null).map((block) => {
+        const rows = block.map((m) => {
+          const planned = slotOf(m)?.exerciseId;
+          const swappedFrom = planned !== undefined && planned !== m.exerciseId ? nameOf(planned) : null;
+          return <MoveItem key={m.key} move={m} name={nameOf(m.exerciseId)} swappedFrom={swappedFrom} />;
+        });
+        if (block.length === 1) return rows;
+        return (
+          <li key={`ss|${block[0].key}`} className="superset-block" data-testid="superset-block">
+            <span className="superset-label">Superset</span>
+            <ul>{rows}</ul>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export default function SessionDetail({ session, routineName, onBack }: { session: WorkoutSession; routineName: string; onBack: () => void }) {
   const services = useServices();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -40,7 +95,7 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
         const [sets, exerciseNames, plannedBySlot] = await Promise.all([
           services.sessions.setsFor(session.id),
           services.exercises.namesEver(),
-          session.routine_id !== null ? services.routines.plannedEver(session.routine_id) : new Map<string, string>(),
+          session.routine_id !== null ? services.routines.plannedEver(session.routine_id) : new Map<string, PlannedSlot>(),
         ]);
         if (!cancelled) setLoaded({ sets, exerciseNames, plannedBySlot });
       } catch (err) {
@@ -66,27 +121,10 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
       {!failed && loaded === null && <p className="muted">Loading…</p>}
       {loaded !== null && loaded.sets.length === 0 && <p className="muted">No sets logged</p>}
       {loaded !== null && loaded.sets.length > 0 && (
-        <ol className="history-card set-list">
-          {loaded.sets.map((s) => {
-            const planned = s.routine_exercise_id === null ? undefined : loaded.plannedBySlot.get(s.routine_exercise_id);
-            const swapped = planned !== undefined && planned !== s.exercise_id;
-            const target = targetText(s);
-            return (
-              <li key={s.id} className="set-item">
-                <div className="history-row-plain">
-                  <b>{loaded.exerciseNames.get(s.exercise_id) ?? DELETED}</b>
-                  <span className="set-value">{valueText(s)}</span>
-                </div>
-                <div className="muted set-meta">
-                  <span>Set {s.set_number}</span>
-                  {target && <span> · {target}</span>}
-                  {s.rest_taken_seconds !== null && <span> · Rest {s.rest_taken_seconds}s</span>}
-                </div>
-                {swapped && <div className="muted set-meta">swapped from {loaded.exerciseNames.get(planned) ?? DELETED}</div>}
-              </li>
-            );
-          })}
-        </ol>
+        <>
+          <MoveList loaded={loaded} />
+          <MuscleSummary sets={loaded.sets} />
+        </>
       )}
     </div>
   );
