@@ -1,39 +1,53 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { useStore } from 'zustand';
 import { useServices } from '../../services/container';
+import type { SessionStep } from '../../services/sequencer';
 import { ValidationError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import { formatKg, parseKg, stepKg } from '../../lib/weight';
-import { useExercise } from './exerciseHooks';
 import ErrorLine from './ErrorLine';
 
 // Not routed through useSessionAction: that hook drops a tap while another call is in flight,
 // and fast +/+ taps must all count. The store chains the writes in order instead.
-export default function WeightControl({ exerciseId, disabled }: { exerciseId: string; disabled: boolean }) {
+export default function WeightControl({ step, disabled }: { step: SessionStep; disabled: boolean }) {
   const { session } = useServices();
-  const ex = useExercise(exerciseId);
-  // Tagged by exercise id so a swap re-seeds from the new exercise, while later sets of the same
-  // exercise keep the value just changed.
-  const [local, setLocal] = useState<{ id: string; kg: number } | null>(null);
+  // Tagged by step, so a swap or the next set never shows the previous weight.
+  const kg = useStore(session, (s) => (s.weight?.step === step ? s.weight.kg : null));
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const stored = ex?.weight_kg ?? null;
-  const kg = local && local.id === exerciseId ? local.kg : stored;
-  if (kg === null) return null;
+  useEffect(() => {
+    let stale = false;
+    session
+      .getState()
+      .loadWeight()
+      .then(() => {
+        // An error from the set before must not stay next to a weight that loaded.
+        if (!stale) setError(null);
+      })
+      .catch((err: unknown) => {
+        logger.error('WeightControl.load', err, { exerciseId: step.exerciseId });
+        if (!stale) setError('Could not load weight');
+      });
+    return () => {
+      stale = true;
+    };
+  }, [session, step]);
+
+  if (kg === null) return <ErrorLine error={error} />;
 
   function change(next: number) {
-    setLocal({ id: exerciseId, kg: next });
     setError(null);
     session
       .getState()
       .setWeight(next)
       .catch((err: unknown) => {
         if (err instanceof ValidationError) {
-          logger.debug('WeightControl.change', 'setWeight ignored', { reason: err.message, exerciseId, next });
+          logger.debug('WeightControl.change', 'setWeight ignored', { reason: err.message, exerciseId: step.exerciseId, next });
           return;
         }
-        logger.error('WeightControl.change', err, { exerciseId, next });
+        logger.error('WeightControl.change', err, { exerciseId: step.exerciseId, next });
         setError(err instanceof Error && err.message ? err.message : 'Could not save weight');
       });
   }

@@ -98,6 +98,12 @@ export function createRoutineRepo(db: DailyRepDB) {
       });
     },
 
+    // Null instead of an error for a deleted row: another phone may remove it during a workout.
+    async findItem(id: string): Promise<Local<RoutineExercise> | null> {
+      const row = await db.routine_exercises.get(id);
+      return row && isLive(row) ? row : null;
+    },
+
     async addItem(routineId: string, fields: NewRoutineItemFields): Promise<Local<RoutineExercise>> {
       return db.transaction('rw', db.routines, db.routine_exercises, db.exercises, async () => {
         await getRoutine(routineId);

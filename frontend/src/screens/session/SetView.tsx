@@ -38,7 +38,7 @@ export default function SetView({ step }: { step: SessionStep }) {
       </div>
       <SetBars setNumber={step.setNumber} totalSets={step.totalSets} />
       {line && <p className="session-target">{line}</p>}
-      <WeightControl exerciseId={step.exerciseId} disabled={pending} />
+      <WeightControl step={step} disabled={pending} />
       <SetTools exercise={ex} onSwap={() => setSwapping(true)} disabled={pending} />
       <div className="rep-counter">
         <button type="button" className="counter-btn" aria-label="Decrease reps" disabled={count <= 0} onClick={() => setCount(count - 1)}>
