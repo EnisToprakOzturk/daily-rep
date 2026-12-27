@@ -185,8 +185,8 @@ export default function ExerciseForm({ exercise, onDone, onCancel }: Props) {
       </fieldset>
       {weighted && (
         <div className="weight-row">
-          <span aria-hidden="true">Weight</span>
-          <input type="text" inputMode="decimal" aria-label="Weight (kg)" value={weight}
+          <span aria-hidden="true">Starting weight</span>
+          <input type="text" inputMode="decimal" aria-label="Starting weight (kg)" value={weight}
             onChange={(e) => setWeight(e.target.value)} onFocus={(e) => e.target.select()} />
           <span className="muted">kg</span>
         </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Exercise, Local, RoutineExercise } from '../../db/types';
-import { parseKg } from '../../lib/weight';
+import { effectiveWeight, parseKg } from '../../lib/weight';
 
 interface NumberFieldProps {
   label: string;
@@ -78,7 +78,7 @@ export interface ItemRowProps {
   canMoveDown: boolean;
   onSelect: (selected: boolean) => void;
   onChange: (patch: Partial<RoutineExercise>) => void;
-  // The weight lives on the exercise, not the routine item: changing it here changes it everywhere.
+  // Apart from onChange: the first weight of a new gym move is also saved on the exercise.
   onWeightChange: (kg: number) => void;
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
@@ -88,6 +88,7 @@ export default function ItemRow(p: ItemRowProps) {
   const name = p.exercise?.name ?? 'Deleted exercise';
   // A deleted exercise falls back to reps so the row stays editable.
   const isTime = p.exercise?.kind === 'time';
+  const kg = effectiveWeight(p.exercise, p.item);
 
   return (
     <li className="item-row" aria-label={name}>
@@ -120,8 +121,8 @@ export default function ItemRow(p: ItemRowProps) {
             onCommit={(v) => p.onChange({ rest_seconds: v })} />
         )}
         {p.inGroup && !p.isLastInGroup && <span className="muted">No rest (superset)</span>}
-        {p.exercise && p.exercise.weight_kg !== null && (
-          <WeightField value={p.exercise.weight_kg} disabled={p.disabled} onCommit={p.onWeightChange} />
+        {kg !== null && (
+          <WeightField value={kg} disabled={p.disabled} onCommit={p.onWeightChange} />
         )}
       </div>
     </li>
