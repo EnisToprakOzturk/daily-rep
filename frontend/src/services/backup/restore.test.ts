@@ -82,6 +82,26 @@ describe('parseBackup', () => {
 });
 
 describe('applyRestore', () => {
+  it('gives rows from an older backup the weight their exercise has in that backup', async () => {
+    const source = await setup();
+    const move = (id: string, weight_kg: number | null) =>
+      source.db.exercises.put({ id, name: id, kind: 'reps', weight_kg, updated_at: T, deleted_at: null, _dirty: 0 } as never);
+    await move('bench', 80);
+    await move('pull-up', null);
+    const row = (id: string, exercise_id: string, extra: object = {}) =>
+      source.db.routine_exercises.put({ id, routine_id: 'r', exercise_id, position: 0, updated_at: T, deleted_at: null, _dirty: 0, ...extra } as never);
+    await row('old', 'bench');
+    await row('own', 'bench', { weight_kg: 60 });
+    await row('body', 'pull-up');
+    await row('orphan', 'nope');
+    const backup = await buildBackup(source.db, source.meta, NOW, 'phone');
+
+    const { db, meta } = await setup();
+    await applyRestore(db, meta, backup, NOW);
+    const rows = await db.routine_exercises.bulkGet(['old', 'own', 'body', 'orphan']);
+    expect(rows.map((r) => r!.weight_kg)).toEqual([80, 60, null, null]);
+  });
+
   it('round trip: build, wipe, restore gives the same rows and photo bytes', async () => {
     const file = await backupOf('a');
     const { db, meta } = await setup();

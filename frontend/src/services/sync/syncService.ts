@@ -4,6 +4,7 @@ import type { createMetaRepo } from '../../db/repos/metaRepo';
 import type { ActivityFields, Exercise, Habit, HabitLog, ISO, Local, SyncMeta, TableName } from '../../db/types';
 import { EMPTY_ACTIVITY, newRow, softDelete, touch } from '../../db/rows';
 import { habitLogId } from '../../db/ids';
+import { fillWeights } from '../../db/repos/routineWeights';
 import { toLocalDate } from '../../lib/dates';
 import { SyncError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
@@ -255,6 +256,8 @@ export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncServi
       for (const part of [await reconcileSingletonHabits('workout'), await reconcileSingletonHabits('activity'), await reassertSessionTicks()]) {
         for (const [t, ids] of part) merged.set(t, new Set([...(merged.get(t) ?? []), ...ids]));
       }
+      // After the pull, so a weight another phone already saved on a routine wins over the copied one.
+      merged.set('routine_exercises', new Set(await fillWeights(db, after)));
 
       for (const [t, rows] of index) {
         const table = tableOf(db, t);

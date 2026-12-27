@@ -813,6 +813,49 @@ describe('syncService: two offline devices write the same date-keyed row', () =>
   });
 });
 
+describe('syncService: weights for routine rows from before the update', () => {
+  // i1 has no weight yet (rowFor leaves the field out, as the previous version did); its exercise is at 85 kg.
+  async function seed(dirty: 0 | 1 = 0) {
+    await put(db, 'exercises', { ...rowFor('exercises', 'e', T1, 0), weight_kg: 85 });
+    await put(db, 'routine_exercises', rowFor('routine_exercises', 'i1', T1, dirty));
+  }
+
+  it('fills them after the pull and leaves them to be pushed', async () => {
+    await seed();
+    server.use(syncOk());
+    await make().syncNow();
+    expect(await get(db, 'routine_exercises', 'i1')).toMatchObject({ weight_kg: 85, _dirty: 1 });
+
+    const seen: SyncRequest[] = [];
+    server.use(syncOk({}, seen));
+    await make().syncNow();
+    expect(seen[0].changes.routine_exercises).toMatchObject([{ id: 'i1', weight_kg: 85 }]);
+    expect((await get(db, 'routine_exercises', 'i1'))!._dirty).toBe(0);
+  });
+
+  it("another phone's routine weight beats the copied one", async () => {
+    await seed();
+    const theirs = { ...withoutDirty(rowFor('routine_exercises', 'i1', T2, 0)), weight_kg: 60 };
+    server.use(syncOk({ routine_exercises: [theirs] as never }));
+    await make().syncNow();
+    expect(await get(db, 'routine_exercises', 'i1')).toMatchObject({ weight_kg: 60, _dirty: 0 });
+  });
+
+  it('a failed sync fills nothing', async () => {
+    await seed();
+    server.use(http.post(`${API}/sync`, () => new HttpResponse(null, { status: 500 })));
+    await expect(make().syncNow()).rejects.toThrow();
+    expect((await get(db, 'routine_exercises', 'i1'))!.weight_kg).toBeUndefined();
+  });
+
+  it('a row pushed and then filled in the same sync stays marked', async () => {
+    await seed(1);
+    server.use(syncOk());
+    await make().syncNow();
+    expect(await get(db, 'routine_exercises', 'i1')).toMatchObject({ weight_kg: 85, _dirty: 1 });
+  });
+});
+
 function withoutServerStamp(row: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...row };
   delete copy.server_updated_at;
