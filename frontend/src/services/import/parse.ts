@@ -37,6 +37,11 @@ const wholeIn = (v: unknown, min: number, max: number) => Number.isInteger(v) &&
 const numIn = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 export const nameKey = (name: string) => name.trim().toLowerCase();
 
+// WHY: half an emoji can't be stored on the PC, and one such name would make every later sync fail. Control characters
+// are never meant to be in a name either.
+const cleanName = (v: unknown) =>
+  (typeof v === 'string' ? v.replace(/[\t\r\n]+/g, ' ').replace(/\p{Surrogate}|\p{Cc}/gu, '').trim() : '');
+
 function tryParse(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -98,7 +103,7 @@ function parseItem(raw: unknown, where: string, errors: string[], warnings: stri
   const before = errors.length;
   const fail = (msg: string) => errors.push(`${where}: ${msg}`);
 
-  const exercise = typeof raw.exercise === 'string' ? raw.exercise.trim() : '';
+  const exercise = cleanName(raw.exercise);
   if (!exercise) fail('exercise name is missing');
   if (!wholeIn(raw.sets, 1, 20)) fail('sets must be a whole number from 1 to 20');
   const hasReps = given(raw.reps);
@@ -160,7 +165,7 @@ export function parseDoc(data: Obj): ParseResult {
       errors.push(`Routine ${r + 1}: must be an object`);
       return;
     }
-    const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+    const name = cleanName(raw.name);
     if (!name) {
       errors.push(`Routine ${r + 1}: name is missing`);
       return;

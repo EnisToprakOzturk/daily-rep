@@ -15,9 +15,13 @@ const LINK = /#r=(\d+)\.([A-Za-z0-9_-]*)/;
 const MAX_CODE = 20_000;
 const MAX_JSON = 100_000;
 
+const MAX_NAME = 100;
+const MAX_MOVES = 100;
+
 const NOT_FOUND = 'No Daily Rep routine found. Copy the whole message and try again.';
 const INCOMPLETE = 'This link is incomplete. Ask for it again.';
 const NEWER = 'This routine comes from a newer version of Daily Rep. Close and reopen the app, then try again.';
+const TOO_LONG = 'This routine is too long.';
 const TOO_OLD = "This browser is too old for shared routines. Update your phone's software.";
 
 const WEIGHTED = 1;
@@ -44,7 +48,11 @@ function unpack(row: unknown[]) {
 function check(name: unknown, rows: unknown[][]): ParseResult {
   const result = parseDoc({ format: FORMAT, routines: [{ name, exercises: rows.map(unpack) }] });
   if (!result.ok) return result;
-  result.doc.routines[0].items.forEach((item, n) => { item.weighted = isWeighted(rows[n]); });
+  const [routine] = result.doc.routines;
+  if ([routine.name, ...routine.items.map((i) => i.exercise)].some((n) => n.length > MAX_NAME) || routine.items.length > MAX_MOVES) {
+    return { ok: false, errors: [TOO_LONG] };
+  }
+  routine.items.forEach((item, n) => { item.weighted = isWeighted(rows[n]); });
   return { ok: true, doc: { ...result.doc, shared: true }, warnings: [] };
 }
 
@@ -71,15 +79,27 @@ const toCode = (bytes: Uint8Array) =>
 const fromCode = (code: string) =>
   Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
+// The editor allows more than an import does. Said in the owner's words, about their own move.
+function refusal(i: ImportItem): string | null {
+  if (!i.reps && !i.seconds) return `${i.exercise}: set the reps or seconds first`;
+  if (i.sets > 20) return `${i.exercise}: at most 20 sets can be shared`;
+  if ((i.reps ?? 0) > 999) return `${i.exercise}: at most 999 reps can be shared`;
+  if ((i.seconds ?? 0) > 3600) return `${i.exercise}: at most 3600 seconds can be shared`;
+  if (i.rest_seconds > 900) return `${i.exercise}: at most 900 s rest can be shared`;
+  return null;
+}
+
 export async function encodeRoutine(routine: ImportRoutine): Promise<string> {
   if (routine.items.length === 0) throw new ValidationError('Add a move before sharing');
   if (typeof CompressionStream === 'undefined') throw new ValidationError(TOO_OLD);
+  const problem = routine.items.map(refusal).find((r) => r !== null);
+  if (problem) throw new ValidationError(problem);
   const rows = routine.items.map(pack);
   const checked = check(routine.name, rows);
   if (!checked.ok) throw new ValidationError(checked.errors[0]);
   // "deflate" and not "deflate-raw": it ends with a checksum, which is how a damaged link is noticed.
   const code = toCode(await pipe(new TextEncoder().encode(JSON.stringify([routine.name, rows])), new CompressionStream('deflate')));
-  if (code.length > MAX_CODE) throw new ValidationError('This routine is too long to share');
+  if (code.length > MAX_CODE) throw new ValidationError(TOO_LONG);
   return `${LINK_BASE}#r=${VERSION}.${code}`;
 }
 

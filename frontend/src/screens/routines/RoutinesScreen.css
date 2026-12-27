@@ -59,6 +59,7 @@ summary.example-move::-webkit-details-marker { display: none; }
 /* A routine from a friend */
 .shared-moves .muscle-map { max-height: 210px; }
 .superset-note { display: block; }
+.example-detail h1, .example-move > span { overflow-wrap: anywhere; min-width: 0; }
 .routines .routine-paste { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .routine-paste svg { color: var(--accent); }
 .paste-box { width: 100%; padding: 12px; background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: 14px; font: inherit; resize: vertical; }

@@ -79,10 +79,25 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
     addButton.current?.focus({ preventScroll: true });
   }, [returns]);
 
+  // The changes still being saved, and whether the last one worked. Share waits for them.
+  const saving = useRef<Promise<boolean>>(Promise.resolve(true));
+
   const byId = useMemo(() => new Map(library.map((e) => [e.id, e])), [library]);
 
   // Every mutation goes through here so errors are logged and surfaced the same way.
-  async function run(action: string, fn: () => Promise<unknown>, ctx: Record<string, unknown> = {}): Promise<boolean> {
+  function run(action: string, fn: () => Promise<unknown>, ctx: Record<string, unknown> = {}): Promise<boolean> {
+    const before = saving.current;
+    const mine = change(action, fn, ctx);
+    const both = Promise.all([before, mine]).then(([, ok]) => {
+      // A failure only stops a Share that was waiting for it, not every later one.
+      if (saving.current === both) saving.current = Promise.resolve(true);
+      return ok;
+    });
+    saving.current = both;
+    return mine;
+  }
+
+  async function change(action: string, fn: () => Promise<unknown>, ctx: Record<string, unknown>): Promise<boolean> {
     let ok = false;
     try {
       await fn();
@@ -122,7 +137,13 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
   async function share() {
     setShareStatus(null);
     try {
-      const shared = toShared(name.trim() || routine!.name, items, library);
+      // Fields save when they lose focus, which an iPhone doesn't always do on a tap. Without this, a number typed
+      // just before the tap would be sent with its old value.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      // A change that failed shows its own error; sharing something else than the screen shows would hide it.
+      if (!(await saving.current)) return;
+      const [saved, moves] = await Promise.all([routines.get(routineId), exercises.list()]);
+      const shared = toShared(saved.routine.name, saved.items, moves);
       const outcome = await shareText(shareMessage(shared, await encodeRoutine(shared)));
       logger.debug('RoutineEditor.share', outcome, { routineId, moves: shared.items.length });
       setError(null);

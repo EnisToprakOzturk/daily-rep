@@ -52,7 +52,7 @@ describe('a shared routine', () => {
   it('reads as a plain list anyone can follow', () => {
     expect(shareMessage(toShared('Push Day', rows, library), 'LINK')).toBe([
       '💪 *Push Day*', 'Chest, abs, lats', '',
-      '1. Bench press · 4 × 8 · rest 90 s', '2. Push-up · 3 × 12 · rest 90 s (superset A)',
+      '1. Bench press · 4 × 8 · rest 90 s', '2. Push-up · 3 × 12 (superset A)',
       '3. Çapraz çekiş · 3 × 8 · rest 90 s (superset A)', '4. Plank · 3 × 45 s per side · rest 60 s', '',
       '👉 Tap to see it and add it:', 'LINK',
     ].join('\n'));
@@ -69,6 +69,13 @@ describe('a shared routine', () => {
       .toEqual(['💪 *Push Day*', '', '1. My own move · 3 × 8']);
   });
 
+  it("a move switched to time is sent as time, whatever its row still says about reps", async () => {
+    const routine = toShared('A', [row(plank.id, { target_reps: 8, target_seconds: 30 })], library);
+    expect(routine.items[0]).toMatchObject({ reps: null, seconds: 30 });
+    expect((await decodeRoutine(await encodeRoutine(routine))).ok).toBe(true);
+    await expect(encodeRoutine(toShared('A', [row(plank.id, { target_reps: 8 })], library))).rejects.toThrow('Plank: set the reps or seconds first');
+  });
+
   it('skips deleted moves and drops a superset tag left on one move', () => {
     const routine = toShared('A', [row('gone', { superset_group: 'g' }), row(pushUp.id, { superset_group: 'g' })], library);
     expect(routine.items.map((i) => [i.exercise, i.superset])).toEqual([['Push-up', null]]);
@@ -76,7 +83,11 @@ describe('a shared routine', () => {
 
   it('refuses to make a link a friend could not add', async () => {
     await expect(encodeRoutine(toShared('A', [], library))).rejects.toThrow('Add a move before sharing');
-    await expect(encodeRoutine(toShared('A', [row(pushUp.id, { target_sets: 30 })], library))).rejects.toThrow('sets must be a whole number from 1 to 20');
+    const refused = (extra: Partial<RoutineExercise>) => expect(encodeRoutine(toShared('A', [row(pushUp.id, extra)], library))).rejects;
+    await refused({ target_sets: 30 }).toThrow('Push-up: at most 20 sets can be shared');
+    await refused({ target_reps: 0 }).toThrow('Push-up: set the reps or seconds first');
+    await refused({ target_reps: 1000 }).toThrow('Push-up: at most 999 reps can be shared');
+    await refused({ rest_seconds: 901 }).toThrow('Push-up: at most 900 s rest can be shared');
   });
 });
 
@@ -103,5 +114,22 @@ describe('reading a link', () => {
 
   it('asks to update the app for a link from a newer version', async () => {
     expect(await errorOf(`${LINK_BASE}#r=2.abc`)).toBe('This routine comes from a newer version of Daily Rep. Close and reopen the app, then try again.');
+  });
+
+  it('cleans names that would break sync, and refuses absurd ones', async () => {
+    const raw = async (name: string, moves: unknown[][]) => {
+      const zip = new CompressionStream('deflate');
+      const w = zip.writable.getWriter();
+      void w.write(new TextEncoder().encode(JSON.stringify([name, moves])));
+      void w.close();
+      const code = Buffer.from(await new Response(zip.readable).arrayBuffer()).toString('base64url');
+      return decodeRoutine(`${LINK_BASE}#r=1.${code}`);
+    };
+    const m = (name: string) => [name, 3, 8, 0, 90, 0, 0, '', ''];
+    const read = await raw('Push\ud800\u0007 Day', [m('a\ud800b'), m('Curl 💪')]);
+    expect(read.ok && [read.doc.routines[0].name, ...read.doc.routines[0].items.map((i) => i.exercise)]).toEqual(['Push Day', 'ab', 'Curl 💪']);
+    for (const bad of [await raw('x'.repeat(101), [m('a')]), await raw('A', [m('x'.repeat(101))]), await raw('A', Array.from({ length: 101 }, () => m('a')))]) {
+      expect(bad).toEqual({ ok: false, errors: ['This routine is too long.'] });
+    }
   });
 });

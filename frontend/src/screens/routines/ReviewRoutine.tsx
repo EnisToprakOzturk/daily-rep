@@ -4,7 +4,7 @@ import type { Exercise, Local } from '../../db/types';
 import { ValidationError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import { useServices } from '../../services/container';
-import { nameKey, type ImportDoc } from '../../services/import/parse';
+import type { ImportDoc } from '../../services/import/parse';
 import type { ExerciseChoice, ImportPlan } from '../../services/import/plan';
 import SharedMoves from './SharedMoves';
 
@@ -20,7 +20,7 @@ export default function ReviewRoutine({ doc, onClose, onAdded }: Props) {
   const [library, setLibrary] = useState<Local<Exercise>[]>([]);
   const [choices, setChoices] = useState<ExerciseChoice>({});
   const [plan, setPlan] = useState<ImportPlan | null>(null);
-  const [unmatched, setUnmatched] = useState<{ key: string; name: string }[] | null>(null);
+  const [unmatched, setUnmatched] = useState<Pick<ImportPlan['newExercises'][number], 'key' | 'name' | 'kind'>[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   // Also a ref: the second tap of a double tap arrives before React has re-rendered.
@@ -33,7 +33,7 @@ export default function ReviewRoutine({ doc, onClose, onAdded }: Props) {
         if (stale) return;
         setPlan(p);
         setLibrary(lib);
-        setUnmatched((prev) => prev ?? p.newExercises.map(({ key, name }) => ({ key, name })));
+        setUnmatched((prev) => prev ?? p.newExercises.map(({ key, name, kind }) => ({ key, name, kind })));
       })
       .catch((err: unknown) => {
         logger.error('ReviewRoutine.plan', err);
@@ -59,9 +59,7 @@ export default function ReviewRoutine({ doc, onClose, onAdded }: Props) {
     }
   }
 
-  const kindOf = (key: string): Exercise['kind'] =>
-    routine.items.find((i) => nameKey(i.exercise) === key)?.seconds === null ? 'reps' : 'time';
-  const optionsFor = (key: string) => library.filter((e) => e.kind === kindOf(key));
+  const optionsFor = (key: string) => library.filter((e) => e.kind === unmatched?.find((u) => u.key === key)?.kind);
   const canMatch = plan !== null && unmatched !== null && unmatched.some((u) => optionsFor(u.key).length > 0);
   const problem = error ?? plan?.errors[0];
 

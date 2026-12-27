@@ -41,11 +41,12 @@ afterEach(() => {
 });
 
 describe('Share on a routine', () => {
-  async function open(withMove = true) {
+  async function open(withMove = true, prepare?: (s: AppServices) => void) {
     const s = newServices();
     const bench = await s.exercises.create({ name: 'Bench press', kind: 'reps', notes: 'secret', has_photo: false, weight_kg: 80 });
     const r = await s.routines.create('Push Day');
     if (withMove) await s.routines.addItem(r.id, { exercise_id: bench.id, target_sets: 4, target_reps: 8, target_seconds: null, rest_seconds: 90, superset_group: null });
+    prepare?.(s);
     renderApp(s);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Push Day' }));
@@ -63,6 +64,35 @@ describe('Share on a routine', () => {
     expect(text).toContain('1. Bench press · 4 × 8');
     expect(text).not.toMatch(/80|secret/);
     expect((await decodeRoutine(text)).ok).toBe(true);
+  });
+
+  it('sends a number typed just before the tap', async () => {
+    const user = await open();
+    const share = vi.fn().mockResolvedValue(undefined);
+    setShare(share);
+    for (const [focusKept, reps] of [[false, '12'], [true, '15']] as const) {
+      share.mockClear();
+      const field = screen.getByLabelText('Reps');
+      await user.clear(field);
+      await user.type(field, reps);
+      // An iPhone can leave the field focused while a button is tapped; fireEvent does the same.
+      if (focusKept) fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+      else await user.click(screen.getByRole('button', { name: 'Share' }));
+      await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+      expect((share.mock.calls[0][0] as { text: string }).text).toContain(`4 × ${reps}`);
+    }
+  });
+
+  it('still shares after an earlier change could not be saved', async () => {
+    const user = await open(true, (s) => { vi.spyOn(s.routines, 'updateItem').mockRejectedValueOnce(new Error('disk')); });
+    const share = vi.fn().mockResolvedValue(undefined);
+    setShare(share);
+    await user.clear(screen.getByLabelText('Reps'));
+    await user.type(screen.getByLabelText('Reps'), '12');
+    await user.tab();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save exercise');
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1));
   });
 
   it('copies the message where there is no share sheet, and says so', async () => {
@@ -111,6 +141,11 @@ describe('Paste a routine', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Push Day added. Set your weights before you start.');
     expect(screen.getByRole('button', { name: 'Push Day' })).toBeInTheDocument();
     expect((await s.exercises.list()).find((e) => e.name === 'Bench press')!.weight_kg).toBe(0);
+  });
+
+  it('shows only the rests that are taken: none inside a superset', async () => {
+    await paste(newServices(), await pushDay(move('A', { superset: 'A', rest_seconds: 90 }), move('B', { superset: 'A', rest_seconds: 120 })));
+    expect(await screen.findByText('120 s rest between sets')).toBeInTheDocument();
   });
 
   it("shows the friend's own weight on a move they have, with no reminder", async () => {

@@ -23,7 +23,9 @@ export function toShared(name: string, rows: RoutineExercise[], library: Exercis
     items: kept.map((r): ImportItem => {
       const move = byId.get(r.exercise_id)!;
       return {
-        exercise: move.name.trim(), sets: r.target_sets, reps: r.target_reps, seconds: r.target_seconds, rest_seconds: r.rest_seconds,
+        exercise: move.name.trim(), sets: r.target_sets, rest_seconds: r.rest_seconds,
+        // By kind: a move switched from reps to time keeps its old reps on the row, where nobody sees them.
+        reps: move.kind === 'reps' ? r.target_reps : null, seconds: move.kind === 'time' ? r.target_seconds : null,
         superset: supersetOf(r.superset_group), weight_kg: null, per_side: move.per_side ?? false,
         // The other phone knows the muscles of the app's own moves, which keeps the link short.
         muscles: starterFor({ name: move.name }) ? {} : musclesOf(move),
@@ -32,6 +34,10 @@ export function toShared(name: string, rows: RoutineExercise[], library: Exercis
     }),
   };
 }
+
+/** Per move, the rest after each set. null inside a superset: the rest comes after its last move. */
+export const restsOf = (items: ImportItem[]): (number | null)[] =>
+  items.map((i, n) => (i.superset !== null && items[n + 1]?.superset === i.superset ? null : i.rest_seconds));
 
 export function targetText(i: ImportItem): string {
   return `${i.sets} × ${i.reps ?? `${i.seconds} s`}${i.per_side ? ' per side' : ''}`;
@@ -45,9 +51,10 @@ function mainMuscles(routine: ImportRoutine): string {
 
 /** Written for WhatsApp, where *stars* make text bold. */
 export function shareMessage(routine: ImportRoutine, link: string): string {
-  const rests = new Set(routine.items.map((i) => i.rest_seconds));
+  const each = restsOf(routine.items);
+  const rests = new Set(each.filter((r) => r !== null));
   const lines = routine.items.map((i, n) =>
-    `${n + 1}. ${i.exercise} · ${targetText(i)}${rests.size > 1 ? ` · rest ${i.rest_seconds} s` : ''}${i.superset ? ` (superset ${i.superset})` : ''}`);
+    `${n + 1}. ${i.exercise} · ${targetText(i)}${rests.size > 1 && each[n] !== null ? ` · rest ${each[n]} s` : ''}${i.superset ? ` (superset ${i.superset})` : ''}`);
   const rest = rests.size === 1 ? ['', `⏱ Rest ${[...rests][0]} s between sets`] : [];
   // A star inside the name would end the bold too early.
   const title = `💪 *${routine.name.replace(/\*/g, ' ').replace(/\s+/g, ' ').trim()}*`;

@@ -3,13 +3,13 @@ import { combineLevels, describeLevels } from '../../lib/muscles';
 import { formatKg } from '../../lib/weight';
 import type { ImportRoutine } from '../../services/import/parse';
 import { levelsFor } from '../../services/import/plan';
-import { targetText } from '../../services/share/routineShare';
+import { restsOf, targetText } from '../../services/share/routineShare';
 import './RoutinesScreen.css';
 
 /** A routine from a friend, before it is added. `weights`: what each move will start with, once that is known. */
 export default function SharedMoves({ routine, weights }: { routine: ImportRoutine; weights?: (number | null)[] }) {
   const levels = combineLevels(routine.items.map((i) => levelsFor({ name: i.exercise }, i.muscles)));
-  const rests = routine.items.map((i) => i.rest_seconds);
+  const rests = restsOf(routine.items).filter((r) => r !== null);
   const [low, high] = [Math.min(...rests), Math.max(...rests)];
   const weightText = (n: number) => {
     const kg = weights ? weights[n] : routine.items[n].weighted ? 0 : null;
