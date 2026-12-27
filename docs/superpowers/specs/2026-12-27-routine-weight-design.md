@@ -52,7 +52,8 @@ time this routine is done. As today, it stays changed if the workout is discarde
   while the set is showing. A synced change shows from the next set.
 
 **First weight on a gym starter move.** Those start at 0 kg ("set your weight"). While an exercise's own weight is 0,
-the first weight above 0 set in a routine is also saved as its own weight. Other routines don't change.
+the first weight above 0 set in a routine is also saved as its own weight. Other routines don't change. In a workout that
+happens when the set is saved, not on each tap, or stepping from 0 up to 60 would save 2.5.
 
 ## Existing data
 - **Update:** the phone gives each existing routine row its exercise's current weight, so nothing looks different
@@ -97,7 +98,8 @@ charts stay as they are.
 
 ## Left to the builder
 Names, file layout, how the copy is marked for sync, and the exact short wording. Keep on-screen text to a minimum.
-Follow the existing patterns: tests first, a new Dexie version, a new Alembic migration that is safe to run again after
+The phone's database version stays at 5, because `docs/rollback.md` forbids changing it: like the muscle fields, a missing
+weight is read as "none" and filled in later. Follow the existing patterns: tests first, a new Alembic migration that is safe to run again after
 a power cut, and defaults filled on sync. Update `README.md` and `docs/ai.md`, which describe one weight per exercise.
 
 ## Calls made while writing, not discussed with the owner
