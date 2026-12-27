@@ -91,8 +91,36 @@ describe('Share on a routine', () => {
     await user.type(screen.getByLabelText('Reps'), '12');
     await user.tab();
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save exercise');
+    // The number that is really saved, so the friend gets what the screen shows.
+    await vi.waitFor(() => expect(screen.getByLabelText('Reps')).toHaveValue(8));
     await user.click(screen.getByRole('button', { name: 'Share' }));
     await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect((share.mock.calls[0][0] as { text: string }).text).toContain('4 × 8');
+    // Long enough for Share to finish: it used to clear the message.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not save exercise');
+  });
+
+  it('a weight that could not be saved goes back too', async () => {
+    const user = await open(true, (s) => { vi.spyOn(s.routines, 'updateItem').mockRejectedValueOnce(new Error('disk')); });
+    const field = screen.getByLabelText('Weight (kg)');
+    const before = (field as HTMLInputElement).value;
+    await user.clear(field);
+    await user.type(field, '95');
+    await user.tab();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.getByLabelText('Weight (kg)')).toHaveValue(before));
+  });
+
+  it('a share that works clears the message of a share that did not', async () => {
+    const user = await open();
+    const share = vi.fn().mockRejectedValueOnce(new Error('no')).mockResolvedValue(undefined);
+    setShare(share);
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not share this routine');
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
   it('copies the message where there is no share sheet, and says so', async () => {

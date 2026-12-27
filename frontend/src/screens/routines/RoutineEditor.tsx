@@ -45,6 +45,8 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
   const [returns, setReturns] = useState(0);
   const addButton = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string | null>(null);
+  // Apart from `error`: a share that works says nothing about a change that could not be saved.
+  const [shareError, setShareError] = useState<string | null>(null);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
 
   // WHY: inputs stay disabled until the routine has loaded so a blur can never write blank state.
@@ -136,6 +138,7 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
 
   async function share() {
     setShareStatus(null);
+    setShareError(null);
     try {
       // Fields save when they lose focus, which an iPhone doesn't always do on a tap. Without this, a number typed
       // just before the tap would be sent with its old value.
@@ -146,11 +149,10 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
       const shared = toShared(saved.routine.name, saved.items, moves);
       const outcome = await shareText(shareMessage(shared, await encodeRoutine(shared)));
       logger.debug('RoutineEditor.share', outcome, { routineId, moves: shared.items.length });
-      setError(null);
       if (outcome === 'copied') setShareStatus('Copied. Paste it into a chat.');
     } catch (err) {
       logger.error('RoutineEditor.share', err, { routineId });
-      setError(err instanceof ValidationError ? err.message : 'Could not share this routine');
+      setShareError(err instanceof ValidationError ? err.message : 'Could not share this routine');
     }
   }
 
@@ -170,7 +172,7 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
   }
 
   function updateItem(item: Item, patch: Partial<RoutineExercise>) {
-    void run('save exercise', async () => {
+    return run('save exercise', async () => {
       // WHY: a superset shares one set count, so a sets change must reach every member.
       if ('target_sets' in patch && item.superset_group) {
         const members = items.filter((i) => i.superset_group === item.superset_group);
@@ -182,7 +184,7 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
   }
 
   function updateWeight(item: Item, kg: number) {
-    void run('save weight', async () => {
+    return run('save weight', async () => {
       await routines.updateItem(item.id, { weight_kg: kg });
       await exercises.adoptStartingWeight(item.exercise_id, kg);
     }, { itemId: item.id, exerciseId: item.exercise_id, kg });
@@ -284,6 +286,7 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
       </label>
       {nameError && <p className="form-error" role="alert">{nameError}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
+      {shareError && <p className="form-error" role="alert">{shareError}</p>}
 
       {Object.keys(levels).length > 0 && (
         <div className="editor-muscles">

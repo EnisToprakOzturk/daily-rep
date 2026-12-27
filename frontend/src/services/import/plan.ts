@@ -58,6 +58,9 @@ export function levelsFor(move: { id?: string; name: string }, given: MuscleLeve
   return musclesOf({ main_muscles: starter.main.join(','), helper_muscles: starter.helper.join(',') });
 }
 
+/** In a friend's routine it is the other way round: muscles are only sent when they differ from the app's own. */
+export const sharedLevels = (name: string, sent: MuscleLevels): MuscleLevels => (isEmpty(sent) ? levelsFor({ name }, sent) : sent);
+
 export function createImporter(db: DailyRepDB, clock: Clock) {
   async function plan(doc: ImportDoc, choices: ExerciseChoice): Promise<ImportPlan> {
     const exercises = (await db.exercises.toArray()).filter(isLive);
@@ -94,7 +97,7 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
       if (entry.weight_kg === null) entry.weight_kg = item.weight_kg ?? (item.weighted ? 0 : null);
       // One mention is enough: the AI may only flag the first use of a new per-side exercise.
       if (item.per_side === true) entry.per_side = true;
-      if (isEmpty(entry.levels)) entry.levels = levelsFor({ name: item.exercise }, item.muscles);
+      if (isEmpty(entry.levels)) entry.levels = doc.shared ? sharedLevels(item.exercise, item.muscles) : levelsFor({ name: item.exercise }, item.muscles);
       newByKey.set(key, entry);
     }
     for (const entry of newByKey.values()) {

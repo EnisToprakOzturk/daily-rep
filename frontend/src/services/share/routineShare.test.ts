@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newRow } from '../../db/rows';
 import type { Exercise, RoutineExercise } from '../../db/types';
+import { starterFor } from '../starters/starterMuscles';
 import { decodeRoutine, encodeRoutine, LINK_BASE } from './routineLink';
 import { shareMessage, toShared } from './routineShare';
 
@@ -40,6 +41,23 @@ describe('a shared routine', () => {
       ['Plank', 3, null, 45, 60, null, false, true],
     ]);
     expect(routine.items[2].muscles).toEqual({ lats: 'main', biceps: 'helper' });
+  });
+
+  it("sends the muscles of the app's own moves only when the owner changed them", async () => {
+    const own = { ...pushUp, main_muscles: 'biceps', helper_muscles: '' };
+    const send = (move: Exercise) => toShared('A', [row(move.id)], [move]);
+    expect(send(own).items[0].muscles).toEqual({ biceps: 'main' });
+    expect(shareMessage(send(own), 'LINK').split('\n')[1]).toBe('Biceps');
+    const read = await decodeRoutine(await encodeRoutine(send(own)));
+    expect(read.ok && read.doc.routines[0].items[0].muscles).toEqual({ biceps: 'main' });
+    const starter = starterFor({ name: 'Push-up' })!;
+    // Order is not a change.
+    const same = { ...pushUp, main_muscles: [...starter.main].reverse().join(','), helper_muscles: [...starter.helper].reverse().join(',') };
+    expect(send(same).items[0].muscles).toEqual({});
+  });
+
+  it('a routine name cannot change how WhatsApp shows the title', () => {
+    expect(shareMessage(toShared('_Push_ ~day~ `one` *two*', rows, library), 'LINK').split('\n')[0]).toBe('💪 *Push day one two*');
   });
 
   it('never carries a weight, a note or a photo', () => {

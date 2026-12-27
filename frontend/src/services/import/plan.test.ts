@@ -281,6 +281,19 @@ describe('importer with a routine shared by a friend', () => {
 
   const timed = { reps: null, seconds: 45 };
 
+  it("a new move gets the friend's own muscles, a move someone has keeps theirs", async () => {
+    const doc = shared(it_('Push-up', { muscles: { biceps: 'main' } }));
+    const { routineIds } = await importer().apply(doc, {});
+    const [added] = await rowsOf(routineIds[0]);
+    expect(await db.exercises.get(added.exercise_id)).toMatchObject({ main_muscles: 'biceps', helper_muscles: '' });
+
+    db = makeTestDb();
+    const own = ex('Push-up', { main_muscles: 'chest', helper_muscles: 'triceps' });
+    await db.exercises.add(own);
+    await importer().apply(doc, {});
+    expect(await db.exercises.toArray()).toEqual([own]);
+  });
+
   it('adding it again reuses the moves of both kinds instead of piling up copies', async () => {
     await db.exercises.add(ex('Plank', { kind: 'time' }));
     for (let n = 0; n < 8; n++) await importer().apply(shared(it_('Plank')), {});
