@@ -14,7 +14,10 @@ export default function WeightControl({ step, disabled }: { step: SessionStep; d
   const { session } = useServices();
   // Tagged by step, so a swap or the next set never shows the previous weight.
   const kg = useStore(session, (s) => (s.weight?.step === step ? s.weight.kg : null));
-  const [draft, setDraft] = useState<string | null>(null);
+  // Tagged for the same reason: a superset goes straight to its partner, and a half-typed weight must not follow.
+  const [typed, setTyped] = useState<{ step: SessionStep; text: string } | null>(null);
+  const draft = typed?.step === step ? typed.text : null;
+  const setDraft = (text: string | null) => setTyped(text === null ? null : { step, text });
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {

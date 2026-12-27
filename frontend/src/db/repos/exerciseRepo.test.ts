@@ -98,6 +98,13 @@ describe('exerciseRepo and routine weights', () => {
     await repo.update(bench.id, { weight_kg: 85 });
     expect((await bench.row()).weight_kg).toBe(80);
   });
+  it('a weight kept that way loses to an edit made on another phone', async () => {
+    const bench = await used('Bench', 80);
+    const before = Date.parse((await bench.row()).updated_at);
+    await new Promise((r) => setTimeout(r, 5));
+    await repo.update(bench.id, { weight_kg: 85 });
+    expect(Date.parse((await bench.row()).updated_at)).toBe(before + 1);
+  });
   it('making a bodyweight exercise weighted gives its rows the new weight', async () => {
     const pullUp = await used('Pull-up', null);
     await repo.update(pullUp.id, { weight_kg: 10 });

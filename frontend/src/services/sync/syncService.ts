@@ -4,7 +4,7 @@ import type { createMetaRepo } from '../../db/repos/metaRepo';
 import type { ActivityFields, Exercise, Habit, HabitLog, ISO, Local, SyncMeta, TableName } from '../../db/types';
 import { EMPTY_ACTIVITY, newRow, softDelete, touch } from '../../db/rows';
 import { habitLogId } from '../../db/ids';
-import { fillWeights } from '../../db/repos/routineWeights';
+import { fillWeights, lacksWeights } from '../../db/repos/routineWeights';
 import { toLocalDate } from '../../lib/dates';
 import { SyncError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
@@ -256,8 +256,11 @@ export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncServi
       for (const part of [await reconcileSingletonHabits('workout'), await reconcileSingletonHabits('activity'), await reassertSessionTicks()]) {
         for (const [t, ids] of part) merged.set(t, new Set([...(merged.get(t) ?? []), ...ids]));
       }
-      // After the pull, so a weight another phone already saved on a routine wins over the copied one.
-      merged.set('routine_exercises', new Set(await fillWeights(db, after)));
+      // After the pull, so a weight another phone already saved on a routine wins over the copied one. Rows not yet
+      // confirmed wait for the next sync: the PC never sends back what this request pushed, so it may hold a weight for
+      // them that this phone hasn't seen.
+      const unconfirmed = new Set((await db.routine_exercises.where('_dirty').equals(1).toArray()).map((i) => i.id));
+      merged.set('routine_exercises', new Set(await fillWeights(db, unconfirmed)));
 
       for (const [t, rows] of index) {
         const table = tableOf(db, t);
@@ -338,7 +341,9 @@ export function createSyncService({ db, api, meta, clock }: SyncDeps): SyncServi
   async function run(): Promise<SyncResult> {
     emit({ state: 'syncing', at: nowIso() });
     try {
-      const lastSyncedAt = await meta.get<ISO | null>('last_synced_at', null);
+      // WHY everything again while rows lack a weight: a row this phone pushed without one may have a weight on the PC
+      // that was never sent back. Filling it from the exercise would then overwrite it. Ends once all rows are filled.
+      const lastSyncedAt = (await lacksWeights(db)) ? null : await meta.get<ISO | null>('last_synced_at', null);
       const { changes, index, count } = await collect();
       logger.debug('syncService.syncNow', 'pushing', { pushed: count, lastSyncedAt });
 

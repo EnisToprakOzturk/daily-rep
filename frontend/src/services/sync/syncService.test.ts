@@ -848,9 +848,47 @@ describe('syncService: weights for routine rows from before the update', () => {
     expect((await get(db, 'routine_exercises', 'i1'))!.weight_kg).toBeUndefined();
   });
 
-  it('a row pushed and then filled in the same sync stays marked', async () => {
+  it('a copied weight loses to an edit another phone made earlier but has not synced yet', async () => {
+    await seed();
+    server.use(syncOk());
+    await make().syncNow();
+    const filled = (await get(db, 'routine_exercises', 'i1'))!;
+    // T1 is the row's own last edit; anything a person did after it must win, so the copy may not claim "now".
+    expect(Date.parse(filled.updated_at as string)).toBe(Date.parse(T1) + 1);
+  });
+
+  it('asks the PC for everything while rows lack a weight, and only then', async () => {
+    await seed();
+    await meta.set('last_synced_at', T2);
+    const seen: SyncRequest[] = [];
+    server.use(syncOk({}, seen));
+    await make().syncNow();
+    await make().syncNow();
+    expect(seen.map((r) => r.last_synced_at)).toEqual([null, SERVER_TIME]);
+  });
+
+  it("an edit from the old version doesn't cost the weight the PC kept", async () => {
+    // Pushed without a weight; the PC keeps 60 but leaves rows out of the answer to the request that sent them.
+    await seed(1);
+    await meta.set('last_synced_at', T2);
+    server.use(syncOk());
+    await make().syncNow();
+    expect(await get(db, 'routine_exercises', 'i1')).toMatchObject({ _dirty: 0 });
+    expect((await get(db, 'routine_exercises', 'i1'))!.weight_kg ?? null).toBeNull();
+
+    const kept = { ...withoutDirty(rowFor('routine_exercises', 'i1', T1, 0)), weight_kg: 60 };
+    server.use(http.post(`${API}/sync`, async ({ request }) => {
+      const { last_synced_at } = (await request.json()) as SyncRequest;
+      return HttpResponse.json({ server_time: SERVER_TIME, changes: last_synced_at === null ? { routine_exercises: [kept] } : {} });
+    }));
+    await make().syncNow();
+    expect(await get(db, 'routine_exercises', 'i1')).toMatchObject({ weight_kg: 60, _dirty: 0 });
+  });
+
+  it('a pushed row the PC has no weight for is filled by the next sync', async () => {
     await seed(1);
     server.use(syncOk());
+    await make().syncNow();
     await make().syncNow();
     expect(await get(db, 'routine_exercises', 'i1')).toMatchObject({ weight_kg: 85, _dirty: 1 });
   });

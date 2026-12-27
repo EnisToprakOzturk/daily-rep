@@ -61,7 +61,9 @@ happens when the set is saved, not on each tap, or stepping from 0 up to 60 woul
 - **With a PC:** the phone first gets the PC's changes, then fills only the rows that still have no weight, and syncs
   them. Until then those rows show the exercise's own weight. So a weight changed on a phone still running the old
   version reaches the routines when that phone updates.
-- **Two phones:** a weight already saved on a routine beats a copied one.
+- **Two phones:** a weight already saved on a routine beats a copied one, also when it was set earlier and syncs later. So
+  a copy counts as only just newer than the row it fills, not as an edit made now. While rows lack a weight, the phone
+  asks the PC for everything, and rows it has just sent wait for the next sync.
 - **A phone still on the old version** sends rows without the new field. The PC accepts them. A row that arrives without
   a weight never removes the weight the PC has.
 - **Restoring an older backup:** rows without the field get the weight of their exercise in that backup.

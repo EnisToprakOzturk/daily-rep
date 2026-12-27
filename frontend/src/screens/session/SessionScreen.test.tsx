@@ -1247,4 +1247,25 @@ describe('SessionScreen — weight', () => {
     renderSession(s);
     expect(await screen.findByText('Could not load weight')).toBeInTheDocument();
   });
+
+  it('a half-typed weight does not move to the next move of a superset', async () => {
+    const s = newServices();
+    const ex = await mkExercise(s, 'Bench', 'reps', false, 80);
+    const routine = await s.routines.create('Heavy and light');
+    const heavy = await s.routines.addItem(routine.id, repsItem(ex.id, 2, 8, 90));
+    const light = await s.routines.addItem(routine.id, { ...repsItem(ex.id, 2, 8, 90), weight_kg: 50 });
+    await s.routines.groupSuperset([heavy.id, light.id], 2);
+    await state(s).startRoutine(routine.id);
+    renderSession(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /80 kg/ }));
+    const input = screen.getByRole('textbox', { name: 'Weight in kg' });
+    await user.clear(input);
+    await user.type(input, '85');
+    // The set ends without the box losing focus, as a hold that reaches its target does.
+    await act(() => state(s).completeReps(8));
+    expect(await screen.findByRole('button', { name: /50 kg/ })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Weight in kg' })).toBeNull();
+    expect((await s.db.routine_exercises.get(light.id))!.weight_kg).toBe(50);
+  });
 });
