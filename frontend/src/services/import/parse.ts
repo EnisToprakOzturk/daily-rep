@@ -10,7 +10,7 @@ export interface ImportItem {
   seconds: number | null;
   rest_seconds: number;
   superset: string | null;
-  weight_kg: number | null; // null = none given (keep the current weight)
+  weight_kg: number | null; // null = none given (use the exercise's own weight)
   per_side: boolean | null; // null = not given; only used when this import creates the exercise
   muscles: MuscleLevels; // empty = none given; only used for an exercise that has none
 }
@@ -134,19 +134,6 @@ function checkSupersets(name: string, items: ImportItem[], errors: string[]) {
   }
 }
 
-function checkWeights(routines: ImportRoutine[], errors: string[]) {
-  const seen = new Map<string, { name: string; weight: number }>();
-  for (const item of routines.flatMap((r) => r.items)) {
-    if (item.weight_kg === null) continue;
-    const prev = seen.get(nameKey(item.exercise));
-    if (!prev) seen.set(nameKey(item.exercise), { name: item.exercise, weight: item.weight_kg });
-    else if (prev.weight !== item.weight_kg) {
-      errors.push(`"${prev.name}" has two different weights (${prev.weight} and ${item.weight_kg} kg)`);
-      prev.weight = item.weight_kg; // report each extra conflict once
-    }
-  }
-}
-
 export function parseImport(text: string): ParseResult {
   const data = extract(text);
   if (!isObj(data)) return { ok: false, errors: [NOT_JSON] };
@@ -182,7 +169,6 @@ export function parseImport(text: string): ParseResult {
     checkSupersets(name, valid, errors);
     routines.push({ name, items: valid });
   });
-  if (errors.length === 0) checkWeights(routines, errors);
 
   if (errors.length > 0) return { ok: false, errors: errors.slice(0, MAX_ERRORS) };
   return { ok: true, doc: { routines }, warnings };

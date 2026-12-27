@@ -43,16 +43,20 @@ describe('importer.plan', () => {
     await db.exercises.add(pull);
     const plan = await importer().plan(docOf(['A', [it_('Pull ups', { weight_kg: 22.5 })]]), { 'pull ups': pull.id });
     expect(plan.newExercises).toEqual([]);
-    expect(plan.weightChanges).toEqual([{ exerciseId: pull.id, name: 'Pull-up', from: 20, to: 22.5 }]);
+    expect(plan.weightsLeftOut).toEqual([]);
   });
 
-  it('lists weight changes and ignores null or equal weights', async () => {
-    const a = ex('Pull-up', { weight_kg: 20 });
-    const b = ex('Dip', { weight_kg: 10 });
-    const c = ex('Row', { weight_kg: null });
-    await db.exercises.bulkAdd([a, b, c]);
-    const plan = await importer().plan(docOf(['A', [it_('Pull-up'), it_('Dip', { weight_kg: 10 }), it_('Row', { weight_kg: 5 })]]), {});
-    expect(plan.weightChanges).toEqual([{ exerciseId: c.id, name: 'Row', from: null, to: 5 }]);
+  it('leaves out weights for bodyweight moves and says so once per weight', async () => {
+    const own = ex('Pull-up');
+    await db.exercises.bulkAdd([own, ex('Dip', { weight_kg: 10 })]);
+    const doc = docOf(
+      ['A', [it_('Pull-up', { weight_kg: 10 }), it_('Pull-up', { weight_kg: 10 }), it_('Dip', { weight_kg: 15 })]],
+      ['B', [it_('Pull-up', { weight_kg: 0 })]],
+    );
+    expect((await importer().plan(doc, {})).weightsLeftOut).toEqual([{ name: 'Pull-up', kg: 10 }]);
+    // Also when the user picks the bodyweight move for a name the app didn't know.
+    const picked = await importer().plan(docOf(['A', [it_('Pull ups', { weight_kg: 5 })]]), { 'pull ups': own.id });
+    expect(picked.weightsLeftOut).toEqual([{ name: 'Pull-up', kg: 5 }]);
   });
 
   it('errors on kind conflict with an existing exercise', async () => {
@@ -110,7 +114,7 @@ describe('importer muscles', () => {
     expect(await db.exercises.get(pull.id)).toEqual(pull);
   });
 
-  it('fills blank muscles on moves the import uses, together with a new weight', async () => {
+  it('fills blank muscles on moves the import uses, and leaves their weight alone', async () => {
     const pull = ex('Pull-up', { weight_kg: 20 });
     const mine = ex('My row');
     const unused = ex('Dip');
@@ -119,7 +123,7 @@ describe('importer muscles', () => {
     const choices = { archer: mine.id };
     expect((await importer().plan(doc, choices)).muscleFills.map((f) => f.name)).toEqual(['Pull-up', 'My row']);
     await importer().apply(doc, choices);
-    expect(await db.exercises.get(pull.id)).toMatchObject({ weight_kg: 25, main_muscles: 'lats', helper_muscles: 'traps,biceps,forearms', _dirty: 1 });
+    expect(await db.exercises.get(pull.id)).toMatchObject({ weight_kg: 20, main_muscles: 'lats', helper_muscles: 'traps,biceps,forearms', _dirty: 1 });
     expect(await db.exercises.get(mine.id)).toMatchObject({ main_muscles: 'lats', helper_muscles: 'biceps', _dirty: 1 });
     expect(await db.exercises.get(unused.id)).toEqual(unused);
   });
@@ -186,10 +190,32 @@ describe('importer.apply', () => {
     expect(items[0].superset_group).toBe(items[1].superset_group);
     expect(items[2].superset_group).toBeNull();
     expect(items.every((i) => i._dirty === 1)).toBe(true);
-    expect(names.get(pull.id)).toMatchObject({ weight_kg: 22.5, _dirty: 1 });
+    expect(items.map((i) => i.weight_kg)).toEqual([10, 22.5, null]);
+    expect(names.get(pull.id)!.weight_kg).toBe(20);
     const dip = [...names.values()].find((e) => e.name === 'Dip')!;
     expect(dip).toMatchObject({ kind: 'reps', weight_kg: 10, notes: '', has_photo: false, _dirty: 1 });
     expect([...names.values()].find((e) => e.name === 'Plank')).toMatchObject({ kind: 'time', weight_kg: null });
+  });
+
+  it('saves weights on the new rows only', async () => {
+    const [bench, pullUp] = [ex('Bench', { weight_kg: 80 }), ex('Pull-up')];
+    const r = newRow<Routine>({ name: 'Mine', position: 0 });
+    const mine = newRow<RoutineExercise>({
+      routine_id: r.id, exercise_id: bench.id, position: 0, target_sets: 3, target_reps: 8, target_seconds: null,
+      rest_seconds: 90, superset_group: null, weight_kg: 80,
+    });
+    await db.exercises.bulkAdd([bench, pullUp]);
+    await db.routines.add(r);
+    await db.routine_exercises.add(mine);
+    const { routineIds } = await importer().apply(docOf(['A', [
+      it_('Bench', { weight_kg: 85 }), it_('Bench', { weight_kg: 50 }), it_('Bench'),
+      it_('Pull-up', { weight_kg: 10 }), it_('New lift', { weight_kg: 20 }), it_('New lift'),
+    ]]), {});
+    const rows = (await db.routine_exercises.where('routine_id').equals(routineIds[0]).toArray()).sort((a, b) => a.position - b.position);
+    expect(rows.map((x) => x.weight_kg)).toEqual([85, 50, 80, null, 20, 20]);
+    expect((await db.exercises.get(bench.id))!.weight_kg).toBe(80);
+    expect((await db.exercises.get(pullUp.id))!.weight_kg).toBeNull();
+    expect(await db.routine_exercises.get(mine.id)).toEqual(mine);
   });
 
   it('writes nothing when the plan has errors', async () => {

@@ -73,11 +73,22 @@ describe('buildAiExport', () => {
     expect(keysDeep(doc).filter((k) => /id$/.test(k))).toEqual([]);
     expect(doc.exercises).toEqual([{ name: 'Pull-up', kind: 'reps', weight_kg: 20, per_side: false, main_muscles: [], helper_muscles: [], notes: '' }]);
     expect(doc.routines).toEqual([{ name: 'Pull Day', exercises: [
-      { exercise: 'Pull-up', sets: 3, reps: 8, seconds: null, rest_seconds: 90, superset: null },
+      { exercise: 'Pull-up', sets: 3, reps: 8, seconds: null, rest_seconds: 90, superset: null, weight_kg: 20 },
     ] }]);
     expect(doc.history).toEqual([{ date: '2026-12-18', routine: 'Pull Day', duration_minutes: 30, sets: [
       { exercise: 'Pull-up', set: 1, reps: 8, seconds: null, right_seconds: null, weight_kg: 20 },
     ] }]);
+  });
+
+  it("exports each routine's own weight, and none for bodyweight moves", async () => {
+    const [bench, pullUp] = [ex('Bench', { weight_kg: 80 }), ex('Pull-up')];
+    const r = newRow<Routine>({ name: 'Light day', position: 0 });
+    await db.exercises.bulkAdd([bench, pullUp]);
+    await db.routines.add(r);
+    await db.routine_exercises.bulkAdd([item(r, bench, 0, { weight_kg: 60 }), item(r, pullUp, 1, { weight_kg: 10 })]);
+    const doc = await buildAiExport(db, NOW, 'UTC');
+    expect(doc.routines[0].exercises.map((x) => x.weight_kg)).toEqual([60, null]);
+    expect(AI_INSTRUCTIONS).toContain('are bodyweight: never give them a weight');
   });
 
   it('exports muscles and tells the AI every muscle name the app knows', async () => {

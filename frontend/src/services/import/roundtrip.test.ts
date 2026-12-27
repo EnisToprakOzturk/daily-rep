@@ -14,7 +14,7 @@ describe('export → import round trip', () => {
     const plank = await s.exercises.create({ name: 'Plank', kind: 'time', notes: '', has_photo: false });
     const r = await s.routines.create('Upper');
     const base = { target_sets: 3, target_reps: 8, target_seconds: null, rest_seconds: 60, superset_group: null };
-    const a = await s.routines.addItem(r.id, { exercise_id: pull.id, ...base });
+    const a = await s.routines.addItem(r.id, { exercise_id: pull.id, ...base, weight_kg: 25 });
     const b = await s.routines.addItem(r.id, { exercise_id: dip.id, ...base });
     await s.routines.addItem(r.id, { exercise_id: plank.id, ...base, target_reps: null, target_seconds: 45 });
     await s.routines.groupSuperset([a.id, b.id], 3);
@@ -27,12 +27,13 @@ describe('export → import round trip', () => {
     const plan = await s.importer.plan(parsed.doc, {});
     expect(plan.errors).toEqual([]);
     expect(plan.newExercises).toEqual([]);
-    expect(plan.weightChanges).toEqual([]);
+    expect(plan.weightsLeftOut).toEqual([]);
     const { routineIds } = await s.importer.apply(parsed.doc, {});
 
     const again = await buildAiExport(s.db, new Date(NOW), 'Europe/Istanbul');
     const copy = again.routines.find((x) => x.name === 'Upper (Dec 19)')!;
     expect(copy.exercises).toEqual(exported.routines[0].exercises);
+    expect(copy.exercises.map((x) => x.weight_kg)).toEqual([25, null, null]);
     expect(routineIds).toHaveLength(1);
   });
 });

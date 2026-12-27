@@ -54,12 +54,21 @@ describe('ImportScreen', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("That doesn't look like JSON from an AI chat.");
   });
 
-  it('shows saved name, new exercises and weight changes', async () => {
+  it('shows saved name and new exercises, and no weight changes', async () => {
     await setup();
     await paste(reply([item('Pull-up', { weight_kg: 22.5 }), item('Face pull')]));
     expect(await screen.findByText('"Pull Day" → saved as "Pull Day (Dec 19)"')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Match Face pull' })).toHaveValue('');
-    expect(screen.getByText('Pull-up 20 → 22.5 kg')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /weight/i })).toBeNull();
+  });
+
+  it('says when a weight for a bodyweight move is left out, and still imports', async () => {
+    const { s } = await setup();
+    await s.exercises.create({ name: 'Chin-up', kind: 'reps', notes: '', has_photo: false });
+    await paste(reply([item('Chin-up', { weight_kg: 10 })]));
+    expect(within(await screen.findByRole('list', { name: 'Weights left out' })).getByRole('listitem'))
+      .toHaveTextContent('Chin-up is bodyweight, so 10 kg was left out.');
+    expect(screen.getByRole('button', { name: 'Import' })).toBeEnabled();
   });
 
   it('shows the muscles of new moves, and of own moves that had none', async () => {
