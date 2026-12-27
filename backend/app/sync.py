@@ -28,9 +28,13 @@ def apply_sync(conn: Connection, req: SyncRequest, server_time: str,
         for row in rows:
             values = {**row.model_dump(), "server_updated_at": server_time}
             stmt = insert(table).values(**values)
+            updates = {k: stmt.excluded[k] for k in values if k != "id"}
+            if name == "routine_exercises":
+                # A phone on the previous version doesn't send the weight; its edit must not erase the saved one.
+                updates["weight_kg"] = func.coalesce(stmt.excluded.weight_kg, table.c.weight_kg)
             stmt = stmt.on_conflict_do_update(
                 index_elements=[table.c.id],
-                set_={k: stmt.excluded[k] for k in values if k != "id"},
+                set_=updates,
                 # Last writer wins by the client's updated_at; an older edit never overwrites a newer one.
                 where=stmt.excluded.updated_at > table.c.updated_at,
             )

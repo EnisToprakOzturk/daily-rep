@@ -78,12 +78,12 @@ def test_migration_adds_muscle_columns(settings, client):
     assert {"main_muscles", "helper_muscles"} <= cols
 
 
-def _db_at_0002_with_a_row(settings):
+def _db_at(settings, revision):
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
     cfg.set_main_option("sqlalchemy.url", f"sqlite:///{settings.db_path.as_posix()}")
     settings.db_path.parent.mkdir(parents=True, exist_ok=True)
-    command.upgrade(cfg, "0002")
+    command.upgrade(cfg, revision)
     _run(settings, "INSERT INTO exercises (id, name, kind, notes, has_photo, weight_kg, per_side, updated_at, server_updated_at)"
                    f" VALUES ('e1', 'Pull-up', 'reps', 'slow', 1, 12.5, 1, '{T}', '{T}')")
 
@@ -100,7 +100,7 @@ def _run(settings, sql):
 
 
 def test_muscle_migration_keeps_existing_rows(settings):
-    _db_at_0002_with_a_row(settings)
+    _db_at(settings, "0002")
     before = _run(settings, "SELECT * FROM exercises")[0]
     run_migrations(settings.db_path)
     # server_updated_at unmoved: otherwise every phone would pull every exercise again.
@@ -109,8 +109,25 @@ def test_muscle_migration_keeps_existing_rows(settings):
 
 def test_muscle_migration_finishes_after_being_cut_off_halfway(settings):
     # SQLite keeps the first ADD COLUMN if the PC loses power before the second.
-    _db_at_0002_with_a_row(settings)
+    _db_at(settings, "0002")
     _run(settings, "ALTER TABLE exercises ADD COLUMN main_muscles VARCHAR NOT NULL DEFAULT ''")
     run_migrations(settings.db_path)
     row = _run(settings, "SELECT * FROM exercises")[0]
     assert (row["name"], row["main_muscles"], row["helper_muscles"]) == ("Pull-up", "", "")
+
+
+def test_routine_weight_migration_keeps_rows_and_copies_nothing(settings):
+    _db_at(settings, "0003")
+    _run(settings, "INSERT INTO routine_exercises (id, routine_id, exercise_id, position, target_sets, target_reps,"
+                   f" rest_seconds, updated_at, server_updated_at) VALUES ('i1', 'r1', 'e1', 0, 3, 8, 90, '{T}', '{T}')")
+    before = _run(settings, "SELECT * FROM routine_exercises")[0]
+    run_migrations(settings.db_path)
+    # Null, not 12.5: the phone fills it in, so an edit made on an old phone is not lost.
+    assert _run(settings, "SELECT * FROM routine_exercises") == [{**before, "weight_kg": None}]
+
+
+def test_routine_weight_migration_runs_again_after_a_power_cut(settings):
+    _db_at(settings, "0003")
+    _run(settings, "ALTER TABLE routine_exercises ADD COLUMN weight_kg FLOAT")
+    run_migrations(settings.db_path)
+    assert _run(settings, "SELECT version_num FROM alembic_version")[0]["version_num"] == "0004"
