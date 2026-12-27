@@ -67,7 +67,7 @@ describe('buildExportViews', () => {
     const r = newRow<Routine>({ name: 'Pull Day', position: 0 });
     const item = newRow<RoutineExercise>({
       routine_id: r.id, exercise_id: a.id, position: 0, target_sets: 3, target_reps: 8, target_seconds: null,
-      rest_seconds: 90, superset_group: null,
+      rest_seconds: 90, superset_group: null, weight_kg: null,
     });
     const s = session('2026-11-10T08:00:00.000Z', '2026-11-10T08:30:00.000Z', { routine_id: r.id });
     await db.exercises.bulkAdd([a, b]);

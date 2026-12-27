@@ -5,7 +5,7 @@ A workout and habit tracker for your phone. No accounts, no cloud, no subscripti
 ## What it does
 
 - **Today:** tick habits, log activities, sleep and notes, and track bad habits. Shows streaks and a weekly workout goal (4 days; change it in Settings).
-- **Routines:** build routines and run workouts with rep sets, timed holds, per-side moves, weights, supersets, a rest timer with beeps, pause, skip, swap and undo.
+- **Routines:** build routines, each with its own weights, and run workouts with rep sets, timed holds, per-side moves, weights, supersets, a rest timer with beeps, pause, skip, swap and undo.
 - **Starter moves and example routines:** a new app opens with 38 common moves, each showing the muscles it works, and six routines for home or the gym to add with one tap.
 - **Muscle map:** tap a muscle to find moves for it, see what a routine covers and misses, and see what you trained after a workout.
 - **History and Progress:** week, month and year views, plus best sets and weight over time for each exercise.
@@ -135,7 +135,7 @@ Get a training review or a new plan from any AI chat, then import it straight in
 3. **Copy the AI's whole reply.**
 4. **In the app:** Settings → **Import routines** → paste → **Check** → review → **Import**.
 
-Imported routines are always added as **new** routines, so nothing you have is overwritten. You confirm any weight changes, and you can match unfamiliar exercise names to ones you already have.
+Imported routines are always added as **new** routines, so nothing you have is overwritten. You can match unfamiliar exercise names to ones you already have.
 
 More prompts, privacy notes and fixes for import errors: **[AI guide](docs/ai.md)**.
 

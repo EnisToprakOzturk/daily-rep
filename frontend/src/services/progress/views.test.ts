@@ -39,6 +39,29 @@ const weightedPlan: [Exercise, number, Partial<SetLog>[]][] = [
 ];
 const wpHistory = (): ExerciseHistory => histories(weightedPlan).hs.get(wp.id)!;
 
+describe('currentBucket across routines', () => {
+  const bench = ex('Bench', { weight_kg: 80 });
+  // Each entry: [day, routine id or null for a quick workout, kg]
+  const now = (...workouts: [number, string | null, number][]) => {
+    const sessions = workouts.map(([d, routine_id]) => ({ ...ses(d), routine_id }));
+    const sets = workouts.map(([, , weight_kg], i) => st(sessions[i], bench, { reps: 5, weight_kg }));
+    return currentBucket(buildHistories({ exercises: [bench], sessions, sets }).get(bench.id)!);
+  };
+  it('a light day does not hide the heavy one', () => {
+    expect(now([0, 'heavy', 80], [2, 'light', 60])).toBe(80);
+  });
+  it('a lower weight in the heavy routine counts at once', () => {
+    expect(now([0, 'heavy', 80], [2, 'light', 60], [7, 'heavy', 75])).toBe(75);
+  });
+  it('a routine drops out after 28 days', () => {
+    expect(now([0, 'heavy', 80], [28, 'light', 60])).toBe(80);
+    expect(now([0, 'heavy', 80], [29, 'light', 60])).toBe(60);
+  });
+  it('quick workouts count as one routine', () => {
+    expect(now([0, null, 80], [2, null, 60])).toBe(60);
+  });
+});
+
 describe('formatValue', () => {
   it('formats reps and holds', () => {
     expect(formatValue(12, 'reps')).toBe('12 reps');

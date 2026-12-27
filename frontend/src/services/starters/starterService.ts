@@ -228,12 +228,13 @@ export function createStarterService({ db, meta, clock, phoneOnly, syncFirst }: 
         const position = routines.reduce((max, r) => Math.max(max, r.position + 1), 0);
         const routine = newRow<Routine>({ name: example.name, position }, now);
         await db.routines.add(routine);
+        const kgOf = new Map((await db.exercises.toArray()).map((e) => [e.id, e.weight_kg ?? null]));
         await db.routine_exercises.bulkAdd(example.items.map(({ move, sets, target }, i) => {
           const timed = BY_KEY.get(move)!.kind === 'time';
           return newRow<RoutineExercise>({
             routine_id: routine.id, exercise_id: idOf.get(move)!, position: i, target_sets: sets,
             target_reps: timed ? null : target, target_seconds: timed ? target : null,
-            rest_seconds: example.rest, superset_group: null,
+            rest_seconds: example.rest, superset_group: null, weight_kg: kgOf.get(idOf.get(move)!) ?? null,
           }, now);
         }));
         return routine.id;

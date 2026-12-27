@@ -46,6 +46,9 @@ routine_exercises = Table(
     Column("target_seconds", Integer, nullable=True),
     Column("rest_seconds", Integer, nullable=False),
     Column("superset_group", String, nullable=True),
+    # Null = none saved yet, so the exercise's own weight counts. No check constraint: SQLite can't add one without
+    # rebuilding the table, and the phone checks the range.
+    Column("weight_kg", Float, nullable=True),
 )
 
 workout_sessions = Table(

@@ -6,6 +6,7 @@ import type { ExerciseChoice, ImportPlan } from '../../services/import/plan';
 import type { Exercise, Local } from '../../db/types';
 import { describeLevels } from '../../lib/muscles';
 import { logger } from '../../lib/logger';
+import { formatKg } from '../../lib/weight';
 import './ImportScreen.css';
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -121,11 +122,11 @@ export default function ImportScreen() {
           </>
         )}
 
-        {plan.weightChanges.length > 0 && (
+        {plan.weightsLeftOut.length > 0 && (
           <>
-            <h2>Weight changes</h2>
-            <ul className="import-group import-weights">
-              {plan.weightChanges.map((w) => <li key={w.exerciseId}>{`${w.name} ${w.from ?? 'none'} → ${w.to} kg`}</li>)}
+            <h2>Weights left out</h2>
+            <ul className="import-group" aria-label="Weights left out">
+              {plan.weightsLeftOut.map((w) => <li key={`${w.name}|${w.kg}`}>{`${w.name} is bodyweight, so ${formatKg(w.kg)} was left out.`}</li>)}
             </ul>
           </>
         )}
@@ -152,7 +153,7 @@ export default function ImportScreen() {
     <main className="import">
       <Link to="/settings" className="back-btn"><span className="chev" aria-hidden="true">‹</span>Back</Link>
       <h1>Import routines</h1>
-      <p className="muted">Paste the AI's whole reply. Each routine is added as a new one; nothing you have is changed except exercise weights, and muscles where none are set. You see both before importing.</p>
+      <p className="muted">Paste the AI's whole reply. Each routine is added as a new one; nothing you have is changed, except muscles where none are set. You see those before importing.</p>
       <textarea aria-label="The AI's reply" rows={12} value={text} onChange={(e) => setText(e.target.value)} />
       <button type="button" className="primary" disabled={!text.trim()} onClick={() => void check()}>Check</button>
       {parseErrors.length > 0 && (

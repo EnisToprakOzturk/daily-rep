@@ -99,7 +99,7 @@ export default function HoldView({ step, running }: { step: SessionStep; running
       {step.perSide && (
         <p className="session-side">{leftSeconds === null ? 'Left side' : 'Right side'}</p>
       )}
-      <WeightControl exerciseId={step.exerciseId} disabled={pending} />
+      <WeightControl step={step} disabled={pending} />
       {running ? (
         <>
           <HoldTimer target={step.targetSeconds} onTarget={finish} />

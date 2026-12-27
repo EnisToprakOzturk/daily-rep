@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { makeTestDb } from '../../../test/fixtures';
+import { bareRow, makeTestDb } from '../../../test/fixtures';
 import { createExerciseRepo } from './exerciseRepo';
+import { createRoutineRepo } from './routineRepo';
 import { NotFoundError } from '../../lib/errors';
 
 let db: ReturnType<typeof makeTestDb>;
@@ -76,5 +77,59 @@ describe('exerciseRepo', () => {
   });
   it('setPhoto on missing exercise throws NotFoundError', async () => {
     await expect(repo.setPhoto('nope', new Blob(['x']))).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe('exerciseRepo and routine weights', () => {
+  // A move used in one routine, whose row has no weight of its own yet.
+  async function used(name: string, weight_kg: number | null) {
+    const routines = createRoutineRepo(db);
+    const move = await repo.create({ ...f(name), weight_kg });
+    const r = await routines.create(`${name} day`);
+    const item = await routines.addItem(r.id, {
+      exercise_id: move.id, target_sets: 3, target_reps: 10, target_seconds: null, rest_seconds: 60, superset_group: null,
+    });
+    await bareRow(db, item.id);
+    return { id: move.id, row: async () => (await db.routine_exercises.get(item.id))! };
+  }
+
+  it('changing the starting weight leaves a row without a weight at what it showed', async () => {
+    const bench = await used('Bench', 80);
+    await repo.update(bench.id, { weight_kg: 85 });
+    expect((await bench.row()).weight_kg).toBe(80);
+  });
+  it('a weight kept that way loses to an edit made on another phone', async () => {
+    const bench = await used('Bench', 80);
+    const before = Date.parse((await bench.row()).updated_at);
+    await new Promise((r) => setTimeout(r, 5));
+    await repo.update(bench.id, { weight_kg: 85 });
+    expect(Date.parse((await bench.row()).updated_at)).toBe(before + 1);
+  });
+  it('making a bodyweight exercise weighted gives its rows the new weight', async () => {
+    const pullUp = await used('Pull-up', null);
+    await repo.update(pullUp.id, { weight_kg: 10 });
+    expect((await pullUp.row()).weight_kg).toBe(10);
+  });
+  it('an update that leaves the weight alone writes no routine rows', async () => {
+    const bench = await used('Bench', 80);
+    await repo.update(bench.id, { notes: 'slow', weight_kg: 80 });
+    expect((await bench.row())._dirty).toBe(0);
+  });
+  it('adoptStartingWeight replaces only a starting weight of 0, and moves no routine', async () => {
+    const curl = await used('Curl', 0);
+    await repo.adoptStartingWeight(curl.id, 12);
+    expect((await repo.get(curl.id)).weight_kg).toBe(12);
+    expect((await curl.row()).weight_kg).toBe(0);
+    await repo.adoptStartingWeight(curl.id, 14);
+    expect((await repo.get(curl.id)).weight_kg).toBe(12);
+  });
+  it('adoptStartingWeight leaves bodyweight and deleted moves alone', async () => {
+    const pullUp = await used('Pull-up', null);
+    await repo.adoptStartingWeight(pullUp.id, 14);
+    expect((await repo.get(pullUp.id)).weight_kg).toBeNull();
+    const gone = await used('Gone', 0);
+    await repo.remove(gone.id);
+    await repo.adoptStartingWeight(gone.id, 14);
+    expect((await db.exercises.get(gone.id))!.weight_kg).toBe(0);
   });
 });

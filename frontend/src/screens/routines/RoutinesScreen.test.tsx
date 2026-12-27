@@ -212,8 +212,8 @@ describe('RoutinesScreen', () => {
   });
 
   describe('weight', () => {
-    it("a weighted exercise's row edits that exercise's weight (comma decimals too)", async () => {
-      const { services, squat } = await seed();
+    it('a weighted row edits the weight of this routine only (comma decimals too)', async () => {
+      const { services, squat, a } = await seed();
       await services.exercises.update(squat.id, { weight_kg: 10 });
       renderScreen(services);
       const user = await openRoutine();
@@ -223,7 +223,8 @@ describe('RoutinesScreen', () => {
       await user.clear(kg);
       await user.type(kg, '12,5');
       await user.tab();
-      await vi.waitFor(async () => expect((await services.exercises.get(squat.id)).weight_kg).toBe(12.5));
+      await vi.waitFor(async () => expect((await services.db.routine_exercises.get(a.id))!.weight_kg).toBe(12.5));
+      expect((await services.exercises.get(squat.id)).weight_kg).toBe(10);
       expect(within(rowOf('Squat')).getByLabelText('Weight (kg)')).toHaveValue('12.5');
     });
 
@@ -234,8 +235,44 @@ describe('RoutinesScreen', () => {
       expect(within(await screen.findByRole('listitem', { name: 'Row' })).queryByLabelText('Weight (kg)')).toBeNull();
     });
 
+    it('the same move twice keeps two weights', async () => {
+      const { services, routine, squat, row, plank } = await seed();
+      await services.exercises.update(squat.id, { weight_kg: 80 });
+      const target = { target_sets: 3, target_reps: 10, target_seconds: null, rest_seconds: 90, superset_group: null };
+      await services.routines.addItem(routine.id, { exercise_id: squat.id, ...target });
+      expect([row.weight_kg, plank.weight_kg]).toEqual([null, null]);
+      renderScreen(services);
+      const user = await openRoutine();
+      const fields = () => screen.getAllByLabelText('Weight (kg)').map((f) => (f as HTMLInputElement).value);
+      await vi.waitFor(() => expect(fields()).toEqual(['80', '80']));
+      const second = screen.getAllByLabelText('Weight (kg)')[1];
+      await user.clear(second);
+      await user.type(second, '50');
+      await user.tab();
+      await vi.waitFor(async () => expect((await services.routines.get(routine.id)).items.map((i) => i.weight_kg)).toEqual([80, null, null, 50]));
+      await vi.waitFor(() => expect(fields()).toEqual(['80', '50']));
+    });
+
+    it('the first weight typed for a 0 kg move becomes its starting weight', async () => {
+      const { services, squat, a } = await seed();
+      await services.exercises.update(squat.id, { weight_kg: 0 });
+      const legs = await services.routines.create('Legs');
+      const otherItem = await services.routines.addItem(legs.id, {
+        exercise_id: squat.id, target_sets: 3, target_reps: 10, target_seconds: null, rest_seconds: 90, superset_group: null,
+      });
+      renderScreen(services);
+      const user = await openRoutine();
+      const kg = within(await screen.findByRole('listitem', { name: 'Squat' })).getByLabelText('Weight (kg)');
+      await user.clear(kg);
+      await user.type(kg, '12');
+      await user.tab();
+      await vi.waitFor(async () => expect((await services.exercises.get(squat.id)).weight_kg).toBe(12));
+      expect((await services.db.routine_exercises.get(a.id))!.weight_kg).toBe(12);
+      expect((await services.db.routine_exercises.get(otherItem.id))!.weight_kg).toBe(0);
+    });
+
     it('junk or blank weight reverts to the stored value and saves nothing', async () => {
-      const { services, squat } = await seed();
+      const { services, squat, a } = await seed();
       await services.exercises.update(squat.id, { weight_kg: 10 });
       renderScreen(services);
       const user = await openRoutine();
@@ -247,7 +284,7 @@ describe('RoutinesScreen', () => {
       await user.clear(kg);
       await user.tab();
       expect(kg).toHaveValue('10');
-      expect((await services.exercises.get(squat.id)).weight_kg).toBe(10);
+      expect((await services.db.routine_exercises.get(a.id))!.weight_kg).toBe(10);
     });
   });
 });

@@ -4,6 +4,7 @@ import { newRow, touch } from '../../db/rows';
 import { isLive } from '../../db/repos/live';
 import { ValidationError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
+import { effectiveWeight } from '../../lib/weight';
 import { musclesOf, toColumns, type MuscleLevels } from '../../lib/muscles';
 import { hasMuscles, starterFor } from '../starters/starterMuscles';
 import type { Clock } from '../timer';
@@ -15,7 +16,8 @@ export type ExerciseChoice = Record<string, string | null>;
 export interface ImportPlan {
   routines: { sourceName: string; savedName: string }[];
   newExercises: { key: string; name: string; kind: Exercise['kind']; weight_kg: number | null; per_side: boolean; levels: MuscleLevels }[];
-  weightChanges: { exerciseId: string; name: string; from: number | null; to: number }[];
+  /** Weights given for bodyweight exercises. Those stay bodyweight, so the review says what is dropped. */
+  weightsLeftOut: { name: string; kg: number }[];
   /** Exercises already in the library that have no muscles yet and get some. */
   muscleFills: { exerciseId: string; name: string; levels: MuscleLevels }[];
   errors: string[];
@@ -46,7 +48,7 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
 
     const errors: string[] = [];
     const newByKey = new Map<string, ImportPlan['newExercises'][number] & { kinds: Set<Exercise['kind']> }>();
-    const weightTo = new Map<string, number>();
+    const leftOut = new Map<string, ImportPlan['weightsLeftOut'][number]>();
     const fills = new Map<string, ImportPlan['muscleFills'][number]>();
 
     for (const item of doc.routines.flatMap((r) => r.items)) {
@@ -60,13 +62,9 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
             : `"${existing.name}" is a timed exercise but the AI gave reps`;
           if (!errors.includes(msg)) errors.push(msg);
         }
-        if (item.weight_kg !== null) {
-          const prev = weightTo.get(existing.id);
-          // Two import names can point at one exercise once the user picks a match.
-          if (prev !== undefined && prev !== item.weight_kg) {
-            errors.push(`"${existing.name}" gets two different weights (${prev} and ${item.weight_kg} kg)`);
-          }
-          weightTo.set(existing.id, item.weight_kg);
+        // 0 kg on a bodyweight move means the same thing, so there is nothing to tell.
+        if (item.weight_kg && (existing.weight_kg ?? null) === null) {
+          leftOut.set(`${existing.id}|${item.weight_kg}`, { name: existing.name, kg: item.weight_kg });
         }
         if (!hasMuscles(existing) && !fills.has(existing.id)) {
           const levels = levelsFor(existing, item.muscles);
@@ -86,10 +84,6 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
       if (entry.kinds.size > 1) errors.push(`"${entry.name}" is used with both reps and seconds`);
     }
 
-    const weightChanges = [...weightTo.entries()]
-      .map(([id, to]) => ({ exerciseId: id, name: byId.get(id)!.name, from: byId.get(id)!.weight_kg, to }))
-      .filter((w) => w.from !== w.to);
-
     const today = new Date(clock());
     const stamp = `${MONTHS[today.getMonth()]} ${today.getDate()}`;
     const taken = new Set((await db.routines.toArray()).filter(isLive).map((r) => r.name));
@@ -103,7 +97,7 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
     return {
       routines,
       newExercises: [...newByKey.values()].map(({ key, name, kind, weight_kg, per_side, levels }) => ({ key, name, kind, weight_kg, per_side, levels })),
-      weightChanges,
+      weightsLeftOut: [...leftOut.values()],
       muscleFills: [...fills.values()],
       errors,
     };
@@ -126,13 +120,10 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
         await db.exercises.add(row);
         idByKey.set(n.key, row.id);
       }
-      // One patch per exercise: a second write built from the same old row would undo the first.
-      const patches = new Map<string, Partial<Exercise>>();
-      for (const w of p.weightChanges) patches.set(w.exerciseId, { weight_kg: w.to });
-      for (const f of p.muscleFills) patches.set(f.exerciseId, { ...patches.get(f.exerciseId), ...toColumns(f.levels) });
-      for (const [id, patch] of patches) {
-        await db.exercises.put(touch(live.find((e) => e.id === id)!, patch, now));
+      for (const f of p.muscleFills) {
+        await db.exercises.put(touch(live.find((e) => e.id === f.exerciseId)!, toColumns(f.levels), now));
       }
+      const byId = new Map((await db.exercises.toArray()).map((e) => [e.id, e]));
 
       // Imported routines always go after the existing ones; nothing existing is touched.
       let position = (await db.routines.toArray()).filter(isLive).reduce((m, r) => Math.max(m, r.position + 1), 0);
@@ -147,10 +138,12 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
             if (!groups.has(item.superset)) groups.set(item.superset, crypto.randomUUID());
             group = groups.get(item.superset)!;
           }
+          const exercise = byId.get(idByKey.get(nameKey(item.exercise))!);
           return newRow<RoutineExercise>({
-            routine_id: routine.id, exercise_id: idByKey.get(nameKey(item.exercise))!, position: i,
+            routine_id: routine.id, exercise_id: exercise!.id, position: i,
             target_sets: item.sets, target_reps: item.reps, target_seconds: item.seconds,
             rest_seconds: item.rest_seconds, superset_group: group,
+            weight_kg: effectiveWeight(exercise, item),
           }, now);
         });
         await db.routine_exercises.bulkAdd(rows);
@@ -159,7 +152,7 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
       return ids;
     });
     logger.debug('importer.apply', 'imported routines', {
-      routines: routineIds.length, newExercises: p.newExercises.length, weightChanges: p.weightChanges.length,
+      routines: routineIds.length, newExercises: p.newExercises.length, weightsLeftOut: p.weightsLeftOut.length,
       muscleFills: p.muscleFills.length,
     });
     return { routineIds };

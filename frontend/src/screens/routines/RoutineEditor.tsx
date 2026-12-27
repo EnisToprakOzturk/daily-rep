@@ -142,8 +142,11 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
     }, { itemId: item.id });
   }
 
-  function updateWeight(exerciseId: string, kg: number) {
-    void run('save weight', () => exercises.update(exerciseId, { weight_kg: kg }), { exerciseId, kg });
+  function updateWeight(item: Item, kg: number) {
+    void run('save weight', async () => {
+      await routines.updateItem(item.id, { weight_kg: kg });
+      await exercises.adoptStartingWeight(item.exercise_id, kg);
+    }, { itemId: item.id, exerciseId: item.exercise_id, kg });
   }
 
   function removeItem(item: Item) {
@@ -213,7 +216,7 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
           return next;
         })}
         onChange={(patch) => updateItem(item, patch)}
-        onWeightChange={(kg) => updateWeight(item.exercise_id, kg)}
+        onWeightChange={(kg) => updateWeight(item, kg)}
         onMove={(d) => move(index, d)}
         onRemove={() => removeItem(item)} />
     );

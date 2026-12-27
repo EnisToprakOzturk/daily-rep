@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.clock import ServerClock
@@ -25,6 +26,14 @@ def set_log(id=None, **kw):
     row = {"id": id or uid(), "session_id": uid(), "exercise_id": uid(), "routine_exercise_id": None,
            "set_number": 1, "target_reps": 10, "target_seconds": None, "reps": 8, "duration_seconds": None,
            "rest_taken_seconds": 95, "completed_at": T1, "weight_kg": 12.5, "updated_at": T1, "deleted_at": None}
+    row.update(kw)
+    return row
+
+
+def routine_exercise(id=None, updated_at=T1, **kw):
+    row = {"id": id or uid(), "routine_id": uid(), "exercise_id": uid(), "position": 0, "target_sets": 3,
+           "target_reps": 8, "target_seconds": None, "rest_seconds": 90, "superset_group": None,
+           "updated_at": updated_at, "deleted_at": None}
     row.update(kw)
     return row
 
@@ -170,3 +179,18 @@ def test_muscles_round_trip(client):
     sync(client, {"exercises": [exercise(main_muscles="lats", helper_muscles="biceps,forearms")]})
     row = sync(client)["changes"]["exercises"][0]
     assert (row["main_muscles"], row["helper_muscles"]) == ("lats", "biceps,forearms")
+
+
+def test_routine_weight_round_trips(client):
+    sync(client, {"routine_exercises": [routine_exercise(weight_kg=62.5)]})
+    assert sync(client)["changes"]["routine_exercises"][0]["weight_kg"] == 62.5
+
+
+@pytest.mark.parametrize("extra", [{}, {"weight_kg": None}])
+def test_a_row_without_a_weight_keeps_the_saved_one(client, extra):
+    first = routine_exercise(weight_kg=60)
+    sync(client, {"routine_exercises": [first]})
+    old_phone = {k: v for k, v in first.items() if k != "weight_kg"}
+    sync(client, {"routine_exercises": [{**old_phone, "updated_at": T2, "target_reps": 12, **extra}]})
+    row = sync(client)["changes"]["routine_exercises"][0]
+    assert (row["target_reps"], row["weight_kg"]) == (12, 60)

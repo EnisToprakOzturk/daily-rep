@@ -13,7 +13,7 @@ const exMap = new Map<string, Exercise>([
 ]);
 
 const item = (p: Partial<RoutineExercise> & { id: string; exercise_id: string; position: number }): RoutineExercise => ({
-  routine_id: 'r1', target_sets: 3, target_reps: 8, target_seconds: null, rest_seconds: 60, superset_group: null, ...meta, ...p,
+  routine_id: 'r1', target_sets: 3, target_reps: 8, target_seconds: null, rest_seconds: 60, superset_group: null, weight_kg: null, ...meta, ...p,
 });
 
 const items = (): RoutineExercise[] => [

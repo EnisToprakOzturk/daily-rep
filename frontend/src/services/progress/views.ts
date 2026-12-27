@@ -13,6 +13,7 @@ const RECENT_LIMIT = 4;
 const GAINS_LIMIT = 3;
 const HOLD_STEP_S = 5;
 const RECENT_DAYS = 7;
+const CURRENT_DAYS = 28;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const live = (h: ExerciseHistory) => h.exercise.deleted_at === null;
@@ -28,11 +29,13 @@ export const bare = (value: number, kind: Exercise['kind']) => (kind === 'reps' 
 const bucketName = (bucket: number) => (bucket === BODYWEIGHT ? 'bodyweight' : formatKg(bucket));
 const atWeight = (text: string, bucket: number) => (bucket === BODYWEIGHT ? text : `${text} @ ${formatKg(bucket)}`);
 
-// The weight the owner is working at now: the heaviest set of their latest workout. Headlines and
-// trends only look at it, so moving up a weight never reads as a drop.
+// The weight the owner is working at now: the heaviest set among each routine's latest workout, so a light day doesn't
+// hide the heavy one. Headlines and trends only look at it, so moving up a weight never reads as a drop. Counted back
+// from the last workout and not from today, so a break from training changes nothing; a routine no longer done drops out.
 export function currentBucket(h: ExerciseHistory): number {
-  const last = h.workouts[h.workouts.length - 1];
-  return Math.max(...last.best.keys());
+  const last = new Date(h.workouts[h.workouts.length - 1].startedAt);
+  const latest = new Map(h.workouts.filter((w) => within(w.startedAt, last, CURRENT_DAYS)).map((w) => [w.routineId, w]));
+  return Math.max(...[...latest.values()].flatMap((w) => [...w.best.keys()]));
 }
 
 const atBucket = (h: ExerciseHistory, bucket: number) => h.workouts.filter((w) => w.best.has(bucket));

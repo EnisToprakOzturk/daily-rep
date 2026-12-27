@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeTestDb } from '../../../test/fixtures';
+import { createExerciseRepo } from './exerciseRepo';
 import { createRoutineRepo } from './routineRepo';
 import { NotFoundError, ValidationError } from '../../lib/errors';
 
@@ -106,5 +107,16 @@ describe('reorderRoutines', () => {
     await own.reorderRoutines([c.id, a.id, b.id]);
     expect((await own.list()).map((r) => r.name)).toEqual(['C', 'A', 'B']);
     expect((await own.list()).every((r) => r._dirty === 1)).toBe(true);
+  });
+});
+
+describe('routineRepo weights', () => {
+  it('addItem copies the exercise weight, and the same exercise twice keeps two weights', async () => {
+    const bench = await createExerciseRepo(db).create({ name: 'Bench', kind: 'reps', notes: '', has_photo: false, weight_kg: 80 });
+    const r = await repo.create('Push');
+    await repo.addItem(r.id, item(bench.id));
+    const second = await repo.addItem(r.id, item(bench.id));
+    await repo.updateItem(second.id, { weight_kg: 50 });
+    expect((await repo.get(r.id)).items.map((i) => i.weight_kg)).toEqual([80, 50]);
   });
 });

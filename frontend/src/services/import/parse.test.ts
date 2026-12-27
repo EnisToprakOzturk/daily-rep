@@ -103,9 +103,10 @@ describe('parseImport', () => {
       .toEqual(['Routine "Pull Day": superset "A" must have the same number of sets']);
   });
 
-  it('rejects conflicting weights for the same exercise', () => {
+  it('accepts different weights for the same exercise', () => {
     const text = doc([routine([item({ weight_kg: 20 })]), routine([item({ exercise: ' pull-UP ', weight_kg: 22.5 })], 'Other')]);
-    expect(errors(text)).toEqual(['"Pull-up" has two different weights (20 and 22.5 kg)']);
+    const r = parseImport(text);
+    expect(r.ok && r.doc.routines.map((x) => x.items[0].weight_kg)).toEqual([20, 22.5]);
   });
 
   it('warns on unknown fields', () => {

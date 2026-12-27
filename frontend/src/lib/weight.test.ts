@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatKg, parseKg, stepKg, withWeight } from './weight';
+import { effectiveWeight, formatKg, parseKg, stepKg, withWeight } from './weight';
 
 describe('formatKg', () => {
   it('drops a trailing .0 and keeps halves', () => {
@@ -50,5 +50,19 @@ describe('withWeight', () => {
     expect(withWeight('8 reps', null)).toBe('8 reps');
     expect(withWeight('8 reps', 0)).toBe('8 reps @ 0 kg');
     expect(withWeight('40s', 10)).toBe('40s @ 10 kg');
+  });
+});
+
+describe('effectiveWeight', () => {
+  it.each([
+    [{ weight_kg: 80 }, { weight_kg: 60 }, 60],
+    [{ weight_kg: 80 }, { weight_kg: 0 }, 0],
+    [{ weight_kg: 80 }, { weight_kg: null }, 80],
+    [{ weight_kg: 80 }, {}, 80], // saved before the field existed
+    [{ weight_kg: 80 }, null, 80],
+    [{ weight_kg: null }, { weight_kg: 60 }, null], // bodyweight never shows a weight
+    [null, { weight_kg: 60 }, null],
+  ])('effectiveWeight(%o, %o) is %s', (exercise, item, kg) => {
+    expect(effectiveWeight(exercise, item)).toBe(kg);
   });
 });

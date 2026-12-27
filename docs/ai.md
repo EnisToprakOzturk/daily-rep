@@ -11,8 +11,8 @@ Daily Rep can send your training to any AI chat assistant and bring new routines
 ## Step by step
 
 1. **Copy your data.** In the app: Settings → Your data → **Copy for AI**. It copies:
-   - your exercises, with their current weights and muscles
-   - your routines
+   - your exercises, with their starting weights and muscles
+   - your routines, with the weight you use in each
    - your workouts from the **last 8 weeks**
    - instructions telling the AI how to answer in a format the app can read
 
@@ -23,7 +23,7 @@ Daily Rep can send your training to any AI chat assistant and bring new routines
    - **Routines:** each one is added as a **new** routine named like `Pull Day (Dec 20)`. Your existing routines are never changed.
    - **New exercises:** names the AI used that aren't in your library. If one is just a different name for an exercise you have ("Pullup" vs "Pull-up"), pick yours from the list, so its history stays together. Otherwise it's created as a new exercise.
    - **Muscles:** new exercises show which muscles they work. If one of your exercises in the routine has none set, they're filled in under **Muscles added**. Muscles you've already set are never changed.
-   - **Weight changes:** if the AI suggests new weights, you see `old → new kg` before anything changes.
+   - **Weights left out:** if the AI gives a weight to one of your bodyweight exercises, that weight is dropped and you see which one. Ask for a separate exercise instead, like "Weighted pull-up".
 5. Tap **Import**. The new routines appear under Routines, ready to start.
 
 ## Things to ask
@@ -40,7 +40,7 @@ You can also just talk about your training without importing anything. The data 
 ## Good to know
 
 - **Privacy:** what you paste goes to that AI service: your exercises (with their notes), routines, 8 weeks of workouts and your time zone. Habits, sleep, daily notes and photos are **not** included. Use an AI service you trust.
-- **Weights:** one weight per exercise. If the AI changes it, that change applies in every routine that uses the exercise. That's how progressive overload works in the app.
+- **Weights:** each routine keeps its own weight for each exercise. The weights the AI gives apply only to the routines it adds; your existing routines keep theirs.
 - **Per-side exercises:** reps or seconds count for *each* side. The AI is told this.
 - **Which AI chat:** any one works. The instructions are inside the copied text, so the AI knows the format without you explaining it. If it answers without the routine code at the end, ask: *"Please end with the JSON in the format from my data."*
 
@@ -51,7 +51,6 @@ You can also just talk about your training without importing anything. The data 
 | "That doesn't look like JSON from an AI chat" | You copied only part of the reply. Copy the whole message and try again. |
 | "needs reps or seconds" / "give either reps or seconds, not both" | Ask the AI to fix that exercise. Every exercise needs exactly one of the two. |
 | "superset … must be next to each other" or "same number of sets" | Ask the AI to fix the superset. Paired exercises must be listed together, with equal sets. |
-| "… has two different weights" | The same exercise got two weights. Ask the AI to use one. |
 
 The quickest fix is usually to paste the error message back into the chat and ask for a corrected version.
 
@@ -66,7 +65,7 @@ The reply must contain one JSON object like this (written by `frontend/src/servi
     {
       "name": "Pull Day",
       "exercises": [
-        { "exercise": "Pull-up", "sets": 4, "reps": 8, "rest_seconds": 90, "superset": null, "weight_kg": 22.5 },
+        { "exercise": "Weighted pull-up", "sets": 4, "reps": 8, "rest_seconds": 90, "superset": null, "weight_kg": 22.5 },
         { "exercise": "Dead hang", "sets": 3, "seconds": 30, "rest_seconds": 60, "superset": null }
       ]
     }
@@ -80,6 +79,6 @@ The reply must contain one JSON object like this (written by `frontend/src/servi
 | `sets` | 1–20 |
 | `rest_seconds` | 0–900. Optional, defaults to 90. |
 | `superset` | The same letter on back-to-back exercises (at least 2, next to each other, same sets), or `null`. |
-| `weight_kg` | 0–1000. Optional: leave it out to keep the current weight. |
+| `weight_kg` | 0–1000. Optional, and only for this routine: leave it out to use the exercise's starting weight. Left out for bodyweight exercises. |
 | `per_side` | Optional `true`, only used when the import creates a new exercise. |
 | `main_muscles`, `helper_muscles` | Optional lists, used only for exercises with no muscles set. A starter move's own muscles win over these. Names: `traps`, `shoulders`, `chest`, `biceps`, `triceps`, `forearms`, `abs`, `obliques`, `lats`, `lower_back`, `glutes`, `quads`, `hamstrings`, `calves`. Others are skipped with a warning. |

@@ -47,6 +47,7 @@ class RoutineExerciseRow(_Row):
     target_seconds: int | None
     rest_seconds: int
     superset_group: str | None
+    weight_kg: float | None = None
 
 
 class WorkoutSessionRow(_Row):

@@ -19,6 +19,17 @@ function setup(phoneOnly = true) {
 beforeEach(() => { vi.spyOn(console, 'log').mockImplementation(() => {}); });
 
 describe('addExample', () => {
+  it("rows take the weight of the user's own move, 0 for a new gym move, none for bodyweight", async () => {
+    const s = setup();
+    await s.own('Bench press', { weight_kg: 70 });
+    const push = await s.moves(await s.starters.addExample('gym_push'));
+    expect(push.map(({ move, item }) => [move.name, item.weight_kg])).toEqual([
+      ['Bench press', 70], ['Overhead press', 0], ['Incline dumbbell press', 0], ['Lateral raise', 0], ['Triceps pushdown', 0],
+    ]);
+    const body = await s.moves(await s.starters.addExample('full_body'));
+    expect(body.every(({ item }) => item.weight_kg === null)).toBe(true);
+  });
+
   it('adds the routine last, with sets, targets and rest, and creates missing moves', async () => {
     const s = setup();
     await s.routines.create('Mine');

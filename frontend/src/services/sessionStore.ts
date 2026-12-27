@@ -4,14 +4,14 @@ import type { createRoutineRepo } from '../db/repos/routineRepo';
 import type { createExerciseRepo } from '../db/repos/exerciseRepo';
 import type { createHabitRepo } from '../db/repos/habitRepo';
 import type { createMetaRepo, Settings } from '../db/repos/metaRepo';
-import type { Exercise, ISO } from '../db/types';
+import type { Exercise, ISO, Local, RoutineExercise } from '../db/types';
 import { buildSteps, type SessionStep } from './sequencer';
 import { DEFAULT_WEEKLY_GOAL } from './streaks';
 import { extendRest as extendRestBy, holdPhase, restRemainingMs, type Clock, type Hold, type Rest } from './timer';
 import { toLocalDate } from '../lib/dates';
 import { EmptyRoutineError, MissingExerciseError, NotFoundError, SwapTargetRequiredError, ValidationError } from '../lib/errors';
 import { logger } from '../lib/logger';
-import { isValidKg, MAX_WEIGHT_KG } from '../lib/weight';
+import { effectiveWeight, isValidKg, MAX_WEIGHT_KG } from '../lib/weight';
 
 export type SessionRepo = ReturnType<typeof createSessionRepo>;
 export type RoutineRepo = ReturnType<typeof createRoutineRepo>;
@@ -58,6 +58,9 @@ export interface SessionData {
   pausedMs: number;
   // Seconds held on the LEFT side of a per-side timed set while the right side is still to do; null otherwise.
   leftSeconds: number | null;
+  // The weight on screen and the step it belongs to; the set saves exactly this, whatever a sync changes meanwhile.
+  // Not in ActiveSession: a reopened app reads it again. kg null = bodyweight.
+  weight: { step: SessionStep; kg: number | null } | null;
 }
 
 // True in the rest that directly follows a logged set: the only time "Undo set" is offered.
@@ -70,7 +73,10 @@ export interface SessionActions {
   startQuick(): Promise<void>;
   pickQuickExercise(exerciseId: string): Promise<void>;
   completeReps(reps: number): Promise<void>;
-  // Writes straight to the exercise row: a mid-workout change carries to later sets and the next workout.
+  // Reads the current step's weight for the screen. Does nothing when it is already there.
+  loadWeight(): Promise<void>;
+  // Writes straight to the routine row, so a mid-workout change carries to later sets and the next time this routine
+  // is done. Quick workouts and swapped-in moves have no row: there it changes the exercise's own weight.
   setWeight(kg: number): Promise<void>;
   startHold(): void;
   stopHold(): Promise<void>;
@@ -123,7 +129,7 @@ export const DEFAULT_SETTINGS: Settings = { holdCountdown: 3, quickRestSeconds: 
 const IDLE: SessionData = {
   mode: 'idle', sessionId: null, steps: [], index: 0, rest: null, hold: null,
   lastSetId: null, lastSetIndex: null, quick: false, prevMode: null, loggedSetCount: 0, endedAt: null,
-  pausedAt: null, pausedMs: 0, leftSeconds: null,
+  pausedAt: null, pausedMs: 0, leftSeconds: null, weight: null,
 };
 
 const ACTIVE_MODES: readonly Mode[] = ['set', 'hold', 'rest', 'pick-exercise'];
@@ -229,19 +235,44 @@ export function createSessionStore(deps: SessionDeps) {
       logger.debug('sessionStore.writeRestTaken', 'rest ended', { lastSetId, restTaken });
     }
 
-    // WHY: weight writes are chained so fast +/+ taps land in order, and logSet waits for the
-    // chain so a Done set right after a tap logs the weight on screen, not the previous one.
+    // WHY: weight writes are chained so fast +/+ taps land in order, and reading waits for the chain so the next set
+    // never starts from the previous weight.
     let weightWrites: Promise<void> = Promise.resolve();
 
-    // The exercise row holds the current weight (setWeight writes it there).
-    async function currentWeight(exerciseId: string): Promise<number | null> {
+    // The routine row that holds this step's weight. Null when the exercise's own weight counts: quick workouts,
+    // swapped-in moves, and rows deleted meanwhile by another phone.
+    async function weightRow(step: SessionStep): Promise<Local<RoutineExercise> | null> {
+      if (step.routineExerciseId === null) return null;
+      const row = await routines.findItem(step.routineExerciseId);
+      return row && row.exercise_id === step.exerciseId ? row : null;
+    }
+
+    async function readWeight(step: SessionStep): Promise<number | null> {
       await weightWrites;
       try {
-        return (await exercises.get(exerciseId)).weight_kg ?? null;
+        return effectiveWeight(await exercises.get(step.exerciseId), await weightRow(step));
       } catch (err) {
         // An exercise deleted mid-workout must not lose the set; it just has no weight to record.
         if (err instanceof NotFoundError) return null;
         throw err;
+      }
+    }
+
+    async function writeWeight(step: SessionStep, kg: number): Promise<void> {
+      const row = await weightRow(step);
+      if (row) await routines.updateItem(row.id, { weight_kg: kg });
+      else await exercises.update(step.exerciseId, { weight_kg: kg });
+    }
+
+    // Here and not in setWeight: stepping from 0 up to 60 would otherwise save the first tap, 2.5.
+    async function adoptStartingWeight(exerciseId: string, kg: number | null): Promise<void> {
+      if (kg === null || kg <= 0) return;
+      try {
+        await weightWrites;
+        await exercises.adoptStartingWeight(exerciseId, kg);
+      } catch (err) {
+        // The set is saved already; a missing starting weight only means typing it once more.
+        logger.error('sessionStore.adoptStartingWeight', err, { exerciseId, kg });
       }
     }
 
@@ -255,7 +286,8 @@ export function createSessionStore(deps: SessionDeps) {
       const isFinal = ending || (!quick && index === steps.length - 1);
       // Superset partners (rest 0) are back to back: record an explicit 0 rather than "unknown".
       const skipsRest = !quick && !isFinal && step.restAfterSeconds === 0;
-      const weightKg = await currentWeight(step.exerciseId);
+      const shown = get().weight;
+      const weightKg = shown?.step === step ? shown.kg : await readWeight(step);
       const completedAt = clock();
       const fields: SetFields = {
         session_id: sessionId!,
@@ -272,6 +304,7 @@ export function createSessionStore(deps: SessionDeps) {
         right_duration_seconds: performed.right_duration_seconds ?? null,
       };
       const row = await sessions.addSet(fields);
+      await adoptStartingWeight(step.exerciseId, weightKg);
 
       let mode: Mode;
       let rest: Rest | null = null;
@@ -391,14 +424,23 @@ export function createSessionStore(deps: SessionDeps) {
         await logSet({ reps, duration_seconds: null });
       }),
 
-      // Not exclusive(): it must work while a hold is running, and it touches only the exercise row.
+      loadWeight: async () => {
+        const step = get().steps[get().index];
+        if (!step || get().weight?.step === step) return;
+        const kg = await readWeight(step);
+        // Checked again: a tap on + or the next set may have come first, and they know better.
+        if (get().steps[get().index] === step && get().weight?.step !== step) set({ weight: { step, kg } });
+      },
+
+      // Not exclusive(): it must work while a hold is running, and it touches only the weight.
       setWeight: async (kg) => {
         requireMode('setWeight', ['set', 'hold']);
         if (!isValidKg(kg)) throw new ValidationError(`setWeight(): kg must be between 0 and ${MAX_WEIGHT_KG}, got ${kg}`);
-        const { exerciseId } = currentStep('setWeight');
+        const step = currentStep('setWeight');
+        set({ weight: { step, kg } });
         const write = weightWrites.then(async () => {
-          await exercises.update(exerciseId, { weight_kg: kg });
-          logger.debug('sessionStore.setWeight', 'weight changed', { exerciseId, kg });
+          await writeWeight(step, kg);
+          logger.debug('sessionStore.setWeight', 'weight changed', { exerciseId: step.exerciseId, item: step.routineExerciseId, kg });
         });
         // The chain swallows failures so one bad write can't block every later set; the caller still sees it.
         weightWrites = write.catch(() => {});

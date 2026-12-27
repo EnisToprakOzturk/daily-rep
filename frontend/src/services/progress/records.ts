@@ -32,6 +32,7 @@ export interface ProgressInput { exercises: Exercise[]; sessions: WorkoutSession
 
 export interface WorkoutEntry {
   sessionId: string;
+  routineId: string | null; // null = quick workout
   startedAt: ISO;
   best: Map<number, number>; // bucket -> best set value in this workout
   heaviest: number | null; // heaviest bucket > 0, or null for a bodyweight-only workout
@@ -75,7 +76,7 @@ export function buildHistories(input: ProgressInput, opts: { includeSessionId?: 
     entries.set(exercise.id, perSession);
     const session = counted[order.get(set.session_id)!];
     const entry = perSession.get(session.id)
-      ?? { sessionId: session.id, startedAt: session.started_at, best: new Map(), heaviest: null, total: 0 };
+      ?? { sessionId: session.id, routineId: session.routine_id, startedAt: session.started_at, best: new Map(), heaviest: null, total: 0 };
     perSession.set(session.id, entry);
     const bucket = bucketOf(set.weight_kg);
     entry.best.set(bucket, Math.max(entry.best.get(bucket) ?? 0, value));

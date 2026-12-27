@@ -967,6 +967,17 @@ describe('sessionStore — skip set', () => {
   });
 });
 
+const rowKg = async (id: string) => (await db.routine_exercises.get(id))!.weight_kg;
+const ownKg = async (id: string) => (await deps.exercises.get(id)).weight_kg;
+const kgs = async (store: ReturnType<typeof createSessionStore>) =>
+  (await setsInOrder(store.getState().sessionId!)).map((x) => x.weight_kg);
+const target = { target_sets: 2, target_reps: 10, target_seconds: null, rest_seconds: 60, superset_group: null };
+// The same exercise in a second routine.
+async function other(exerciseId: string) {
+  const r = await deps.routines.create('Other');
+  return (await deps.routines.addItem(r.id, { ...target, exercise_id: exerciseId })).id;
+}
+
 describe('sessionStore — weight', () => {
   it("completeReps logs the exercise's weight_kg", async () => {
     await deps.exercises.update(ids.pushups, { weight_kg: 10 });
@@ -985,7 +996,7 @@ describe('sessionStore — weight', () => {
     expect(set.weight_kg).toBeNull();
   });
 
-  it('setWeight updates the exercise default and the next set logs it', async () => {
+  it('setWeight changes the routine row and the next set logs it', async () => {
     await deps.exercises.update(ids.pushups, { weight_kg: 10 });
     const store = createSessionStore(deps);
     await store.getState().startRoutine(mainRoutine);
@@ -993,7 +1004,7 @@ describe('sessionStore — weight', () => {
     await store.getState().completeReps(8);
     const [set] = await lastSets(store.getState().sessionId!);
     expect(set.weight_kg).toBe(12.5);
-    expect((await deps.exercises.get(ids.pushups)).weight_kg).toBe(12.5);
+    expect(await rowKg(items.push)).toBe(12.5);
   });
 
   it('setWeight during a hold is logged by stopHold', async () => {
@@ -1018,7 +1029,7 @@ describe('sessionStore — weight', () => {
     await store.getState().completeReps(8);
     expect(store.getState().mode).toBe('rest');
     await expect(store.getState().setWeight(12.5)).rejects.toThrow(/setWeight/);
-    expect((await deps.exercises.get(ids.pushups)).weight_kg).toBe(10);
+    expect(await rowKg(items.push)).toBe(10);
   });
 
   it('a set logged right after an un-awaited setWeight uses the new weight (fast taps)', async () => {
@@ -1030,7 +1041,7 @@ describe('sessionStore — weight', () => {
     await store.getState().completeReps(8);
     const [set] = await lastSets(store.getState().sessionId!);
     expect(set.weight_kg).toBe(15);
-    expect((await deps.exercises.get(ids.pushups)).weight_kg).toBe(15);
+    expect(await rowKg(items.push)).toBe(15);
   });
 
   it('logs weight_kg null when the exercise was deleted mid-workout', async () => {
@@ -1127,5 +1138,138 @@ describe('sessionStore — undo last set', () => {
     await second.getState().undoLastSet();
     expect(second.getState()).toMatchObject({ mode: 'set', index: 0, loggedSetCount: 0 });
     expect(await lastSets(first.getState().sessionId!)).toEqual([]);
+  });
+});
+
+describe('sessionStore — a weight per routine', () => {
+  it('a weight change stays in this routine', async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 10 });
+    const otherItem = await other(ids.pushups);
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().setWeight(12.5);
+    expect([await rowKg(items.push), await rowKg(otherItem), await ownKg(ids.pushups)]).toEqual([12.5, 10, 10]);
+  });
+
+  it('a quick workout reads and writes the starting weight', async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 10 });
+    const store = createSessionStore(deps);
+    await store.getState().startQuick();
+    await store.getState().pickQuickExercise(ids.pushups);
+    await store.getState().loadWeight();
+    expect(store.getState().weight!.kg).toBe(10);
+    await store.getState().setWeight(15);
+    await store.getState().completeReps(8);
+    expect([await kgs(store), await ownKg(ids.pushups), await rowKg(items.push)]).toEqual([[15], 15, 10]);
+  });
+
+  it("a swapped-in move uses its own weight and leaves the routine's alone", async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 10 });
+    await deps.exercises.update(ids.dips, { weight_kg: 30 });
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().loadWeight();
+    await store.getState().swap(ids.dips, 'set');
+    await store.getState().loadWeight();
+    expect(store.getState().weight!.kg).toBe(30);
+    await store.getState().setWeight(32.5);
+    await store.getState().completeReps(8);
+    expect([await kgs(store), await ownKg(ids.dips), await rowKg(items.push), await rowKg(items.dips)]).toEqual([[32.5], 32.5, 10, 30]);
+  });
+
+  it('saves the weight on screen even when a sync changes the row meanwhile', async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 10 });
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().loadWeight();
+    await deps.routines.updateItem(items.push, { weight_kg: 70 });
+    await store.getState().completeReps(8);
+    expect(await kgs(store)).toEqual([10]);
+    await store.getState().nextSet();
+    await store.getState().loadWeight();
+    expect(store.getState().weight!.kg).toBe(70);
+  });
+
+  it('saves the weight on screen when the row is deleted, then falls back to the starting weight', async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 80 });
+    await deps.routines.updateItem(items.push, { weight_kg: 60 });
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().loadWeight();
+    await deps.routines.removeItem(items.push);
+    await store.getState().completeReps(8);
+    now += 90_000;
+    await store.getState().nextSet();
+    await store.getState().completeReps(8);
+    expect(await kgs(store)).toEqual([60, 80]);
+  });
+
+  it('a set done before the weight has loaded saves the routine weight', async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 80 });
+    await deps.routines.updateItem(items.push, { weight_kg: 60 });
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().completeReps(8);
+    expect(await kgs(store)).toEqual([60]);
+  });
+
+  it('a tap made while the weight is loading is not overwritten', async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 10 });
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    const loading = store.getState().loadWeight();
+    const saving = store.getState().setWeight(12.5);
+    await Promise.all([loading, saving]);
+    expect(store.getState().weight!.kg).toBe(12.5);
+  });
+
+  it('stepping up from 0 saves the logged weight as the starting weight, not the first tap', async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 0 });
+    const otherItem = await other(ids.pushups);
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().setWeight(2.5);
+    await store.getState().setWeight(60);
+    expect(await ownKg(ids.pushups)).toBe(0);
+    await store.getState().completeReps(8);
+    expect([await ownKg(ids.pushups), await rowKg(otherItem)]).toEqual([60, 0]);
+  });
+
+  it('a failure to save the starting weight never loses the set', async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 0 });
+    vi.spyOn(deps.exercises, 'adoptStartingWeight').mockRejectedValue(new Error('disk full'));
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().setWeight(60);
+    await store.getState().completeReps(8);
+    expect([await kgs(store), store.getState().mode]).toEqual([[60], 'rest']);
+  });
+
+  it('a reopened app shows the changed weight', async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 10 });
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(mainRoutine);
+    await store.getState().setWeight(12.5);
+    const reopened = createSessionStore(makeDeps());
+    await reopened.getState().resume();
+    await reopened.getState().loadWeight();
+    expect(reopened.getState().weight!.kg).toBe(12.5);
+  });
+
+  it('the same exercise twice in a superset alternates its weights', async () => {
+    await deps.exercises.update(ids.pushups, { weight_kg: 80 });
+    const r = await deps.routines.create('Heavy and light');
+    const heavy = await deps.routines.addItem(r.id, { ...target, exercise_id: ids.pushups });
+    const light = await deps.routines.addItem(r.id, { ...target, exercise_id: ids.pushups, weight_kg: 50 });
+    await deps.routines.groupSuperset([heavy.id, light.id], 2);
+    const store = createSessionStore(deps);
+    await store.getState().startRoutine(r.id);
+    for (let i = 0; i < 4; i++) {
+      now += 60_000;
+      if (store.getState().mode === 'rest') await store.getState().nextSet();
+      await store.getState().loadWeight();
+      await store.getState().completeReps(8);
+    }
+    expect(await kgs(store)).toEqual([80, 50, 80, 50]);
   });
 });

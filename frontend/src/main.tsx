@@ -8,6 +8,7 @@ import { logger } from './lib/logger';
 import { startForegroundSync } from './services/foregroundSync';
 import { trackViewportGap } from './lib/viewportGap';
 import { seedAfterSync } from './services/starters/seedAfterSync';
+import { fillWeights } from './db/repos/routineWeights';
 import { expirePreRestore } from './services/backup/restore';
 
 async function boot(): Promise<void> {
@@ -27,6 +28,12 @@ async function boot(): Promise<void> {
   }
 
   if (services.phoneOnly) {
+    try {
+      // With a PC the sync does this, after it has brought the PC's newer weights.
+      await fillWeights(services.db);
+    } catch (err) {
+      logger.error('boot.fillWeights', err);
+    }
     try {
       // Before the first render, so a new phone never shows an empty list. Its own try: a failure must not stop the app opening.
       await services.starters.seedIfNew();

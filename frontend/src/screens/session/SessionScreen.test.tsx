@@ -1152,15 +1152,16 @@ describe('SessionScreen — weight', () => {
     const s = newServices();
     const ex = await mkExercise(s, 'Weighted pull-ups', kind, false, weight);
     const routine = await s.routines.create('Pull day');
-    await s.routines.addItem(routine.id, kind === 'reps'
+    const item = await s.routines.addItem(routine.id, kind === 'reps'
       ? repsItem(ex.id, 3, 8, 90)
       : { exercise_id: ex.id, target_sets: 2, target_reps: null, target_seconds: 20, rest_seconds: 60, superset_group: null });
     await state(s).startRoutine(routine.id);
-    return { s, ex };
+    const rowKg = async () => (await s.db.routine_exercises.get(item.id))!.weight_kg;
+    return { s, ex, item, rowKg };
   }
 
   it('weighted set shows the weight; + then Log reps logs 12.5 and the next set starts at 12.5', async () => {
-    const { s, ex } = await seedWeighted('reps', 10);
+    const { s, rowKg } = await seedWeighted('reps', 10);
     renderSession(s);
     const group = await screen.findByRole('group', { name: 'Weight' });
     expect(group).toHaveTextContent('10 kg');
@@ -1173,11 +1174,11 @@ describe('SessionScreen — weight', () => {
     expect(await screen.findByRole('group', { name: 'Weight' })).toHaveTextContent('12.5 kg');
     const [set] = await s.sessions.setsFor(state(s).sessionId!);
     expect(set.weight_kg).toBe(12.5);
-    expect((await s.exercises.get(ex.id)).weight_kg).toBe(12.5);
+    expect(await rowKg()).toBe(12.5);
   });
 
   it('− stops at 0 kg', async () => {
-    const { s, ex } = await seedWeighted('reps', 2.5);
+    const { s, rowKg } = await seedWeighted('reps', 2.5);
     renderSession(s);
     const group = await screen.findByRole('group', { name: 'Weight' });
     const user = userEvent.setup();
@@ -1185,11 +1186,11 @@ describe('SessionScreen — weight', () => {
     await user.click(minus);
     expect(group).toHaveTextContent('0 kg');
     expect(minus).toBeDisabled();
-    await vi.waitFor(async () => expect((await s.exercises.get(ex.id)).weight_kg).toBe(0));
+    await vi.waitFor(async () => expect(await rowKg()).toBe(0));
   });
 
   it('tap the weight to type a value; invalid input reverts', async () => {
-    const { s, ex } = await seedWeighted('reps', 12.5);
+    const { s, rowKg } = await seedWeighted('reps', 12.5);
     renderSession(s);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /12\.5 kg/ }));
@@ -1197,14 +1198,14 @@ describe('SessionScreen — weight', () => {
     await user.clear(input);
     await user.type(input, '17.5{Enter}');
     expect(screen.getByRole('group', { name: 'Weight' })).toHaveTextContent('17.5 kg');
-    await vi.waitFor(async () => expect((await s.exercises.get(ex.id)).weight_kg).toBe(17.5));
+    await vi.waitFor(async () => expect(await rowKg()).toBe(17.5));
 
     await user.click(screen.getByRole('button', { name: /17\.5 kg/ }));
     const again = screen.getByRole('textbox', { name: 'Weight in kg' });
     await user.clear(again);
     await user.type(again, 'abc{Enter}');
     expect(screen.getByRole('group', { name: 'Weight' })).toHaveTextContent('17.5 kg');
-    expect((await s.exercises.get(ex.id)).weight_kg).toBe(17.5);
+    expect(await rowKg()).toBe(17.5);
   });
 
   it('unweighted exercise shows no weight control', async () => {
@@ -1222,5 +1223,49 @@ describe('SessionScreen — weight', () => {
     await user.click(screen.getByRole('button', { name: 'Start hold' }));
     await screen.findByRole('timer');
     expect(screen.getByRole('group', { name: 'Weight' })).toHaveTextContent('5 kg');
+  });
+
+  it('shows the routine weight, not the starting weight', async () => {
+    const { s, item } = await seedWeighted('reps', 80);
+    await s.routines.updateItem(item.id, { weight_kg: 60 });
+    renderSession(s);
+    expect(await screen.findByRole('group', { name: 'Weight' })).toHaveTextContent('60 kg');
+  });
+
+  it('a bodyweight move shows no weight even when its row holds one', async () => {
+    const { s, item } = await seedWeighted('reps', null);
+    await s.routines.updateItem(item.id, { weight_kg: 60 });
+    renderSession(s);
+    expect(await screen.findByRole('heading', { name: 'Weighted pull-ups' })).toBeInTheDocument();
+    await vi.waitFor(() => expect(state(s).weight?.kg).toBeNull());
+    expect(screen.queryByRole('group', { name: 'Weight' })).toBeNull();
+  });
+
+  it('says so when the weight cannot be loaded', async () => {
+    const { s } = await seedWeighted('reps', 80);
+    vi.spyOn(s.exercises, 'get').mockRejectedValue(new Error('disk full'));
+    renderSession(s);
+    expect(await screen.findByText('Could not load weight')).toBeInTheDocument();
+  });
+
+  it('a half-typed weight does not move to the next move of a superset', async () => {
+    const s = newServices();
+    const ex = await mkExercise(s, 'Bench', 'reps', false, 80);
+    const routine = await s.routines.create('Heavy and light');
+    const heavy = await s.routines.addItem(routine.id, repsItem(ex.id, 2, 8, 90));
+    const light = await s.routines.addItem(routine.id, { ...repsItem(ex.id, 2, 8, 90), weight_kg: 50 });
+    await s.routines.groupSuperset([heavy.id, light.id], 2);
+    await state(s).startRoutine(routine.id);
+    renderSession(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /80 kg/ }));
+    const input = screen.getByRole('textbox', { name: 'Weight in kg' });
+    await user.clear(input);
+    await user.type(input, '85');
+    // The set ends without the box losing focus, as a hold that reaches its target does.
+    await act(() => state(s).completeReps(8));
+    expect(await screen.findByRole('button', { name: /50 kg/ })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Weight in kg' })).toBeNull();
+    expect((await s.db.routine_exercises.get(light.id))!.weight_kg).toBe(50);
   });
 });

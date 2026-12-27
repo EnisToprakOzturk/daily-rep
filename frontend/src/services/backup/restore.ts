@@ -1,5 +1,6 @@
 import type { DailyRepDB } from '../../db/database';
 import type { createMetaRepo } from '../../db/repos/metaRepo';
+import { effectiveWeight } from '../../lib/weight';
 import { fillDefaults } from '../sync/syncService';
 import { base64ToBlob, buildBackup, BACKUP_FORMAT, DATA_TABLES, type BackupFile } from './backupFile';
 
@@ -68,6 +69,7 @@ async function replaceAll(db: DailyRepDB, meta: MetaRepo, backup: BackupFile, ex
   // Decoded before the transaction: Dexie ends a transaction that awaits anything but its own tables.
   const photos = backup.photos.map((p) => ({ exercise_id: p.exercise_id, blob: base64ToBlob(p.data, p.type), uploaded: 0 as const }));
   const tables = [...DATA_TABLES.map((name) => db.table(name)), db.photos, db.meta];
+  const exerciseById = new Map(backup.tables.exercises.map((e) => [e.id, e]));
   await db.transaction('rw', tables, async () => {
     for (const name of DATA_TABLES) await db.table(name).clear();
     await db.photos.clear();
@@ -75,6 +77,8 @@ async function replaceAll(db: DailyRepDB, meta: MetaRepo, backup: BackupFile, ex
       const rows = backup.tables[name].map((row) => {
         const copy: Record<string, unknown> = { ...row };
         fillDefaults(name, copy);
+        // A backup from before routines had weights: each row gets the weight it showed when it was saved.
+        if (name === 'routine_exercises') copy.weight_kg ??= effectiveWeight(exerciseById.get(copy.exercise_id as string), null);
         // WHY 1: nothing restored has reached a PC from this phone; a PC backup's sync state means nothing here.
         copy._dirty = 1;
         return copy;
