@@ -24,6 +24,17 @@ export function parseKg(input: string): number | null | 'invalid' {
   return isValidKg(n) ? round2(n) : 'invalid';
 }
 
+type HasWeight = { weight_kg?: number | null } | null | undefined;
+
+/**
+ * The weight a move has in a routine. The exercise decides whether it uses one at all, so a bodyweight move never shows
+ * a weight. A row without its own (saved before routines had weights) uses the exercise's.
+ */
+export function effectiveWeight(exercise: HasWeight, item: HasWeight): number | null {
+  const own = exercise?.weight_kg ?? null;
+  return own === null ? null : (item?.weight_kg ?? own);
+}
+
 export function withWeight(text: string, kg: number | null): string {
   return kg === null ? text : `${text} @ ${formatKg(kg)}`;
 }

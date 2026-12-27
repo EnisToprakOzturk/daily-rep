@@ -2,6 +2,7 @@ import type { DailyRepDB } from '../database';
 import type { Exercise, Local } from '../types';
 import { newRow, softDelete, touch } from '../rows';
 import { isLive, requireLive } from './live';
+import { giveWeight } from './routineWeights';
 
 export type ExerciseFields = Omit<Exercise, 'id' | 'updated_at' | 'deleted_at'>;
 // Optional on create: most exercises are unweighted and two-sided, and muscles can be set later.
@@ -11,6 +12,25 @@ export type NewExerciseFields = Omit<ExerciseFields, OptionalOnCreate> & Partial
 export function createExerciseRepo(db: DailyRepDB) {
   async function get(id: string): Promise<Local<Exercise>> {
     return requireLive(await db.exercises.get(id), 'Exercise', id);
+  }
+
+  async function update(id: string, patch: Partial<ExerciseFields>): Promise<Local<Exercise>> {
+    // Read before the transaction for the same reason as in setPhoto.
+    const before = await get(id);
+    const next = touch<Exercise>(before, patch);
+    const oldKg = before.weight_kg ?? null;
+    const newKg = next.weight_kg ?? null;
+    if (oldKg === newKg) {
+      await db.exercises.put(next);
+      return next;
+    }
+    await db.transaction('rw', db.exercises, db.routine_exercises, async () => {
+      await db.exercises.put(next);
+      // Routine rows without a weight keep the one they showed; a bodyweight move's rows showed none.
+      const shown = oldKg ?? newKg;
+      if (shown !== null) await giveWeight(db, id, shown);
+    });
+    return next;
   }
 
   return {
@@ -45,10 +65,13 @@ export function createExerciseRepo(db: DailyRepDB) {
       return row;
     },
 
-    async update(id: string, patch: Partial<ExerciseFields>): Promise<Local<Exercise>> {
-      const next = touch<Exercise>(await get(id), patch);
-      await db.exercises.put(next);
-      return next;
+    update,
+
+    // New gym moves start at 0 kg. The first real weight becomes the starting weight, so the next routine the move is
+    // added to doesn't begin at 0 again.
+    async adoptStartingWeight(id: string, kg: number): Promise<void> {
+      const ex = await db.exercises.get(id);
+      if (ex && isLive(ex) && ex.weight_kg === 0 && kg > 0) await update(id, { weight_kg: kg });
     },
 
     async remove(id: string): Promise<void> {

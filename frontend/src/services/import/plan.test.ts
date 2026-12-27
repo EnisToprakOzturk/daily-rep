@@ -151,7 +151,7 @@ describe('importer.apply', () => {
     const r = newRow<Routine>({ name: 'Pull Day', position: 0 });
     const item = newRow<RoutineExercise>({
       routine_id: r.id, exercise_id: e.id, position: 0, target_sets: 3, target_reps: 8, target_seconds: null,
-      rest_seconds: 90, superset_group: null,
+      rest_seconds: 90, superset_group: null, weight_kg: null,
     });
     await db.exercises.add(e);
     await db.routines.add(r);

@@ -16,7 +16,7 @@ const ex = (name: string, extra: Partial<Exercise> = {}) =>
 const item = (r: Routine, e: Exercise, position: number, extra: Partial<RoutineExercise> = {}) =>
   newRow<RoutineExercise>({
     routine_id: r.id, exercise_id: e.id, position, target_sets: 3, target_reps: 8, target_seconds: null,
-    rest_seconds: 90, superset_group: null, ...extra,
+    rest_seconds: 90, superset_group: null, weight_kg: null, ...extra,
   });
 const session = (started: string, extra: Partial<WorkoutSession> = {}) =>
   newRow<WorkoutSession>({

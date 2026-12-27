@@ -233,7 +233,7 @@ export function createStarterService({ db, meta, clock, phoneOnly, syncFirst }: 
           return newRow<RoutineExercise>({
             routine_id: routine.id, exercise_id: idOf.get(move)!, position: i, target_sets: sets,
             target_reps: timed ? null : target, target_seconds: timed ? target : null,
-            rest_seconds: example.rest, superset_group: null,
+            rest_seconds: example.rest, superset_group: null, weight_kg: null,
           }, now);
         }));
         return routine.id;

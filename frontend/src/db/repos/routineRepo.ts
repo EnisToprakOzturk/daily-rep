@@ -9,6 +9,8 @@ import { reordered } from '../../lib/reorder';
 export interface PlannedSlot { exerciseId: string; supersetGroup: string | null }
 
 export type RoutineItemFields = Omit<RoutineExercise, 'id' | 'updated_at' | 'deleted_at' | 'routine_id' | 'position'>;
+// Without a weight, a new row starts at the exercise's own.
+export type NewRoutineItemFields = Omit<RoutineItemFields, 'weight_kg'> & Partial<Pick<RoutineItemFields, 'weight_kg'>>;
 
 const NOT_ADJACENT = 'Superset exercises must be adjacent';
 
@@ -96,12 +98,13 @@ export function createRoutineRepo(db: DailyRepDB) {
       });
     },
 
-    async addItem(routineId: string, fields: RoutineItemFields): Promise<Local<RoutineExercise>> {
-      return db.transaction('rw', db.routines, db.routine_exercises, async () => {
+    async addItem(routineId: string, fields: NewRoutineItemFields): Promise<Local<RoutineExercise>> {
+      return db.transaction('rw', db.routines, db.routine_exercises, db.exercises, async () => {
         await getRoutine(routineId);
         const items = await liveItems(routineId);
         const position = items.reduce((m, i) => Math.max(m, i.position + 1), 0);
-        const row = newRow<RoutineExercise>({ ...fields, routine_id: routineId, position });
+        const weight_kg = fields.weight_kg ?? (await db.exercises.get(fields.exercise_id))?.weight_kg ?? null;
+        const row = newRow<RoutineExercise>({ ...fields, weight_kg, routine_id: routineId, position });
         await db.routine_exercises.add(row);
         return row;
       });

@@ -150,7 +150,7 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
           return newRow<RoutineExercise>({
             routine_id: routine.id, exercise_id: idByKey.get(nameKey(item.exercise))!, position: i,
             target_sets: item.sets, target_reps: item.reps, target_seconds: item.seconds,
-            rest_seconds: item.rest_seconds, superset_group: group,
+            rest_seconds: item.rest_seconds, superset_group: group, weight_kg: null,
           }, now);
         });
         await db.routine_exercises.bulkAdd(rows);

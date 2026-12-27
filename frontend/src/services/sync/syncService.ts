@@ -55,6 +55,7 @@ export function fillDefaults(table: TableName, row: Record<string, unknown>): vo
     if (!('main_muscles' in row)) row.main_muscles = '';
     if (!('helper_muscles' in row)) row.helper_muscles = '';
   }
+  if (table === 'routine_exercises' && !('weight_kg' in row)) row.weight_kg = null;
   if (table === 'set_logs' && !('right_duration_seconds' in row)) row.right_duration_seconds = null;
 }
 

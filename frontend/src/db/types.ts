@@ -2,14 +2,16 @@
 export type ISO = string;
 export type LocalDate = string;
 export interface SyncMeta { id: string; updated_at: ISO; deleted_at: ISO | null }
-// weight_kg: null = unweighted exercise; on SetLog it is the weight actually used for that set.
+// weight_kg: on Exercise, null = bodyweight, otherwise the starting weight for new routines and quick workouts; on
+// RoutineExercise, the weight in that routine (null = none saved yet: read it through effectiveWeight() in
+// lib/weight.ts); on SetLog, the weight actually used for that set.
 // per_side: done one side at a time; reps/seconds mean EACH side. right_duration_seconds: the right side of a
 // per-side timed set (duration_seconds is then the left side); null for every other set.
 // main_muscles / helper_muscles: muscle keys joined by commas ('quads,glutes'), '' = not set. Read them through
 // musclesOf() in lib/muscles.ts: rows stored before these existed lack the fields.
 export interface Exercise extends SyncMeta { name: string; kind: 'reps' | 'time'; notes: string; has_photo: boolean; weight_kg: number | null; per_side: boolean; main_muscles: string; helper_muscles: string }
 export interface Routine extends SyncMeta { name: string; position: number }
-export interface RoutineExercise extends SyncMeta { routine_id: string; exercise_id: string; position: number; target_sets: number; target_reps: number | null; target_seconds: number | null; rest_seconds: number; superset_group: string | null }
+export interface RoutineExercise extends SyncMeta { routine_id: string; exercise_id: string; position: number; target_sets: number; target_reps: number | null; target_seconds: number | null; rest_seconds: number; superset_group: string | null; weight_kg: number | null }
 // paused_seconds: time the workout was paused; the workout's length is ended_at - started_at - paused_seconds.
 export interface WorkoutSession extends SyncMeta { routine_id: string | null; started_at: ISO; ended_at: ISO | null; paused_seconds: number }
 export interface SetLog extends SyncMeta { session_id: string; exercise_id: string; routine_exercise_id: string | null; set_number: number; target_reps: number | null; target_seconds: number | null; reps: number | null; duration_seconds: number | null; rest_taken_seconds: number | null; completed_at: ISO; weight_kg: number | null; right_duration_seconds: number | null }
