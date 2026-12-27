@@ -6,6 +6,9 @@ import { combineLevels, describeLevels, muscleName, musclesOf } from '../../lib/
 import { notCovered } from '../../services/muscles';
 import MuscleMap from '../../components/MuscleMap';
 import type { Exercise, Local, Routine, RoutineExercise } from '../../db/types';
+import { shareText } from '../../services/export/share';
+import { encodeRoutine } from '../../services/share/routineLink';
+import { shareMessage, toShared } from '../../services/share/routineShare';
 import MovePicker from './MovePicker';
 import ItemRow, { NumberField } from './ItemRow';
 
@@ -42,6 +45,9 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
   const [returns, setReturns] = useState(0);
   const addButton = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string | null>(null);
+  // Apart from `error`: a share that works says nothing about a change that could not be saved.
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
 
   // WHY: inputs stay disabled until the routine has loaded so a blur can never write blank state.
   const loaded = routine !== null;
@@ -75,10 +81,25 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
     addButton.current?.focus({ preventScroll: true });
   }, [returns]);
 
+  // The changes still being saved, and whether the last one worked. Share waits for them.
+  const saving = useRef<Promise<boolean>>(Promise.resolve(true));
+
   const byId = useMemo(() => new Map(library.map((e) => [e.id, e])), [library]);
 
   // Every mutation goes through here so errors are logged and surfaced the same way.
-  async function run(action: string, fn: () => Promise<unknown>, ctx: Record<string, unknown> = {}): Promise<boolean> {
+  function run(action: string, fn: () => Promise<unknown>, ctx: Record<string, unknown> = {}): Promise<boolean> {
+    const before = saving.current;
+    const mine = change(action, fn, ctx);
+    const both = Promise.all([before, mine]).then(([, ok]) => {
+      // A failure only stops a Share that was waiting for it, not every later one.
+      if (saving.current === both) saving.current = Promise.resolve(true);
+      return ok;
+    });
+    saving.current = both;
+    return mine;
+  }
+
+  async function change(action: string, fn: () => Promise<unknown>, ctx: Record<string, unknown>): Promise<boolean> {
     let ok = false;
     try {
       await fn();
@@ -115,6 +136,26 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
     }
   }
 
+  async function share() {
+    setShareStatus(null);
+    setShareError(null);
+    try {
+      // Fields save when they lose focus, which an iPhone doesn't always do on a tap. Without this, a number typed
+      // just before the tap would be sent with its old value.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      // A change that failed shows its own error; sharing something else than the screen shows would hide it.
+      if (!(await saving.current)) return;
+      const [saved, moves] = await Promise.all([routines.get(routineId), exercises.list()]);
+      const shared = toShared(saved.routine.name, saved.items, moves);
+      const outcome = await shareText(shareMessage(shared, await encodeRoutine(shared)));
+      logger.debug('RoutineEditor.share', outcome, { routineId, moves: shared.items.length });
+      if (outcome === 'copied') setShareStatus('Copied. Paste it into a chat.');
+    } catch (err) {
+      logger.error('RoutineEditor.share', err, { routineId });
+      setShareError(err instanceof ValidationError ? err.message : 'Could not share this routine');
+    }
+  }
+
   function addExercise(ex: Local<Exercise>) {
     setPicking(false);
     void run('add exercise', () => routines.addItem(routineId, {
@@ -131,7 +172,7 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
   }
 
   function updateItem(item: Item, patch: Partial<RoutineExercise>) {
-    void run('save exercise', async () => {
+    return run('save exercise', async () => {
       // WHY: a superset shares one set count, so a sets change must reach every member.
       if ('target_sets' in patch && item.superset_group) {
         const members = items.filter((i) => i.superset_group === item.superset_group);
@@ -143,7 +184,7 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
   }
 
   function updateWeight(item: Item, kg: number) {
-    void run('save weight', async () => {
+    return run('save weight', async () => {
       await routines.updateItem(item.id, { weight_kg: kg });
       await exercises.adoptStartingWeight(item.exercise_id, kg);
     }, { itemId: item.id, exerciseId: item.exercise_id, kg });
@@ -230,7 +271,14 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
 
   return (
     <section className="routine-editor">
-      <button type="button" className="back-btn" onClick={onClose}><span className="chev" aria-hidden="true">‹</span>Routines</button>
+      <div className="editor-top">
+        <button type="button" className="back-btn" onClick={onClose}><span className="chev" aria-hidden="true">‹</span>Routines</button>
+        <button type="button" className="share-btn" disabled={!loaded} onClick={() => void share()}>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v8h14v-8" /></svg>
+          Share
+        </button>
+      </div>
+      {shareStatus && <p className="flash" role="status">{shareStatus}</p>}
       <h1>Edit routine</h1>
       <label className="editor-name">
         <span>Routine name</span>
@@ -238,6 +286,7 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
       </label>
       {nameError && <p className="form-error" role="alert">{nameError}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
+      {shareError && <p className="form-error" role="alert">{shareError}</p>}
 
       {Object.keys(levels).length > 0 && (
         <div className="editor-muscles">

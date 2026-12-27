@@ -8,9 +8,9 @@ import { effectiveWeight } from '../../lib/weight';
 import { musclesOf, toColumns, type MuscleLevels } from '../../lib/muscles';
 import { hasMuscles, starterFor } from '../starters/starterMuscles';
 import type { Clock } from '../timer';
-import { nameKey, type ImportDoc } from './parse';
+import { nameKey, type ImportDoc, type ImportItem } from './parse';
 
-/** Per unmatched import name (nameKey): an existing exercise id to use, or null to create a new exercise. */
+/** Per unmatched move (moveKey): an existing exercise id to use, or null to create a new exercise. */
 export type ExerciseChoice = Record<string, string | null>;
 
 export interface ImportPlan {
@@ -20,41 +20,61 @@ export interface ImportPlan {
   weightsLeftOut: { name: string; kg: number }[];
   /** Exercises already in the library that have no muscles yet and get some. */
   muscleFills: { exerciseId: string; name: string; levels: MuscleLevels }[];
+  /** Per routine and move: the weight it will be saved with. null = bodyweight, 0 = still to be set. */
+  weights: (number | null)[][];
   errors: string[];
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+const kindOf = (item: ImportItem): Exercise['kind'] => (item.seconds !== null ? 'time' : 'reps');
+
+// Name and kind: someone can have a "Plank" in reps and another in seconds.
+export const moveKey = (name: string, kind: Exercise['kind']) => `${nameKey(name)}|${kind}`;
+
+/** Which of the user's moves an imported one stands for. One rule for the review and for saving, so they always agree. */
+function resolver(exercises: Local<Exercise>[], doc: ImportDoc, choices: ExerciseChoice) {
+  const byId = new Map(exercises.map((e) => [e.id, e]));
+  const byMove = new Map(exercises.map((e) => [moveKey(e.name, e.kind), e]));
+  const byName = new Map(exercises.map((e) => [nameKey(e.name), e]));
+  return (item: ImportItem): Local<Exercise> | undefined => {
+    const key = moveKey(item.exercise, kindOf(item));
+    const chosen = choices[key];
+    if (chosen) return byId.get(chosen);
+    // An explicit "create new" wins over a name match only for names the user was asked about.
+    if (chosen === null) return undefined;
+    // An AI can be asked to correct its plan, so it gets an error about the other kind. A friend's routine can't be
+    // corrected, so there it is another move.
+    return byMove.get(key) ?? (doc.shared ? undefined : byName.get(nameKey(item.exercise)));
+  };
+}
+
 const isEmpty = (levels: MuscleLevels) => Object.keys(levels).length === 0;
 
 /** The app's own muscles win over the AI's: they were checked, and don't differ from one chat to the next. */
-function levelsFor(move: { id?: string; name: string }, fromAi: MuscleLevels): MuscleLevels {
+export function levelsFor(move: { id?: string; name: string }, given: MuscleLevels): MuscleLevels {
   const starter = starterFor(move);
-  if (!starter) return fromAi;
+  if (!starter) return given;
   return musclesOf({ main_muscles: starter.main.join(','), helper_muscles: starter.helper.join(',') });
 }
+
+/** In a friend's routine it is the other way round: muscles are only sent when they differ from the app's own. */
+export const sharedLevels = (name: string, sent: MuscleLevels): MuscleLevels => (isEmpty(sent) ? levelsFor({ name }, sent) : sent);
 
 export function createImporter(db: DailyRepDB, clock: Clock) {
   async function plan(doc: ImportDoc, choices: ExerciseChoice): Promise<ImportPlan> {
     const exercises = (await db.exercises.toArray()).filter(isLive);
-    const byId = new Map(exercises.map((e) => [e.id, e]));
-    const byKey = new Map(exercises.map((e) => [nameKey(e.name), e]));
-    const resolve = (key: string): Local<Exercise> | undefined => {
-      const chosen = choices[key];
-      if (chosen) return byId.get(chosen);
-      // An explicit "create new" wins over a name match only for names the user was asked about.
-      return chosen === null ? undefined : byKey.get(key);
-    };
+    const resolve = resolver(exercises, doc, choices);
 
     const errors: string[] = [];
-    const newByKey = new Map<string, ImportPlan['newExercises'][number] & { kinds: Set<Exercise['kind']> }>();
+    const newByKey = new Map<string, ImportPlan['newExercises'][number]>();
     const leftOut = new Map<string, ImportPlan['weightsLeftOut'][number]>();
     const fills = new Map<string, ImportPlan['muscleFills'][number]>();
 
     for (const item of doc.routines.flatMap((r) => r.items)) {
-      const key = nameKey(item.exercise);
-      const kind: Exercise['kind'] = item.seconds !== null ? 'time' : 'reps';
-      const existing = resolve(key);
+      const kind = kindOf(item);
+      const key = moveKey(item.exercise, kind);
+      const existing = resolve(item);
       if (existing) {
         if (existing.kind !== kind) {
           const msg = existing.kind === 'reps'
@@ -66,29 +86,30 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
         if (item.weight_kg && (existing.weight_kg ?? null) === null) {
           leftOut.set(`${existing.id}|${item.weight_kg}`, { name: existing.name, kg: item.weight_kg });
         }
-        if (!hasMuscles(existing) && !fills.has(existing.id)) {
+        // A friend's routine never changes the moves someone already has.
+        if (!doc.shared && !hasMuscles(existing) && !fills.has(existing.id)) {
           const levels = levelsFor(existing, item.muscles);
           if (!isEmpty(levels)) fills.set(existing.id, { exerciseId: existing.id, name: existing.name, levels });
         }
         continue;
       }
-      const entry = newByKey.get(key) ?? { key, name: item.exercise, kind, weight_kg: null, per_side: false, levels: {}, kinds: new Set() };
-      entry.kinds.add(kind);
-      if (entry.weight_kg === null) entry.weight_kg = item.weight_kg;
+      const entry = newByKey.get(key) ?? { key, name: item.exercise, kind, weight_kg: null, per_side: false, levels: {} };
+      if (entry.weight_kg === null) entry.weight_kg = item.weight_kg ?? (item.weighted ? 0 : null);
       // One mention is enough: the AI may only flag the first use of a new per-side exercise.
       if (item.per_side === true) entry.per_side = true;
-      if (isEmpty(entry.levels)) entry.levels = levelsFor({ name: item.exercise }, item.muscles);
+      if (isEmpty(entry.levels)) entry.levels = doc.shared ? sharedLevels(item.exercise, item.muscles) : levelsFor({ name: item.exercise }, item.muscles);
       newByKey.set(key, entry);
     }
     for (const entry of newByKey.values()) {
-      if (entry.kinds.size > 1) errors.push(`"${entry.name}" is used with both reps and seconds`);
+      // Most likely a slip of the AI. A friend's routine can really have both.
+      if (!doc.shared && entry.kind === 'reps' && newByKey.has(moveKey(entry.name, 'time'))) errors.push(`"${entry.name}" is used with both reps and seconds`);
     }
 
     const today = new Date(clock());
     const stamp = `${MONTHS[today.getMonth()]} ${today.getDate()}`;
     const taken = new Set((await db.routines.toArray()).filter(isLive).map((r) => r.name));
     const routines = doc.routines.map((r) => {
-      let savedName = `${r.name} (${stamp})`;
+      let savedName = doc.shared && !taken.has(r.name) ? r.name : `${r.name} (${stamp})`;
       for (let n = 2; taken.has(savedName); n++) savedName = `${r.name} (${stamp}, ${n})`;
       taken.add(savedName);
       return { sourceName: r.name, savedName };
@@ -96,9 +117,11 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
 
     return {
       routines,
-      newExercises: [...newByKey.values()].map(({ key, name, kind, weight_kg, per_side, levels }) => ({ key, name, kind, weight_kg, per_side, levels })),
+      newExercises: [...newByKey.values()],
       weightsLeftOut: [...leftOut.values()],
       muscleFills: [...fills.values()],
+      weights: doc.routines.map((r) => r.items.map((item) =>
+        effectiveWeight(resolve(item) ?? newByKey.get(moveKey(item.exercise, kindOf(item))), item))),
       errors,
     };
   }
@@ -110,20 +133,19 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
 
     const routineIds = await db.transaction('rw', db.exercises, db.routines, db.routine_exercises, async () => {
       const live = (await db.exercises.toArray()).filter(isLive);
-      const idByKey = new Map(live.map((e) => [nameKey(e.name), e.id]));
-      for (const [key, id] of Object.entries(choices)) if (id) idByKey.set(key, id);
+      const resolve = resolver(live, doc, choices);
+      const created = new Map<string, Local<Exercise>>();
       for (const n of p.newExercises) {
         const row = newRow<Exercise>({
           name: n.name, kind: n.kind, notes: '', has_photo: false, weight_kg: n.weight_kg, per_side: n.per_side,
           ...toColumns(n.levels),
         }, now);
         await db.exercises.add(row);
-        idByKey.set(n.key, row.id);
+        created.set(n.key, row);
       }
       for (const f of p.muscleFills) {
         await db.exercises.put(touch(live.find((e) => e.id === f.exerciseId)!, toColumns(f.levels), now));
       }
-      const byId = new Map((await db.exercises.toArray()).map((e) => [e.id, e]));
 
       // Imported routines always go after the existing ones; nothing existing is touched.
       let position = (await db.routines.toArray()).filter(isLive).reduce((m, r) => Math.max(m, r.position + 1), 0);
@@ -138,7 +160,7 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
             if (!groups.has(item.superset)) groups.set(item.superset, crypto.randomUUID());
             group = groups.get(item.superset)!;
           }
-          const exercise = byId.get(idByKey.get(nameKey(item.exercise))!);
+          const exercise = resolve(item) ?? created.get(moveKey(item.exercise, kindOf(item)));
           return newRow<RoutineExercise>({
             routine_id: routine.id, exercise_id: exercise!.id, position: i,
             target_sets: item.sets, target_reps: item.reps, target_seconds: item.seconds,

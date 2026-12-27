@@ -7,7 +7,7 @@ interface NumberFieldProps {
   value: number;
   min: number;
   disabled: boolean;
-  onCommit: (value: number) => void;
+  onCommit: (value: number) => Promise<boolean>; // false when it could not be saved
 }
 
 // WHY: the draft is a string so the user can clear the field while typing; on blur we clamp
@@ -26,7 +26,8 @@ export function NumberField({ label, value, min, disabled, onCommit }: NumberFie
     const parsed = Math.floor(Number(draft));
     const next = draft.trim() === '' || !Number.isFinite(parsed) ? value : Math.max(min, parsed);
     setDraft(String(next));
-    if (next !== value) onCommit(next);
+    // A number that was not saved must not stay on screen. NaN differs from every value, so the stored one is shown again.
+    if (next !== value) void onCommit(next).then((ok) => { if (!ok) setSeen(NaN); });
   }
 
   return (
@@ -40,7 +41,7 @@ export function NumberField({ label, value, min, disabled, onCommit }: NumberFie
 
 // Same draft-then-commit-on-blur pattern as NumberField, but decimal and comma-tolerant.
 // Blank or junk reverts: removing a weight is done by switching the exercise to Bodyweight.
-export function WeightField({ value, disabled, onCommit }: { value: number; disabled: boolean; onCommit: (kg: number) => void }) {
+export function WeightField({ value, disabled, onCommit }: { value: number; disabled: boolean; onCommit: (kg: number) => Promise<boolean> }) {
   const [draft, setDraft] = useState(String(value));
   const [seen, setSeen] = useState(value);
   if (seen !== value) {
@@ -55,7 +56,7 @@ export function WeightField({ value, disabled, onCommit }: { value: number; disa
       return;
     }
     setDraft(String(parsed));
-    if (parsed !== value) onCommit(parsed);
+    if (parsed !== value) void onCommit(parsed).then((ok) => { if (!ok) setSeen(NaN); });
   }
 
   return (
@@ -77,9 +78,9 @@ export interface ItemRowProps {
   canMoveUp: boolean;
   canMoveDown: boolean;
   onSelect: (selected: boolean) => void;
-  onChange: (patch: Partial<RoutineExercise>) => void;
+  onChange: (patch: Partial<RoutineExercise>) => Promise<boolean>;
   // Apart from onChange: the first weight of a new gym move is also saved on the exercise.
-  onWeightChange: (kg: number) => void;
+  onWeightChange: (kg: number) => Promise<boolean>;
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
 }

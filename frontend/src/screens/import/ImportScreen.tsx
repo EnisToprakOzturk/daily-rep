@@ -7,6 +7,7 @@ import type { Exercise, Local } from '../../db/types';
 import { describeLevels } from '../../lib/muscles';
 import { logger } from '../../lib/logger';
 import { formatKg } from '../../lib/weight';
+import MatchMoves from '../../components/MatchMoves';
 import './ImportScreen.css';
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -78,7 +79,6 @@ export default function ImportScreen() {
   }
 
   if (review && plan) {
-    const nameOf = (id: string) => library.find((e) => e.id === id)?.name ?? '';
     return (
       <main className="import">
         <button type="button" className="back-btn" onClick={() => { setReview(null); setPlan(null); }}><span className="chev" aria-hidden="true">‹</span>Edit text</button>
@@ -91,24 +91,7 @@ export default function ImportScreen() {
           <>
             <h2>New exercises</h2>
             <p className="muted">Not in your library. Pick one if it's the same exercise under another name, so its history stays together.</p>
-            <ul className="import-group import-new" aria-label="New exercises">
-              {review.unmatched.map((u) => {
-                const chosen = choices[u.key];
-                const created = plan.newExercises.find((n) => n.key === u.key);
-                return (
-                  <li key={u.key}>
-                    <span className="import-name">{u.name}</span>
-                    <select aria-label={`Match ${u.name}`} value={chosen ?? ''}
-                      onChange={(e) => setChoices({ ...choices, [u.key]: e.target.value || null })}>
-                      <option value="">Create new</option>
-                      {library.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-                    </select>
-                    <span className="muted">{chosen ? `Matched to ${nameOf(chosen)}` : 'new exercise'}</span>
-                    {!chosen && created && <span className="muted">{describeLevels(created.levels)}</span>}
-                  </li>
-                );
-              })}
-            </ul>
+            <MatchMoves unmatched={review.unmatched} choices={choices} onChoose={setChoices} optionsFor={() => library} plan={plan} />
           </>
         )}
 

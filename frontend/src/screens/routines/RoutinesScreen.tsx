@@ -10,6 +10,10 @@ import { ReorderRows, ReorderToggle } from '../../components/Reorder';
 import type { Local, Routine } from '../../db/types';
 import ExampleDetail from './ExampleDetail';
 import ExamplesSection from './ExamplesSection';
+import type { ImportDoc } from '../../services/import/parse';
+import { decodeRoutine } from '../../services/share/routineLink';
+import PasteRoutine from './PasteRoutine';
+import ReviewRoutine from './ReviewRoutine';
 import RoutineEditor from './RoutineEditor';
 import { useStartWorkout } from './useStartWorkout';
 import './RoutinesScreen.css';
@@ -28,20 +32,23 @@ export default function RoutinesScreen() {
   const latest = useRef(0);
   const [openId, setOpenId] = useState<string | null>(null);
   const [exampleKey, setExampleKey] = useState<string | null>(null);
+  // The text box for a routine from a friend, with what was wrong with the text already tried.
+  const [pasting, setPasting] = useState<{ problem: string | null } | null>(null);
+  const [shared, setShared] = useState<ImportDoc | null>(null);
   const [unfolded, setUnfolded] = useState(false);
-  const rememberScroll = useViewScroll(openId !== null || exampleKey !== null);
+  const rememberScroll = useViewScroll(openId !== null || exampleKey !== null || pasting !== null || shared !== null);
   const [newName, setNewName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const { busy, error: startError, start } = useStartWorkout();
   const location = useLocation();
   const navigate = useNavigate();
   // A one-time message from another screen (e.g. "Imported 2 routines").
-  const [flash] = useState<string | null>(() => (location.state as { flash?: string } | null)?.flash ?? null);
+  const [flash, setFlash] = useState<string | null>(() => (location.state as { flash?: string } | null)?.flash ?? null);
 
   useEffect(() => {
     // Clear the state so going back or reloading doesn't show the message again.
-    if (flash) navigate(location.pathname, { replace: true, state: null });
-  }, [flash, navigate, location.pathname]);
+    if (location.state) navigate(location.pathname, { replace: true, state: null });
+  }, [navigate, location.pathname, location.state]);
 
   const reload = useCallback(async (isStale: () => boolean = () => false) => {
     const token = ++latest.current;
@@ -85,6 +92,22 @@ export default function RoutinesScreen() {
     }
   }
 
+  async function paste() {
+    rememberScroll();
+    let text: string;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch (err) {
+      // Refused, or an older browser: not a failure, the text box does the same job.
+      logger.debug('RoutinesScreen.paste', 'clipboard not readable', { err: String(err) });
+      setPasting({ problem: null });
+      return;
+    }
+    const result = await decodeRoutine(text);
+    if (result.ok) setShared(result.doc);
+    else setPasting({ problem: result.errors[0] });
+  }
+
   async function move(index: number, direction: -1 | 1) {
     if (!list) return;
     const ids = moved(list.map((r) => r.id), index, direction);
@@ -111,6 +134,23 @@ export default function RoutinesScreen() {
         }}
       />
     );
+  }
+
+  if (shared) {
+    return (
+      <ReviewRoutine doc={shared} onClose={() => setShared(null)}
+        onAdded={(message) => {
+          setFlash(message);
+          setShared(null);
+          void reload();
+          // The message is at the top, and may ask to set the weights.
+          window.scrollTo(0, 0);
+        }} />
+    );
+  }
+
+  if (pasting) {
+    return <PasteRoutine problem={pasting.problem} onClose={() => setPasting(null)} onRead={(doc) => { setPasting(null); setShared(doc); }} />;
   }
 
   if (exampleKey) {
@@ -172,6 +212,12 @@ export default function RoutinesScreen() {
               onChange={(e) => setNewName(e.target.value)} />
             <button type="submit" className="primary">Create</button>
           </form>
+        </li>
+        <li className="routine-item">
+          <button type="button" className="routine-row routine-paste" onClick={() => void paste()}>
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V2.5h6V4M12 9v7M9 13l3 3 3-3" /></svg>
+            Paste a routine
+          </button>
         </li>
       </ul>}
       {error && <p className="form-error" role="alert">{error}</p>}

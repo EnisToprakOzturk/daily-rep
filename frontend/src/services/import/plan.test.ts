@@ -33,15 +33,15 @@ describe('importer.plan', () => {
       ['B', [it_('face pull')]],
     ), {});
     expect(plan.newExercises).toEqual([
-      { key: 'face pull', name: 'Face pull', kind: 'reps', weight_kg: 15, per_side: false, levels: { shoulders: 'main', traps: 'main', biceps: 'helper' } },
-      { key: 'plank', name: 'Plank', kind: 'time', weight_kg: null, per_side: false, levels: { abs: 'main', obliques: 'helper', shoulders: 'helper' } },
+      { key: 'face pull|reps', name: 'Face pull', kind: 'reps', weight_kg: 15, per_side: false, levels: { shoulders: 'main', traps: 'main', biceps: 'helper' } },
+      { key: 'plank|time', name: 'Plank', kind: 'time', weight_kg: null, per_side: false, levels: { abs: 'main', obliques: 'helper', shoulders: 'helper' } },
     ]);
   });
 
   it('uses a chosen existing exercise for an unmatched name', async () => {
     const pull = ex('Pull-up', { weight_kg: 20 });
     await db.exercises.add(pull);
-    const plan = await importer().plan(docOf(['A', [it_('Pull ups', { weight_kg: 22.5 })]]), { 'pull ups': pull.id });
+    const plan = await importer().plan(docOf(['A', [it_('Pull ups', { weight_kg: 22.5 })]]), { 'pull ups|reps': pull.id });
     expect(plan.newExercises).toEqual([]);
     expect(plan.weightsLeftOut).toEqual([]);
   });
@@ -55,7 +55,7 @@ describe('importer.plan', () => {
     );
     expect((await importer().plan(doc, {})).weightsLeftOut).toEqual([{ name: 'Pull-up', kg: 10 }]);
     // Also when the user picks the bodyweight move for a name the app didn't know.
-    const picked = await importer().plan(docOf(['A', [it_('Pull ups', { weight_kg: 5 })]]), { 'pull ups': own.id });
+    const picked = await importer().plan(docOf(['A', [it_('Pull ups', { weight_kg: 5 })]]), { 'pull ups|reps': own.id });
     expect(picked.weightsLeftOut).toEqual([{ name: 'Pull-up', kg: 5 }]);
   });
 
@@ -120,7 +120,7 @@ describe('importer muscles', () => {
     const unused = ex('Dip');
     await db.exercises.bulkAdd([pull, mine, unused]);
     const doc = docOf(['A', [it_('Pull-up', { weight_kg: 25 }), it_('Archer', { muscles: archer })]]);
-    const choices = { archer: mine.id };
+    const choices = { 'archer|reps': mine.id };
     expect((await importer().plan(doc, choices)).muscleFills.map((f) => f.name)).toEqual(['Pull-up', 'My row']);
     await importer().apply(doc, choices);
     expect(await db.exercises.get(pull.id)).toMatchObject({ weight_kg: 20, main_muscles: 'lats', helper_muscles: 'traps,biceps,forearms', _dirty: 1 });
@@ -224,5 +224,107 @@ describe('importer.apply', () => {
       .rejects.toBeInstanceOf(ValidationError);
     expect(await db.routines.count()).toBe(0);
     expect(await db.exercises.count()).toBe(1);
+  });
+});
+
+describe('importer with a routine shared by a friend', () => {
+  const shared = (...items: ImportItem[]): ImportDoc => ({ ...docOf(['Push Day', items]), shared: true });
+  const rowsOf = async (id: string) => (await db.routine_exercises.where('routine_id').equals(id).toArray()).sort((a, b) => a.position - b.position);
+
+  it('a new move that uses a weight becomes a weighted move at 0 kg, the others stay bodyweight', async () => {
+    const doc = shared(it_('Weighted dip', { weighted: true }), it_('Push-up'));
+    expect((await importer().plan(doc, {})).weights).toEqual([[0, null]]);
+    const { routineIds } = await importer().apply(doc, {});
+    const saved = new Map((await db.exercises.toArray()).map((e) => [e.name, e.weight_kg]));
+    expect(saved.get('Weighted dip')).toBe(0);
+    expect(saved.get('Push-up')).toBeNull();
+    expect((await rowsOf(routineIds[0])).map((r) => r.weight_kg)).toEqual([0, null]);
+  });
+
+  it("a move the friend has keeps the friend's own weight and kind", async () => {
+    await db.exercises.bulkAdd([ex('Bench press', { weight_kg: 50 }), ex('Dip')]);
+    const doc = shared(it_('Bench press', { weighted: true }), it_('Dip', { weighted: true }));
+    const plan = await importer().plan(doc, {});
+    expect(plan.weights).toEqual([[50, null]]);
+    expect(plan.weightsLeftOut).toEqual([]);
+    const { routineIds } = await importer().apply(doc, {});
+    expect((await rowsOf(routineIds[0])).map((r) => r.weight_kg)).toEqual([50, null]);
+  });
+
+  it('keeps the name, and adds the date only when the friend already has that name', async () => {
+    const doc = shared(it_('Push-up'));
+    await importer().apply(doc, {});
+    await importer().apply(doc, {});
+    await importer().apply(doc, {});
+    expect((await db.routines.toArray()).map((r) => r.name).sort()).toEqual(['Push Day', 'Push Day (Dec 19)', 'Push Day (Dec 19, 2)']);
+  });
+
+  it("never changes the friend's own moves", async () => {
+    const own = ex('My press');
+    await db.exercises.add(own);
+    const doc = shared(it_('My press', { muscles: { chest: 'main' } }));
+    expect((await importer().plan(doc, {})).muscleFills).toEqual([]);
+    await importer().apply(doc, {});
+    expect(await db.exercises.get(own.id)).toEqual(own);
+  });
+
+  it('a move of the same name but the other kind is added as a new move', async () => {
+    const own = ex('Plank');
+    await db.exercises.add(own);
+    const doc = shared(it_('Plank', { reps: null, seconds: 45 }));
+    const plan = await importer().plan(doc, {});
+    expect(plan.errors).toEqual([]);
+    expect(plan.newExercises.map((n) => [n.name, n.kind])).toEqual([['Plank', 'time']]);
+    const { routineIds } = await importer().apply(doc, {});
+    expect((await rowsOf(routineIds[0]))[0].exercise_id).not.toBe(own.id);
+  });
+
+  const timed = { reps: null, seconds: 45 };
+
+  it("a new move gets the friend's own muscles, a move someone has keeps theirs", async () => {
+    const doc = shared(it_('Push-up', { muscles: { biceps: 'main' } }));
+    const { routineIds } = await importer().apply(doc, {});
+    const [added] = await rowsOf(routineIds[0]);
+    expect(await db.exercises.get(added.exercise_id)).toMatchObject({ main_muscles: 'biceps', helper_muscles: '' });
+
+    db = makeTestDb();
+    const own = ex('Push-up', { main_muscles: 'chest', helper_muscles: 'triceps' });
+    await db.exercises.add(own);
+    await importer().apply(doc, {});
+    expect(await db.exercises.toArray()).toEqual([own]);
+  });
+
+  it('adding it again reuses the moves of both kinds instead of piling up copies', async () => {
+    await db.exercises.add(ex('Plank', { kind: 'time' }));
+    for (let n = 0; n < 8; n++) await importer().apply(shared(it_('Plank')), {});
+    expect((await db.exercises.toArray()).map((e) => e.kind).sort()).toEqual(['reps', 'time']);
+  });
+
+  it('two moves of the same name and different kinds each keep their own', async () => {
+    const own = ex('Plank', { kind: 'time', weight_kg: 10 });
+    await db.exercises.add(own);
+    const doc = shared(it_('Plank', { ...timed, weighted: true }), it_('Plank'));
+    expect((await importer().plan(doc, {})).weights).toEqual([[10, null]]);
+    const { routineIds } = await importer().apply(doc, {});
+    const [a, b] = await rowsOf(routineIds[0]);
+    expect(a).toMatchObject({ exercise_id: own.id, target_seconds: 45, weight_kg: 10 });
+    expect((await db.exercises.get(b.exercise_id))!.kind).toBe('reps');
+  });
+
+  it('a friend with neither of the two gets both', async () => {
+    const doc = shared(it_('Plank', timed), it_('Plank'));
+    expect((await importer().plan(doc, {})).errors).toEqual([]);
+    await importer().apply(doc, {});
+    expect((await db.exercises.toArray()).map((e) => e.kind).sort()).toEqual(['reps', 'time']);
+  });
+
+  it('an AI plan uses the move of the right kind when both exist', async () => {
+    for (let n = 0; n < 8; n++) {
+      db = makeTestDb();
+      await db.exercises.bulkAdd([ex('Plank'), ex('Plank', { kind: 'time' })]);
+      const plan = await importer().plan(docOf(['A', [it_('Plank'), it_('Plank', timed)]]), {});
+      expect(plan.errors).toEqual([]);
+      expect(plan.newExercises).toEqual([]);
+    }
   });
 });
