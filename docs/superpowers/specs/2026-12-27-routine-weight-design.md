@@ -33,6 +33,9 @@ changing it on Light Day also changes Heavy Day.
 - The exercise still decides whether a move uses a weight at all. If its own `weight_kg` is null, no weight is shown or
   saved, whatever the routine row holds.
 - Otherwise the routine row's weight counts. If that is null, the exercise's own weight is used.
+- A null row must never follow a later change. Whenever an exercise's own weight changes, its rows without a weight are
+  first saved with the weight they showed. If the exercise had no weight before, they get the new one (exercise form)
+  or 0 (import).
 - The row owns the weight, so the same exercise can be in one routine any number of times, each with its own weight.
 
 **The exercise's own weight** is the starting weight when the move is added to a routine, and the weight for quick
@@ -46,17 +49,21 @@ time this routine is done. As today, it stays changed if the workout is discarde
 - Quick workouts read and write the exercise's own weight.
 - A swapped-in move reads and writes its own exercise weight. The routine row keeps its weight for next time.
 - If the row was deleted meanwhile (another phone synced), the exercise's own weight is used and the set is still saved.
-- Quick taps followed by Done must still save the weight on screen, as today.
+- Done always saves the weight on screen, also right after quick taps, and also when a sync changes or deletes the row
+  while the set is showing. A synced change shows from the next set.
 
 **First weight on a gym starter move.** Those start at 0 kg ("set your weight"). While an exercise's own weight is 0,
 the first weight above 0 set in a routine is also saved as its own weight. Other routines don't change.
 
 ## Existing data
-- **Update:** each existing routine row gets its exercise's current weight, on the phone and on the PC, so nothing looks
-  different afterwards.
-- **Sync:** phones and PC must end with the same weights. If an exercise's weight change had not synced when the phone
-  updated, the weights copied from it must reach the PC too. The copy must not overwrite a newer edit from another phone.
-- **A phone still on the old version** sends rows without the new field. The PC accepts them and keeps the weight it has.
+- **Update:** the phone gives each existing routine row its exercise's current weight, so nothing looks different
+  afterwards. The PC only adds the empty field and copies nothing; the weights reach it from the phone.
+- **With a PC:** the phone first gets the PC's changes, then fills only the rows that still have no weight, and syncs
+  them. Until then those rows show the exercise's own weight. So a weight changed on a phone still running the old
+  version reaches the routines when that phone updates.
+- **Two phones:** a weight already saved on a routine beats a copied one.
+- **A phone still on the old version** sends rows without the new field. The PC accepts them. A row that arrives without
+  a weight never removes the weight the PC has.
 - **Restoring an older backup:** rows without the field get the weight of their exercise in that backup.
 - **A workout in progress** during the update carries on.
 
@@ -97,3 +104,5 @@ a power cut, and defaults filled on sync. Update `README.md` and `docs/ai.md`, w
 - saving the first weight on a 0 kg starter move as its own weight
 - own weight 0 when an import gives a weight to a move without one
 - quick workouts counting as one routine in Progress
+- with two phones, a weight already saved on a routine beating one copied during the update
+- a synced change showing from the next set, never in the middle of one
