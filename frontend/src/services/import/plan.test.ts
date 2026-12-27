@@ -226,3 +226,56 @@ describe('importer.apply', () => {
     expect(await db.exercises.count()).toBe(1);
   });
 });
+
+describe('importer with a routine shared by a friend', () => {
+  const shared = (...items: ImportItem[]): ImportDoc => ({ ...docOf(['Push Day', items]), shared: true });
+  const rowsOf = async (id: string) => (await db.routine_exercises.where('routine_id').equals(id).toArray()).sort((a, b) => a.position - b.position);
+
+  it('a new move that uses a weight becomes a weighted move at 0 kg, the others stay bodyweight', async () => {
+    const doc = shared(it_('Weighted dip', { weighted: true }), it_('Push-up'));
+    expect((await importer().plan(doc, {})).weights).toEqual([[0, null]]);
+    const { routineIds } = await importer().apply(doc, {});
+    const saved = new Map((await db.exercises.toArray()).map((e) => [e.name, e.weight_kg]));
+    expect(saved.get('Weighted dip')).toBe(0);
+    expect(saved.get('Push-up')).toBeNull();
+    expect((await rowsOf(routineIds[0])).map((r) => r.weight_kg)).toEqual([0, null]);
+  });
+
+  it("a move the friend has keeps the friend's own weight and kind", async () => {
+    await db.exercises.bulkAdd([ex('Bench press', { weight_kg: 50 }), ex('Dip')]);
+    const doc = shared(it_('Bench press', { weighted: true }), it_('Dip', { weighted: true }));
+    const plan = await importer().plan(doc, {});
+    expect(plan.weights).toEqual([[50, null]]);
+    expect(plan.weightsLeftOut).toEqual([]);
+    const { routineIds } = await importer().apply(doc, {});
+    expect((await rowsOf(routineIds[0])).map((r) => r.weight_kg)).toEqual([50, null]);
+  });
+
+  it('keeps the name, and adds the date only when the friend already has that name', async () => {
+    const doc = shared(it_('Push-up'));
+    await importer().apply(doc, {});
+    await importer().apply(doc, {});
+    await importer().apply(doc, {});
+    expect((await db.routines.toArray()).map((r) => r.name).sort()).toEqual(['Push Day', 'Push Day (Dec 19)', 'Push Day (Dec 19, 2)']);
+  });
+
+  it("never changes the friend's own moves", async () => {
+    const own = ex('My press');
+    await db.exercises.add(own);
+    const doc = shared(it_('My press', { muscles: { chest: 'main' } }));
+    expect((await importer().plan(doc, {})).muscleFills).toEqual([]);
+    await importer().apply(doc, {});
+    expect(await db.exercises.get(own.id)).toEqual(own);
+  });
+
+  it('a move of the same name but the other kind is added as a new move', async () => {
+    const own = ex('Plank');
+    await db.exercises.add(own);
+    const doc = shared(it_('Plank', { reps: null, seconds: 45 }));
+    const plan = await importer().plan(doc, {});
+    expect(plan.errors).toEqual([]);
+    expect(plan.newExercises.map((n) => [n.name, n.kind])).toEqual([['Plank', 'time']]);
+    const { routineIds } = await importer().apply(doc, {});
+    expect((await rowsOf(routineIds[0]))[0].exercise_id).not.toBe(own.id);
+  });
+});

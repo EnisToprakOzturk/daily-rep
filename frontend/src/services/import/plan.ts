@@ -20,6 +20,8 @@ export interface ImportPlan {
   weightsLeftOut: { name: string; kg: number }[];
   /** Exercises already in the library that have no muscles yet and get some. */
   muscleFills: { exerciseId: string; name: string; levels: MuscleLevels }[];
+  /** Per routine and move: the weight it will be saved with. null = bodyweight, 0 = still to be set. */
+  weights: (number | null)[][];
   errors: string[];
 }
 
@@ -28,9 +30,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const isEmpty = (levels: MuscleLevels) => Object.keys(levels).length === 0;
 
 /** The app's own muscles win over the AI's: they were checked, and don't differ from one chat to the next. */
-function levelsFor(move: { id?: string; name: string }, fromAi: MuscleLevels): MuscleLevels {
+export function levelsFor(move: { id?: string; name: string }, given: MuscleLevels): MuscleLevels {
   const starter = starterFor(move);
-  if (!starter) return fromAi;
+  if (!starter) return given;
   return musclesOf({ main_muscles: starter.main.join(','), helper_muscles: starter.helper.join(',') });
 }
 
@@ -39,11 +41,13 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
     const exercises = (await db.exercises.toArray()).filter(isLive);
     const byId = new Map(exercises.map((e) => [e.id, e]));
     const byKey = new Map(exercises.map((e) => [nameKey(e.name), e]));
-    const resolve = (key: string): Local<Exercise> | undefined => {
+    const resolve = (key: string, kind: Exercise['kind']): Local<Exercise> | undefined => {
       const chosen = choices[key];
       if (chosen) return byId.get(chosen);
       // An explicit "create new" wins over a name match only for names the user was asked about.
-      return chosen === null ? undefined : byKey.get(key);
+      const named = chosen === null ? undefined : byKey.get(key);
+      // An AI can be asked to correct its plan; a friend's routine can't, so there the other kind is another move.
+      return doc.shared && named?.kind !== kind ? undefined : named;
     };
 
     const errors: string[] = [];
@@ -54,7 +58,7 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
     for (const item of doc.routines.flatMap((r) => r.items)) {
       const key = nameKey(item.exercise);
       const kind: Exercise['kind'] = item.seconds !== null ? 'time' : 'reps';
-      const existing = resolve(key);
+      const existing = resolve(key, kind);
       if (existing) {
         if (existing.kind !== kind) {
           const msg = existing.kind === 'reps'
@@ -66,7 +70,8 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
         if (item.weight_kg && (existing.weight_kg ?? null) === null) {
           leftOut.set(`${existing.id}|${item.weight_kg}`, { name: existing.name, kg: item.weight_kg });
         }
-        if (!hasMuscles(existing) && !fills.has(existing.id)) {
+        // A friend's routine never changes the moves someone already has.
+        if (!doc.shared && !hasMuscles(existing) && !fills.has(existing.id)) {
           const levels = levelsFor(existing, item.muscles);
           if (!isEmpty(levels)) fills.set(existing.id, { exerciseId: existing.id, name: existing.name, levels });
         }
@@ -74,7 +79,7 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
       }
       const entry = newByKey.get(key) ?? { key, name: item.exercise, kind, weight_kg: null, per_side: false, levels: {}, kinds: new Set() };
       entry.kinds.add(kind);
-      if (entry.weight_kg === null) entry.weight_kg = item.weight_kg;
+      if (entry.weight_kg === null) entry.weight_kg = item.weight_kg ?? (item.weighted ? 0 : null);
       // One mention is enough: the AI may only flag the first use of a new per-side exercise.
       if (item.per_side === true) entry.per_side = true;
       if (isEmpty(entry.levels)) entry.levels = levelsFor({ name: item.exercise }, item.muscles);
@@ -88,7 +93,7 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
     const stamp = `${MONTHS[today.getMonth()]} ${today.getDate()}`;
     const taken = new Set((await db.routines.toArray()).filter(isLive).map((r) => r.name));
     const routines = doc.routines.map((r) => {
-      let savedName = `${r.name} (${stamp})`;
+      let savedName = doc.shared && !taken.has(r.name) ? r.name : `${r.name} (${stamp})`;
       for (let n = 2; taken.has(savedName); n++) savedName = `${r.name} (${stamp}, ${n})`;
       taken.add(savedName);
       return { sourceName: r.name, savedName };
@@ -99,6 +104,10 @@ export function createImporter(db: DailyRepDB, clock: Clock) {
       newExercises: [...newByKey.values()].map(({ key, name, kind, weight_kg, per_side, levels }) => ({ key, name, kind, weight_kg, per_side, levels })),
       weightsLeftOut: [...leftOut.values()],
       muscleFills: [...fills.values()],
+      weights: doc.routines.map((r) => r.items.map((item) => {
+        const key = nameKey(item.exercise);
+        return effectiveWeight(resolve(key, item.seconds !== null ? 'time' : 'reps') ?? newByKey.get(key), item);
+      })),
       errors,
     };
   }

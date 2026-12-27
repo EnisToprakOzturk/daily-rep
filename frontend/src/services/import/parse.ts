@@ -1,5 +1,6 @@
 // Reads a routine plan pasted from an AI chat. The format is the one described in
-// services/export/aiExport.ts (AI_INSTRUCTIONS); keep the two in step.
+// services/export/aiExport.ts (AI_INSTRUCTIONS); keep the two in step. A routine from a friend's link
+// (services/share) goes through the same checks.
 import { muscleFromName, type MuscleLevel, type MuscleLevels } from '../../lib/muscles';
 import { FORMAT } from '../export/aiExport';
 
@@ -13,9 +14,13 @@ export interface ImportItem {
   weight_kg: number | null; // null = none given (use the exercise's own weight)
   per_side: boolean | null; // null = not given; only used when this import creates the exercise
   muscles: MuscleLevels; // empty = none given; only used for an exercise that has none
+  weighted?: boolean; // from a friend: the move uses a weight, but how much is theirs to set
 }
 export interface ImportRoutine { name: string; items: ImportItem[] }
-export interface ImportDoc { routines: ImportRoutine[] }
+export interface ImportDoc {
+  routines: ImportRoutine[];
+  shared?: boolean; // from a friend's link, not an AI chat
+}
 export type ParseResult = { ok: true; doc: ImportDoc; warnings: string[] } | { ok: false; errors: string[] };
 
 const MAX_ERRORS = 10;
@@ -137,6 +142,10 @@ function checkSupersets(name: string, items: ImportItem[], errors: string[]) {
 export function parseImport(text: string): ParseResult {
   const data = extract(text);
   if (!isObj(data)) return { ok: false, errors: [NOT_JSON] };
+  return parseDoc(data);
+}
+
+export function parseDoc(data: Obj): ParseResult {
   if (data.format !== FORMAT) {
     return { ok: false, errors: [`Unknown format "${String(data.format)}". Ask the AI to use format ${FORMAT}.`] };
   }

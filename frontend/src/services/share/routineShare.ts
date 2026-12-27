@@ -1,0 +1,45 @@
+import type { Exercise, RoutineExercise } from '../../db/types';
+import { musclesOf } from '../../lib/muscles';
+import type { ImportItem, ImportRoutine } from '../import/parse';
+import { starterFor } from '../starters/starterMuscles';
+
+/**
+ * What a friend gets: the moves, never how much the owner lifts or their notes. Every field is picked by hand, so a
+ * new column is not sent by accident.
+ */
+export function toShared(name: string, rows: RoutineExercise[], library: Exercise[]): ImportRoutine {
+  const byId = new Map(library.map((e) => [e.id, e]));
+  const kept = rows.filter((r) => byId.has(r.exercise_id));
+  const letters = new Map<string, string>();
+  const supersetOf = (group: string | null): string | null => {
+    // A tag can stay behind on a single move; the editor shows that as a plain move too.
+    if (!group || kept.filter((r) => r.superset_group === group).length < 2) return null;
+    if (!letters.has(group)) letters.set(group, String.fromCharCode(65 + letters.size));
+    return letters.get(group)!;
+  };
+  return {
+    name: name.trim(),
+    items: kept.map((r): ImportItem => {
+      const move = byId.get(r.exercise_id)!;
+      return {
+        exercise: move.name.trim(), sets: r.target_sets, reps: r.target_reps, seconds: r.target_seconds, rest_seconds: r.rest_seconds,
+        superset: supersetOf(r.superset_group), weight_kg: null, per_side: move.per_side ?? false,
+        // The other phone knows the muscles of the app's own moves, which keeps the link short.
+        muscles: starterFor({ name: move.name }) ? {} : musclesOf(move),
+        weighted: (move.weight_kg ?? null) !== null,
+      };
+    }),
+  };
+}
+
+export function targetText(i: ImportItem): string {
+  return `${i.sets} × ${i.reps ?? `${i.seconds} s`}${i.per_side ? ' per side' : ''}`;
+}
+
+export function shareMessage(routine: ImportRoutine, link: string): string {
+  const rests = new Set(routine.items.map((i) => i.rest_seconds));
+  const lines = routine.items.map((i, n) =>
+    `${n + 1}. ${i.exercise}: ${targetText(i)}${rests.size > 1 ? `, rest ${i.rest_seconds} s` : ''}${i.superset ? ` (superset ${i.superset})` : ''}`);
+  const rest = rests.size === 1 ? ['', `Rest ${[...rests][0]} s between sets`] : [];
+  return [routine.name, ...lines, ...rest, '', 'Add it to Daily Rep:', link].join('\n');
+}
