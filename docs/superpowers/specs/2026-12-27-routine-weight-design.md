@@ -1,6 +1,6 @@
 # A weight per routine
 
-Agreed with the owner on 2026-12-27. Sharing routines, workouts and progress comes next, as its own project.
+Approved by the owner on 2026-12-27. Sharing routines, workouts and progress comes next, as its own project.
 
 ## Why
 The owner does the same exercise in different workouts at different weights. Today an exercise has one weight, so
@@ -34,8 +34,7 @@ changing it on Light Day also changes Heavy Day.
   saved, whatever the routine row holds.
 - Otherwise the routine row's weight counts. If that is null, the exercise's own weight is used.
 - A null row must never follow a later change. Whenever an exercise's own weight changes, its rows without a weight are
-  first saved with the weight they showed. If the exercise had no weight before, they get the new one (exercise form)
-  or 0 (import).
+  first saved with the weight they showed. If the exercise was bodyweight before, they get the new one.
 - The row owns the weight, so the same exercise can be in one routine any number of times, each with its own weight.
 
 **The exercise's own weight** is the starting weight when the move is added to a routine, and the weight for quick
@@ -74,9 +73,11 @@ The format stays `daily-rep/1`; older texts still import.
 - Existing exercises keep their own weight, and existing routines are untouched.
 - One exercise with different weights is now allowed, in one routine or several, so that error goes away.
 - A new exercise takes the first weight given for it as its own weight.
-- An existing exercise without a weight that is given one becomes a weighted exercise with own weight 0, so other
-  routines show 0 kg rather than jumping to the imported weight. The review screen lists these moves. The old
-  "Weight changes" list goes, because nothing else changes.
+- Import never turns a bodyweight exercise into a weighted one: the owner keeps "Pull-up" and "Weighted pull-up" as two
+  exercises. A weight given for an existing bodyweight exercise is left out, and the review screen says so before
+  importing: "Pull-up is bodyweight, so 10 kg was left out." A weight of 0 is left out without a message.
+- The instructions tell the AI to use a separate exercise, such as "Weighted pull-up", to add weight to a bodyweight one.
+- The review screen's "Weight changes" list goes, because an import no longer changes any existing weight.
 
 ## Progress
 The current weight decides the headline and trend in the list, and which weight a move's page opens on ("now"). It is
@@ -102,7 +103,6 @@ a power cut, and defaults filled on sync. Update `README.md` and `docs/ai.md`, w
 ## Calls made while writing, not discussed with the owner
 - the "Starting weight" label
 - saving the first weight on a 0 kg starter move as its own weight
-- own weight 0 when an import gives a weight to a move without one
 - quick workouts counting as one routine in Progress
 - with two phones, a weight already saved on a routine beating one copied during the update
 - a synced change showing from the next set, never in the middle of one
