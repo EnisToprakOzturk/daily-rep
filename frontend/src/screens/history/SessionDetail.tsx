@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import BackButton from '../../components/BackButton';
 import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
 import { toLocalDate } from '../../lib/dates';
@@ -109,7 +110,7 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
   const mins = durationMinutes(session.started_at, session.ended_at, session.paused_seconds ?? 0);
   return (
     <div className="session-detail">
-      <button type="button" aria-label="Back" className="back-btn" onClick={onBack}><span className="chev" aria-hidden="true">‹</span>Back</button>
+      <BackButton onClick={onBack}>Back</BackButton>
       <header className="detail-head">
         <h2>{routineName}</h2>
         <p className="muted">

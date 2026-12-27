@@ -88,25 +88,5 @@ body {
 
 .tab.active { color: var(--accent); font-weight: 600; }
 
-/* Shared back control: a thumb-sized target, not just the width of the word "Back". */
-.app .back-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  align-self: flex-start;
-  min-height: 44px;
-  min-width: 88px;
-  padding: 0 12px 0 0;
-  margin-left: -4px;
-  background: transparent;
-  border: 0;
-  color: var(--text);
-  font: inherit;
-  font-size: 1.05rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-.app .back-btn .chev { font-size: 1.6rem; line-height: 1; margin-top: -3px; }
-
 .trophy-icon { vertical-align: -0.12em; }
 .record-banner { display: flex; align-items: center; gap: 8px; }

@@ -71,7 +71,7 @@ summary.example-move::-webkit-details-marker { display: none; }
 .routines .share-get { margin-top: 12px; min-height: 52px; border-radius: 14px; background: var(--surface); font-weight: 600; }
 
 /* Editor */
-.editor-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.editor-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .routine-editor .share-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--surface); font-weight: 600; }
 .routine-editor h1 { margin-bottom: 14px; }
 .editor-name { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; color: var(--muted); font-size: 0.9rem; }

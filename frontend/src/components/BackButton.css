@@ -1,0 +1,12 @@
+/* Same grey pill as Share. ".app" so a screen's own button styles don't win over it. */
+.app .back-btn {
+  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start;
+  min-height: 44px; margin-bottom: 12px; padding: 0 16px 0 10px; border: 0; border-radius: 22px;
+  background: var(--surface); color: var(--text); font: inherit; font-weight: 600; text-decoration: none;
+}
+/* Where the screen adds space of its own, so the title is 12px below the button everywhere. */
+.app .import > .back-btn, .app .editor-top > .back-btn { margin-bottom: 0; }
+.app .settings > .back-btn { margin-bottom: -12px; }
+.app .sheet-head > .back-btn { margin-bottom: 10px; }
+/* The panel is already a bit lighter than the page, so the usual grey would hardly show on it. */
+.app .sheet .back-btn { background: var(--line); }

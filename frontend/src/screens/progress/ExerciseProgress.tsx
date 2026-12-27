@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import BackButton from '../../components/BackButton';
 import TrophyIcon from '../../components/TrophyIcon';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useServices } from '../../services/container';
 import type { ExerciseHistory } from '../../services/progress/records';
 import { bare, bucketStory, chartBars, exerciseDetail } from '../../services/progress/views';
@@ -12,7 +13,7 @@ import './ProgressScreen.css';
 export default function ExerciseProgress() {
   const { exerciseId } = useParams();
   const state = useProgress();
-  const back = <Link className="back-btn" to="/progress"><span className="chev" aria-hidden="true">‹</span>Progress</Link>;
+  const back = <BackButton to="/progress">Progress</BackButton>;
   if (state.status === 'loading') return <div className="progress">{back}</div>;
   if (state.status === 'error') return <div className="progress">{back}<p className="progress-error" role="alert">Could not load progress.</p></div>;
   const h = exerciseId ? state.histories.get(exerciseId) : undefined;

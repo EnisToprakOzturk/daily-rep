@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import BackButton from '../../components/BackButton';
 import { copyText } from '../../lib/clipboard';
 import { isInstalled } from '../../lib/installed';
 import { logger } from '../../lib/logger';
@@ -48,7 +49,7 @@ export default function LinkPage() {
     }
     return (
       <section className="routines example-detail">
-        <button type="button" className="back-btn" onClick={() => navigate('/routines', { replace: true })}><span className="chev" aria-hidden="true">‹</span>Routines</button>
+        <BackButton onClick={() => navigate('/routines', { replace: true })}>Routines</BackButton>
         {error && <p role="alert" className="form-error">{error}</p>}
       </section>
     );

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import BackButton from '../../components/BackButton';
 import { useServices } from '../../services/container';
 import { DEFAULT_SETTINGS } from '../../services/sessionStore';
 import { WEEKLY_GOALS, weeklyGoalOf } from '../../services/streaks';
@@ -300,7 +300,7 @@ export default function SettingsScreen() {
 
   return (
     <main className="settings">
-      <Link to="/" className="back-btn"><span className="chev" aria-hidden="true">‹</span>Back</Link>
+      <BackButton to="/">Back</BackButton>
       <h1>Settings</h1>
 
       <section>

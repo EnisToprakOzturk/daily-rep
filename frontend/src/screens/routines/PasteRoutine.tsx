@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import BackButton from '../../components/BackButton';
 import type { ImportDoc } from '../../services/import/parse';
 import { decodeRoutine } from '../../services/share/routineLink';
 
@@ -21,7 +22,7 @@ export default function PasteRoutine({ problem, onClose, onRead }: Props) {
 
   return (
     <section className="routines example-detail">
-      <button type="button" className="back-btn" onClick={onClose}><span className="chev" aria-hidden="true">‹</span>Routines</button>
+      <BackButton onClick={onClose}>Routines</BackButton>
       <h1>Paste a routine</h1>
       <textarea className="paste-box" aria-label="Message or link" placeholder="Paste the message here" rows={8} value={text} onChange={(e) => setText(e.target.value)} />
       <button type="button" className="primary" disabled={!text.trim()} onClick={() => void check()}>Check</button>
