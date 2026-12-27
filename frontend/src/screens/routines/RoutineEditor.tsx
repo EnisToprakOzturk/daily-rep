@@ -6,6 +6,9 @@ import { combineLevels, describeLevels, muscleName, musclesOf } from '../../lib/
 import { notCovered } from '../../services/muscles';
 import MuscleMap from '../../components/MuscleMap';
 import type { Exercise, Local, Routine, RoutineExercise } from '../../db/types';
+import { shareText } from '../../services/export/share';
+import { encodeRoutine } from '../../services/share/routineLink';
+import { shareMessage, toShared } from '../../services/share/routineShare';
 import MovePicker from './MovePicker';
 import ItemRow, { NumberField } from './ItemRow';
 
@@ -42,6 +45,7 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
   const [returns, setReturns] = useState(0);
   const addButton = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
 
   // WHY: inputs stay disabled until the routine has loaded so a blur can never write blank state.
   const loaded = routine !== null;
@@ -112,6 +116,20 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
     } catch (err) {
       logger.error('RoutineEditor.delete', err, { routineId });
       setError('Could not delete routine');
+    }
+  }
+
+  async function share() {
+    setShareStatus(null);
+    try {
+      const shared = toShared(name.trim() || routine!.name, items, library);
+      const outcome = await shareText(shareMessage(shared, await encodeRoutine(shared)));
+      logger.debug('RoutineEditor.share', outcome, { routineId, moves: shared.items.length });
+      setError(null);
+      if (outcome === 'copied') setShareStatus('Copied. Paste it into a chat.');
+    } catch (err) {
+      logger.error('RoutineEditor.share', err, { routineId });
+      setError(err instanceof ValidationError ? err.message : 'Could not share this routine');
     }
   }
 
@@ -230,7 +248,14 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
 
   return (
     <section className="routine-editor">
-      <button type="button" className="back-btn" onClick={onClose}><span className="chev" aria-hidden="true">‹</span>Routines</button>
+      <div className="editor-top">
+        <button type="button" className="back-btn" onClick={onClose}><span className="chev" aria-hidden="true">‹</span>Routines</button>
+        <button type="button" className="share-btn" disabled={!loaded} onClick={() => void share()}>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v8h14v-8" /></svg>
+          Share
+        </button>
+      </div>
+      {shareStatus && <p className="flash" role="status">{shareStatus}</p>}
       <h1>Edit routine</h1>
       <label className="editor-name">
         <span>Routine name</span>

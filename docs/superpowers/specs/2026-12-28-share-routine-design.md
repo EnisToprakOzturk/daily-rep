@@ -1,6 +1,6 @@
 # Share a routine
 
-**Status:** waiting for the owner's approval.
+**Status:** approved 2026-12-28, built on `feat/share-routine`.
 **Mockups:** https://claude.ai/artifact/6gya7w5Th4gVnegWbWbAjd (private to the owner; the look was approved 2026-12-28)
 
 ## Why
@@ -25,6 +25,8 @@ The owner wants friends to try their routines. It must work for a friend without
   - new move that uses a weight: a weighted move at 0 kg, shown as "set your weight"
   - new bodyweight move: bodyweight
   - a move the friend already has: keeps its own kind and starting weight
+  - a move of the same name but the other kind (reps or time): added as a new move, theirs stays
+- **Their own moves** are never changed, not even to fill in missing muscles.
 - **Name:** kept as it is. If the friend already has that name, the new one gets the date, as in the AI import. Nothing of theirs is overwritten.
 - **An empty routine** can't be shared.
 - **A cut-off or damaged link** gives a clear message and adds nothing. Everything read from a link is checked with the same limits as the AI import, because anyone can write one.
@@ -46,6 +48,7 @@ The owner wants friends to try their routines. It must work for a friend without
 
 ## Limits
 - On iPhone a tapped link opens in Safari, whose data is apart from the Home Screen app, so the friend has to paste.
+- Android may open the link in the installed app. There the routine can be added directly.
 - A shared routine is a copy. Later changes don't reach the friend.
 
 ## It fails if

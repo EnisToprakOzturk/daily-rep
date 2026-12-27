@@ -9,6 +9,8 @@ import SyncToast from './components/SyncToast';
 import TabIcon from './components/TabIcon';
 import { useServices } from './services/container';
 import ImportScreen from './screens/import/ImportScreen';
+import LinkPage from './screens/share/LinkPage';
+import { hasRoutine } from './services/share/routineLink';
 import ProgressScreen from './screens/progress/ProgressScreen';
 import InstallGate from './components/InstallGate';
 import ExerciseProgress from './screens/progress/ExerciseProgress';
@@ -22,10 +24,13 @@ const TABS = [
 ] as const;
 
 export default function App() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   const { sync } = useServices();
   // WHY: the session screen is full-screen and glanceable mid-workout; tabs would invite mis-taps.
   const showTabs = !pathname.startsWith('/session');
+
+  // Before the install page: a friend without the app should see the routine first.
+  if (hasRoutine(hash)) return <div className="app"><main className="app-main"><LinkPage /></main></div>;
 
   return (
     <div className="app">

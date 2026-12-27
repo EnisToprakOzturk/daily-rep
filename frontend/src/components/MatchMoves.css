@@ -1,0 +1,8 @@
+/* New moves of an import or a shared routine, each with a menu to match it to one the user already has. */
+.import-group { list-style: none; margin: 0; padding: 0; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; flex: none; }
+.import-group > li { padding: 12px 14px; }
+.import-group > li + li { border-top: 1px solid var(--line); }
+.import-new li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
+.import-new li .muted { grid-column: 1 / -1; font-size: 0.85rem; }
+.import-name { font-weight: 600; }
+.import-new select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; font: inherit; padding: 8px 10px; min-height: 44px; max-width: 50vw; }

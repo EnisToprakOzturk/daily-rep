@@ -6,6 +6,7 @@ import { buildWorkbook } from '../../services/export/excel';
 import { shareFile } from '../../services/export/share';
 import { buildAiExport } from '../../services/export/aiExport';
 import { todayLocal } from '../../lib/dates';
+import { copyText } from '../../lib/clipboard';
 import { logger } from '../../lib/logger';
 
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -58,15 +59,7 @@ export default function ExportSection() {
     setStatus(null);
     setError(null);
     try {
-      const text = aiJson();
-      // WHY: Safari only allows clipboard writes during the tap. Reading the data takes an await, which
-      // ends the tap, so where ClipboardItem exists it is handed the pending text instead of waiting first.
-      if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
-        const blob = text.then((t) => new Blob([t], { type: 'text/plain' }));
-        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
-      } else {
-        await navigator.clipboard.writeText(await text);
-      }
+      await copyText(aiJson());
       setStatus('Copied. Paste it into an AI chat.');
     } catch (err) {
       logger.error('ExportSection.copyForAi', err);

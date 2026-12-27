@@ -12,13 +12,6 @@
 .import .primary { background: var(--done); color: var(--on-done); }
 .import .back-btn { min-height: 44px; padding: 0; background: transparent; align-self: flex-start; font-weight: 400; }
 
-.import-group { list-style: none; margin: 0; padding: 0; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; flex: none; }
-.import-group > li { padding: 12px 14px; }
-.import-group > li + li { border-top: 1px solid var(--line); }
-.import-new li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
-.import-new li .muted { grid-column: 1 / -1; font-size: 0.85rem; }
-.import-name { font-weight: 600; }
-.import select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; font: inherit; padding: 8px 10px; min-height: 44px; max-width: 50vw; }
 .import-warnings { margin: 0; padding-left: 18px; }
 .import-actions { display: flex; gap: 10px; margin-top: 8px; }
 .import-actions button { flex: 1; }
