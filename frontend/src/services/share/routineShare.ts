@@ -1,6 +1,7 @@
 import type { Exercise, RoutineExercise } from '../../db/types';
-import { musclesOf } from '../../lib/muscles';
+import { combineLevels, keysAt, muscleName, musclesOf } from '../../lib/muscles';
 import type { ImportItem, ImportRoutine } from '../import/parse';
+import { levelsFor } from '../import/plan';
 import { starterFor } from '../starters/starterMuscles';
 
 /**
@@ -36,10 +37,20 @@ export function targetText(i: ImportItem): string {
   return `${i.sets} × ${i.reps ?? `${i.seconds} s`}${i.per_side ? ' per side' : ''}`;
 }
 
+function mainMuscles(routine: ImportRoutine): string {
+  const levels = combineLevels(routine.items.map((i) => levelsFor({ name: i.exercise }, i.muscles)));
+  const words = keysAt(levels, 'main').map((k) => muscleName(k).toLowerCase()).join(', ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** Written for WhatsApp, where *stars* make text bold. */
 export function shareMessage(routine: ImportRoutine, link: string): string {
   const rests = new Set(routine.items.map((i) => i.rest_seconds));
   const lines = routine.items.map((i, n) =>
-    `${n + 1}. ${i.exercise}: ${targetText(i)}${rests.size > 1 ? `, rest ${i.rest_seconds} s` : ''}${i.superset ? ` (superset ${i.superset})` : ''}`);
-  const rest = rests.size === 1 ? ['', `Rest ${[...rests][0]} s between sets`] : [];
-  return [routine.name, ...lines, ...rest, '', 'Add it to Daily Rep:', link].join('\n');
+    `${n + 1}. ${i.exercise} · ${targetText(i)}${rests.size > 1 ? ` · rest ${i.rest_seconds} s` : ''}${i.superset ? ` (superset ${i.superset})` : ''}`);
+  const rest = rests.size === 1 ? ['', `⏱ Rest ${[...rests][0]} s between sets`] : [];
+  // A star inside the name would end the bold too early.
+  const title = `💪 *${routine.name.replace(/\*/g, ' ').replace(/\s+/g, ' ').trim()}*`;
+  const muscles = mainMuscles(routine);
+  return [title, ...(muscles ? [muscles] : []), '', ...lines, ...rest, '', '👉 Tap to see it and add it:', link].join('\n');
 }

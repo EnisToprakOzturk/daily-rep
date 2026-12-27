@@ -51,14 +51,22 @@ describe('a shared routine', () => {
 
   it('reads as a plain list anyone can follow', () => {
     expect(shareMessage(toShared('Push Day', rows, library), 'LINK')).toBe([
-      'Push Day', '1. Bench press: 4 × 8, rest 90 s', '2. Push-up: 3 × 12, rest 90 s (superset A)',
-      '3. Çapraz çekiş: 3 × 8, rest 90 s (superset A)', '4. Plank: 3 × 45 s per side, rest 60 s', '', 'Add it to Daily Rep:', 'LINK',
+      '💪 *Push Day*', 'Chest, abs, lats', '',
+      '1. Bench press · 4 × 8 · rest 90 s', '2. Push-up · 3 × 12 · rest 90 s (superset A)',
+      '3. Çapraz çekiş · 3 × 8 · rest 90 s (superset A)', '4. Plank · 3 × 45 s per side · rest 60 s', '',
+      '👉 Tap to see it and add it:', 'LINK',
     ].join('\n'));
   });
 
   it('says the rest once when it is the same for every move', () => {
     expect(shareMessage(toShared('A', rows.slice(0, 1), library), 'LINK'))
-      .toBe('A\n1. Bench press: 4 × 8\n\nRest 90 s between sets\n\nAdd it to Daily Rep:\nLINK');
+      .toBe('💪 *A*\nChest\n\n1. Bench press · 4 × 8\n\n⏱ Rest 90 s between sets\n\n👉 Tap to see it and add it:\nLINK');
+  });
+
+  it('a star in the name cannot break the bold title, and a move without muscles adds no line', () => {
+    const mine = ex('My own move');
+    expect(shareMessage(toShared('Push * Day*', [row(mine.id)], [mine]), 'LINK').split('\n').slice(0, 3))
+      .toEqual(['💪 *Push Day*', '', '1. My own move · 3 × 8']);
   });
 
   it('skips deleted moves and drops a superset tag left on one move', () => {

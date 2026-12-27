@@ -12,11 +12,13 @@ The owner wants friends to try their routines. It must work for a friend without
 
 ## What happens
 1. **Share** at the top right of an open routine opens the phone's share sheet with a message. Where there is no share sheet, the message is copied and the app says so.
-2. **The message** has the routine's name, the numbered moves with sets and reps or seconds, supersets, rest, and a link.
+2. **The message** is written for WhatsApp: the name in bold, the main muscles, the numbered moves with sets and reps or seconds, supersets, rest, and a link.
 3. **The link** opens a page with the routine, **Copy routine**, where to paste it, and **Get Daily Rep** (the install steps). It shows before the "Add to your Home Screen" page, and adds nothing by itself.
 4. **Paste a routine**, a new row under "Your routines", takes the link alone or the whole message. If the phone doesn't let the app read the clipboard, a text box opens instead.
 5. **Check, then add.** The friend sees the moves first. A move they don't have can be matched to one of theirs, as in the AI import.
 6. **Added.** The Routines screen says so, and reminds them to set weights if a move needs one.
+
+The link has a preview card for chat apps (`frontend/public/share-card.png`). It is the same for every routine, because the website never receives the part of the link that holds the routine.
 
 ## Rules
 - **Sent:** routine name; per move the name, sets, reps or seconds, rest, superset, per side, muscles, and whether it uses a weight.

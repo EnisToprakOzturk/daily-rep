@@ -30,6 +30,8 @@ export default defineConfig(({ mode }) => {
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest,woff2}'],
+        // Only chat apps use it, so phones don't need to download it with the app.
+        globIgnores: ['**/node_modules/**/*', 'share-card.png'],
         navigateFallback: 'index.html',
         // WHY: without this the service worker answers /api navigations with index.html,
         // and sync data must never be served from a cache. No runtimeCaching entry covers /api.

@@ -60,7 +60,7 @@ describe('Share on a routine', () => {
     await user.click(screen.getByRole('button', { name: 'Share' }));
     await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const { text } = share.mock.calls[0][0] as { text: string };
-    expect(text).toContain('1. Bench press: 4 × 8');
+    expect(text).toContain('1. Bench press · 4 × 8');
     expect(text).not.toMatch(/80|secret/);
     expect((await decodeRoutine(text)).ok).toBe(true);
   });
