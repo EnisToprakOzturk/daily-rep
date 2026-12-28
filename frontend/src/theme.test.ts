@@ -11,9 +11,26 @@ describe('the tab bar', () => {
     expect(app).toMatch(/min-height: calc\(100% \+ var\(--viewport-gap\)\);/);
   });
 
-  it('has the size of a standard iPhone tab bar: 49 for the buttons, and the whole safe area below', () => {
-    // Measured against YouTube Music on the owner's iPhone. The viewport gap must not take the space away.
-    expect(theme).toContain('--tab-height: 49px;');
-    expect(theme).toContain('--tab-pad-bottom: max(env(safe-area-inset-bottom), 6px);');
+  const rule = (selector: string) => new RegExp(`^\\${selector} \\{([^}]*)\\}`, 'm').exec(theme)?.[1] ?? '';
+
+  it('floats above the home indicator, and a little above the edge on phones without one', () => {
+    // 34 - 10 = 24 px on the owner's iPhone. The viewport gap must not take the space away.
+    expect(theme).toContain('--tab-pad-bottom: max(calc(env(safe-area-inset-bottom) - 10px), 12px);');
+    expect(rule('.tab-bar')).toMatch(/bottom: 0;/);
+  });
+
+  it('a tap just beside the bar does nothing: a habit half hidden there must not be ticked', () => {
+    expect(rule('.tab-bar')).not.toMatch(/pointer-events/);
+    // Only the fade above the bar, where the page can still be read, lets taps through.
+    expect(rule('.tab-bar::before')).toMatch(/pointer-events: none;/);
+  });
+
+  it('is solid: the yellow of an open tab would get lost over a yellow card', () => {
+    expect(rule('.tab-pill')).toMatch(/background: var\(--surface\);/);
+    expect(rule('.tab-pill')).not.toMatch(/backdrop-filter/);
+  });
+
+  it('leaves room at the end of a page for the bar and the fade above it', () => {
+    expect(rule('.app-main')).toMatch(/padding-bottom: calc\(var\(--tab-height\) \+ var\(--tab-pad-bottom\) \+ var\(--tab-fade\) \+ 4px\);/);
   });
 });

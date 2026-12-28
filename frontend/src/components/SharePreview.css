@@ -1,6 +1,6 @@
 .share-preview { display: flex; flex-direction: column; }
 /* Out to the screen's edges, so the next picture peeks in and shows there is more to swipe. */
-.share-strip { --look: min(calc(100vw - 68px), 380px, calc((100dvh - 330px) * 0.8)); display: flex; gap: 14px; margin: 0 -16px; padding: 2px calc((100vw - var(--look)) / 2); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.share-strip { --look: min(calc(100vw - 68px), 380px, calc((100dvh - 352px) * 0.8)); display: flex; gap: 14px; margin: 0 -16px; padding: 2px calc((100vw - var(--look)) / 2); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .share-strip::-webkit-scrollbar { display: none; }
 .share-strip.single { overflow: hidden; justify-content: center; }
 /* Never taller than leaves room for the button below on a small phone. */
