@@ -27,11 +27,12 @@
   --muscle-body: #2C3137;
   --rest-blue: #14294F;
   --font-display: 'Big Shoulders Display', -apple-system, system-ui, sans-serif;
-  --tab-height: 56px;
+  --tab-height: 60px;
+  --tab-fade: 24px; /* above the bar, where the page fades out */
   --viewport-gap: 0px;
-  /* WHY: the home indicator is a thin line ~8px off the bottom; a full 34px pad left a dead band.
-     Any viewport gap (see lib/viewportGap.ts) already sits under the bar, so it counts towards the pad. */
-  --tab-pad-bottom: max(calc(env(safe-area-inset-bottom) - 14px - var(--viewport-gap)), 6px);
+  /* WHY: 24px under the floating bar on an iPhone, clear of the home indicator; 12px on phones without one.
+     Any viewport gap is not subtracted: .app is as tall as the real screen, so this counts from the real edge. */
+  --tab-pad-bottom: max(calc(env(safe-area-inset-bottom) - 10px), 12px);
 }
 
 * { box-sizing: border-box; }
@@ -51,13 +52,15 @@ body {
 }
 
 .app {
-  min-height: 100%;
+  /* WHY: the installed iPhone app gets a viewport shorter than the screen (see lib/viewportGap.ts), and iOS puts
+     the fixed tab bar at the end of the page when the page is shorter than the screen. So a page is never shorter. */
+  min-height: calc(100% + var(--viewport-gap));
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 
 .app-main {
   padding: 16px;
-  padding-bottom: calc(var(--tab-height) + var(--tab-pad-bottom) + 16px);
+  padding-bottom: calc(var(--tab-height) + var(--tab-pad-bottom) + var(--tab-fade) + 4px);
 }
 
 .tab-bar {
@@ -65,22 +68,40 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
+  padding: 0 calc(env(safe-area-inset-right) + 20px) var(--tab-pad-bottom) calc(env(safe-area-inset-left) + 20px);
+}
+
+/* WHY: ends in the page colour. On the installed iPhone app iOS paints a strip below the viewport in that
+   colour and we can't draw there, so the end of the page and the strip read as one. */
+.tab-bar::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--tab-fade)) 0 0;
+  z-index: -1;
+  background: linear-gradient(rgba(23, 25, 28, 0), var(--bg) 75%);
+  pointer-events: none;
+}
+
+/* Solid, not see-through glass: the yellow of the open tab would get lost over a yellow card. */
+.tab-pill {
   display: flex;
-  /* WHY: page colour, not a raised grey. On the installed iPhone app iOS paints a strip below the
-     viewport in the page colour and we can't draw there; a matching bar makes bar + strip read as one. */
-  background: var(--bg);
-  border-top: 1px solid var(--line);
-  padding: 0 env(safe-area-inset-right) var(--tab-pad-bottom) env(safe-area-inset-left);
+  max-width: 420px;
+  height: var(--tab-height);
+  margin: 0 auto;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid #3A4047; /* lighter than --line, which hardly shows on --surface */
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
 }
 
 .tab {
   flex: 1;
-  height: var(--tab-height);
   display: flex;
   flex-direction: column;
-  gap: 3px;
   align-items: center;
   justify-content: center;
+  border-radius: 999px;
   color: var(--muted);
   position: relative;
   text-decoration: none;
@@ -89,7 +110,7 @@ body {
   white-space: nowrap;
 }
 
-.tab.active { color: var(--accent); font-weight: 600; }
+.tab.active { background: var(--accent-dim); color: var(--accent); font-weight: 600; }
 
 .trophy-icon { vertical-align: -0.12em; }
 .record-banner { display: flex; align-items: center; gap: 8px; }

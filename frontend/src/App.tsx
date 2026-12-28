@@ -51,13 +51,15 @@ export default function App() {
       </main>
       {showTabs && (
         <nav className="tab-bar" aria-label="Primary">
-          {TABS.map((t) => (
-            <NavLink key={t.to} to={t.to} end={t.end}
-              className={({ isActive }) => (isActive || ('alsoActive' in t && pathname.startsWith(t.alsoActive)) ? 'tab active' : 'tab')}>
-              <TabIcon name={t.icon} />
-              <span>{t.label}</span>
-            </NavLink>
-          ))}
+          <div className="tab-pill">
+            {TABS.map((t) => (
+              <NavLink key={t.to} to={t.to} end={t.end}
+                className={({ isActive }) => (isActive || ('alsoActive' in t && pathname.startsWith(t.alsoActive)) ? 'tab active' : 'tab')}>
+                <TabIcon name={t.icon} />
+                <span>{t.label}</span>
+              </NavLink>
+            ))}
+          </div>
         </nav>
       )}
       </InstallGate>

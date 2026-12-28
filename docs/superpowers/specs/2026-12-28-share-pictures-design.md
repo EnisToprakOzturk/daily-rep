@@ -90,3 +90,28 @@ One branch, `feat/share-pictures`, started after the back buttons are merged. iP
 - the picture says something else than the app
 - sharing from Workout complete loses or saves the workout
 - a note or a photo is in the picture
+
+## Improvements after the first look (approved and built 2026-12-28)
+Where this differs from the text above, this counts. Mockups: https://claude.ai/artifact/9QLfjcPD9dCFpkSGUTn2Y3 (private to the owner).
+
+**Why:** the title took the room the exercises needed, a new record had no date, and the graph had no numbers.
+
+**Finished workout, both looks**
+- Up to 5 exercises: a smaller title than before and big rows. Dark keeps the large body in the middle.
+- 6 or more: compact title and numbers. Dark puts the body beside them. About 12 exercises fit, then "+3 more".
+- Rows are only bigger when every name and its sets still fit; never smaller than before.
+
+**Record:** its full date with the year stands under "New personal best", "Personal best" and "First time". The line below the move no longer repeats it.
+
+**Progress:** three pictures. Opened normally: line, bars, yellow. From Recent records: yellow, line, bars.
+- **Line:** as before, plus the value at every new best.
+- **Bars:** one per workout up to the best, from zero. Yellow is a new best, grey is not. Below: "12 workouts · 6 new bests" (the first workout is the start, not a new best).
+- **Numbers:** the first and the best always, other new bests where there is room. Every bar has its number when they all fit. Moves without weight show reps or time.
+- Dates get a year when the start and the best are in different years.
+- Lighter days are visible in the bars. The line still never drops.
+
+**Approaches for the graph**
+| | Good | Bad |
+|---|---|---|
+| **Line with numbers + bars (chosen by the owner)** | the simple climb, and every workout for who wants more | three pictures to swipe |
+| Steps with grey dots for light days | both in one picture | the owner preferred the other two |

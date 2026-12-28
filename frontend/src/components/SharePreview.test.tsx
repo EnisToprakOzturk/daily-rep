@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Picture } from '../services/pictures/picture';
 import SharePreview from './SharePreview';
 
-const best: Picture = { kind: 'best', look: 'yellow', heading: 'Personal best', big: '80', unit: 'kg', title: 'Bench press', note: 'Set on 3 Oct' };
+const best: Picture = { kind: 'best', look: 'yellow', heading: 'Personal best', big: '80', unit: 'kg', title: 'Bench press', date: '3 October 2026', note: '' };
 const line: Picture = { kind: 'line', look: 'dark', title: 'Bench press', from: '60', to: '80 kg', points: [], caption: '20 kg heavier' };
 const make = vi.fn(async (p: Picture, name: string) => new File([p.kind], name, { type: 'image/png' }));
 
@@ -94,6 +94,19 @@ describe('SharePreview', () => {
     expect(screen.getByRole('button', { name: 'Share' })).toBeDisabled();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Back' }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('keeps its pictures when the day changes while it is open', async () => {
+    const maker = vi.fn((p: Picture, name: string) => make(p, name));
+    const { rerender } = show([best], maker);
+    await screen.findByRole('img');
+    // Midnight passes and the screen behind it renders again.
+    rerender(<SharePreview pictures={[best]} date="2026-12-28" onClose={() => {}} make={maker} />);
+    expect(maker).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect((share.mock.calls[0][0] as { files: File[] }).files[0].name).toBe('daily-rep-bench-press-2026-12-27.png');
+    await act(async () => {});
   });
 
   it('frees the pictures when it closes', async () => {

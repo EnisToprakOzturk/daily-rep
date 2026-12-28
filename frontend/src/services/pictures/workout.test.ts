@@ -68,3 +68,11 @@ describe('workoutPictures', () => {
     expect(fileName({ ...p, title: '💪' }, '2026-12-27')).toBe('daily-rep-2026-12-27.png');
   });
 });
+
+describe('the file name', () => {
+  it('has no double hyphen when a long title is cut between two words', () => {
+    // The 40th character is the space before "workout".
+    const [p] = pictures([set(bench, { reps: 8 })], { name: `${'a'.repeat(39)} workout` });
+    expect(fileName(p, '2026-12-27')).toBe(`daily-rep-${'a'.repeat(39)}-2026-12-27.png`);
+  });
+});
