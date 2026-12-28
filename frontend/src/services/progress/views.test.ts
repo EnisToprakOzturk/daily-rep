@@ -258,3 +258,16 @@ describe('recordsBeatenIn', () => {
     ]);
   });
 });
+
+describe('a weight that was tried but not lifted', () => {
+  it('is not in the list of records', () => {
+    const bench = ex('Bench press');
+    const { hs } = histories([[bench, 0, [{ reps: 5, weight_kg: 80 }]], [bench, 1, [{ reps: 5, weight_kg: 80 }, { reps: 0, weight_kg: 100 }]]]);
+    expect(exerciseDetail(hs.get(bench.id)!, new Date(day(1))).records).toEqual([
+      { label: 'Most reps · 80 kg', value: '5', recent: false },
+      { label: 'Heaviest weight', value: '80 kg', recent: false },
+      { label: 'Most reps in one workout', value: '5', recent: false },
+    ]);
+    expect(recentRecords(hs)).toEqual([]);
+  });
+});

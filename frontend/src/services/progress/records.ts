@@ -35,7 +35,7 @@ export interface WorkoutEntry {
   routineId: string | null; // null = quick workout
   startedAt: ISO;
   best: Map<number, number>; // bucket -> best set value in this workout
-  heaviest: number | null; // heaviest bucket > 0, or null for a bodyweight-only workout
+  heaviest: number | null; // heaviest bucket > 0 that was lifted, or null without one
   total: number;
 }
 
@@ -80,7 +80,8 @@ export function buildHistories(input: ProgressInput, opts: { includeSessionId?: 
     perSession.set(session.id, entry);
     const bucket = bucketOf(set.weight_kg);
     entry.best.set(bucket, Math.max(entry.best.get(bucket) ?? 0, value));
-    if (bucket > 0) entry.heaviest = Math.max(entry.heaviest ?? 0, bucket);
+    // A weight tried for 0 reps was not lifted.
+    if (bucket > 0 && value > 0) entry.heaviest = Math.max(entry.heaviest ?? 0, bucket);
     entry.total += setTotal(set, exercise.kind);
   }
 

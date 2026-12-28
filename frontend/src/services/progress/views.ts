@@ -79,7 +79,7 @@ export function exerciseDetail(h: ExerciseHistory, now: Date): ExerciseDetail {
   const bestAt = (bucket: number) => Math.max(...atBucket(h, bucket).map((w) => w.best.get(bucket)!));
   const current = currentBucket(h);
 
-  const records: RecordRow[] = buckets.map((b) => ({
+  const records: RecordRow[] = buckets.filter((b) => bestAt(b) > 0).map((b) => ({
     label: `${kind === 'reps' ? 'Most reps' : 'Longest hold'} · ${bucketName(b)}`,
     value: bare(bestAt(b), kind),
     recent: recent('bucket', b),
