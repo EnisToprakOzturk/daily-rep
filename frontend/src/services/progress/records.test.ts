@@ -134,3 +134,20 @@ describe('buildHistories', () => {
     expect(historyOf(run(e, [[{ reps: 5 }]]), e)).toBeDefined();
   });
 });
+
+describe('a weight that was tried but not lifted', () => {
+  const heaviestOf = (kind: Exercise['kind'], perWorkout: Partial<SetLog>[][]) => {
+    const e = ex('Bench press', { kind });
+    const h = historyOf(run(e, perWorkout), e)!;
+    return { heaviest: h.workouts.map((w) => w.heaviest), records: h.events.filter((x) => x.type === 'heaviest').map((x) => [x.previous, x.value]) };
+  };
+
+  it('is not the heaviest, and earns no record', () => {
+    expect(heaviestOf('reps', [[{ reps: 5, weight_kg: 80 }], [{ reps: 5, weight_kg: 80 }, { reps: 0, weight_kg: 100 }]])).toEqual({ heaviest: [80, 80], records: [] });
+    expect(heaviestOf('time', [[{ duration_seconds: 30, weight_kg: 10 }], [{ duration_seconds: 0, weight_kg: 20 }]])).toEqual({ heaviest: [10, null], records: [] });
+  });
+  it('is a record once it is lifted, and does not hide a lighter one before that', () => {
+    expect(heaviestOf('reps', [[{ reps: 5, weight_kg: 80 }], [{ reps: 0, weight_kg: 100 }], [{ reps: 3, weight_kg: 90 }], [{ reps: 1, weight_kg: 100 }]]).records)
+      .toEqual([[80, 90], [90, 100]]);
+  });
+});

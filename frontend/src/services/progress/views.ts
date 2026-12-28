@@ -33,9 +33,13 @@ const atWeight = (text: string, bucket: number) => (bucket === BODYWEIGHT ? text
 // hide the heavy one. Headlines and trends only look at it, so moving up a weight never reads as a drop. Counted back
 // from the last workout and not from today, so a break from training changes nothing; a routine no longer done drops out.
 export function currentBucket(h: ExerciseHistory): number {
-  const last = new Date(h.workouts[h.workouts.length - 1].startedAt);
-  const latest = new Map(h.workouts.filter((w) => within(w.startedAt, last, CURRENT_DAYS)).map((w) => [w.routineId, w]));
-  return Math.max(...[...latest.values()].flatMap((w) => [...w.best.keys()]));
+  // A weight tried for 0 reps isn't one to work at yet, unless nothing else was ever managed.
+  const liftedIn = (w: WorkoutEntry) => [...w.best.keys()].filter((bucket) => w.best.get(bucket)! > 0);
+  const lifted = h.workouts.filter((w) => liftedIn(w).length > 0);
+  if (lifted.length === 0) return Math.max(...h.workouts[h.workouts.length - 1].best.keys());
+  const last = new Date(lifted[lifted.length - 1].startedAt);
+  const latest = new Map(lifted.filter((w) => within(w.startedAt, last, CURRENT_DAYS)).map((w) => [w.routineId, w]));
+  return Math.max(...[...latest.values()].flatMap(liftedIn));
 }
 
 const atBucket = (h: ExerciseHistory, bucket: number) => h.workouts.filter((w) => w.best.has(bucket));
@@ -75,8 +79,9 @@ export function exerciseDetail(h: ExerciseHistory, now: Date): ExerciseDetail {
     const last = h.events.filter((e) => e.type === type && e.bucket === bucket).pop();
     return last !== undefined && within(last.startedAt, now, RECENT_DAYS);
   };
-  const buckets = [...new Set(h.workouts.flatMap((w) => [...w.best.keys()]))].sort((a, b) => a - b);
   const bestAt = (bucket: number) => Math.max(...atBucket(h, bucket).map((w) => w.best.get(bucket)!));
+  // A weight tried for 0 reps is no record, and has nothing to show on a chart.
+  const buckets = [...new Set(h.workouts.flatMap((w) => [...w.best.keys()]))].filter((b) => bestAt(b) > 0).sort((a, b) => a - b);
   const current = currentBucket(h);
 
   const records: RecordRow[] = buckets.map((b) => ({
