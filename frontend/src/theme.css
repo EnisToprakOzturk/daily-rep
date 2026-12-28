@@ -51,7 +51,9 @@ body {
 }
 
 .app {
-  min-height: 100%;
+  /* WHY: the installed iPhone app gets a viewport shorter than the screen (see lib/viewportGap.ts), and iOS puts
+     the fixed tab bar at the end of the page when the page is shorter than the screen. So a page is never shorter. */
+  min-height: calc(100% + var(--viewport-gap));
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 
