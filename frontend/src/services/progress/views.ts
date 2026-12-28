@@ -65,6 +65,8 @@ export interface Bar { sessionId: string; date: LocalDate; value: number; record
 export interface ExerciseDetail { name: string; kind: Exercise['kind']; records: RecordRow[]; cards: WeightCard[]; current: number }
 
 const within = (startedAt: ISO, now: Date, days: number) => Date.parse(startedAt) >= now.getTime() - days * DAY_MS;
+/** What the app calls "New". */
+export const isRecent = (startedAt: ISO, now: Date) => within(startedAt, now, RECENT_DAYS);
 
 export function exerciseDetail(h: ExerciseHistory, now: Date): ExerciseDetail {
   const { kind } = h.exercise;
