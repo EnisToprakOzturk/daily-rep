@@ -28,12 +28,7 @@ const maxOf = (t: Track) => Math.max(0, ...t.points.map((p) => p.value));
 
 function linePicture(h: ExerciseHistory): LinePicture | null {
   const weight = trackOf(h, 'heaviest', BODYWEIGHT);
-  let track = weight;
-  if (maxOf(weight) <= (weight.points[0]?.value ?? 0)) {
-    track = trackOf(h, 'bucket', currentBucket(h));
-    // The current weight was only tried so far.
-    if (track.points.length === 0) track = trackOf(h, 'bucket', maxOf(weight));
-  }
+  const track = maxOf(weight) > (weight.points[0]?.value ?? 0) ? weight : trackOf(h, 'bucket', currentBucket(h));
   const best = maxOf(track);
   if (track.points.length === 0 || best <= track.points[0].value) return null;
 

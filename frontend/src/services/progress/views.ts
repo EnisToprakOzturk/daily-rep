@@ -33,9 +33,13 @@ const atWeight = (text: string, bucket: number) => (bucket === BODYWEIGHT ? text
 // hide the heavy one. Headlines and trends only look at it, so moving up a weight never reads as a drop. Counted back
 // from the last workout and not from today, so a break from training changes nothing; a routine no longer done drops out.
 export function currentBucket(h: ExerciseHistory): number {
-  const last = new Date(h.workouts[h.workouts.length - 1].startedAt);
-  const latest = new Map(h.workouts.filter((w) => within(w.startedAt, last, CURRENT_DAYS)).map((w) => [w.routineId, w]));
-  return Math.max(...[...latest.values()].flatMap((w) => [...w.best.keys()]));
+  // A weight tried for 0 reps isn't one to work at yet, unless nothing else was ever managed.
+  const liftedIn = (w: WorkoutEntry) => [...w.best.keys()].filter((bucket) => w.best.get(bucket)! > 0);
+  const lifted = h.workouts.filter((w) => liftedIn(w).length > 0);
+  if (lifted.length === 0) return Math.max(...h.workouts[h.workouts.length - 1].best.keys());
+  const last = new Date(lifted[lifted.length - 1].startedAt);
+  const latest = new Map(lifted.filter((w) => within(w.startedAt, last, CURRENT_DAYS)).map((w) => [w.routineId, w]));
+  return Math.max(...[...latest.values()].flatMap(liftedIn));
 }
 
 const atBucket = (h: ExerciseHistory, bucket: number) => h.workouts.filter((w) => w.best.has(bucket));

@@ -270,4 +270,23 @@ describe('a weight that was tried but not lifted', () => {
     ]);
     expect(recentRecords(hs)).toEqual([]);
   });
+
+  const headline = (...plan: Partial<SetLog>[][]) => {
+    const bench = ex('Bench press');
+    const { hs } = histories(plan.map((sets, i) => [bench, i, sets]));
+    return { text: exerciseSummaries(hs)[0].headline, trend: exerciseSummaries(hs)[0].trend, current: currentBucket(hs.get(bench.id)!) };
+  };
+
+  it('is not the weight worked at now', () => {
+    const lifted = { reps: 5, weight_kg: 80 };
+    const tried = { reps: 0, weight_kg: 100 };
+    const real = { text: 'Best 5 reps @ 80 kg', current: 80 };
+    expect(headline([lifted, tried])).toMatchObject(real);
+    // Also when the last workout was nothing but the try.
+    expect(headline([lifted], [tried])).toMatchObject(real);
+    expect(headline([lifted], [tried], [{ reps: 1, weight_kg: 100 }])).toMatchObject({ text: 'Best 1 reps @ 100 kg', current: 100 });
+  });
+  it('still shows a move where nothing was managed yet', () => {
+    expect(headline([{ reps: 0, weight_kg: 100 }])).toEqual({ text: 'Best 0 reps @ 100 kg', trend: [0], current: 100 });
+  });
 });
