@@ -74,6 +74,27 @@ describe('drawPicture', () => {
     for (const [i, y] of lines.entries()) if (i > 0) expect(y - lines[i - 1], `line at ${y}`).toBeGreaterThanOrEqual(30);
   });
 
+  it('gives a long name two lines on yellow before cutting it', () => {
+    const draw = (title: string) => {
+      const { ctx, texts } = recorder();
+      drawPicture(ctx, workout('yellow', { title }));
+      return texts;
+    };
+    expect(draw('Upper body strength and core').map((t) => t.text)).toEqual(expect.arrayContaining(['Upper body', 'strength and core']));
+    expect(draw('Push Day').map((t) => t.text)).toContain('Push Day');
+    // One word can't be split, so it is cut.
+    expect(draw('A'.repeat(60)).some((t) => /^A+…$/.test(t.text))).toBe(true);
+  });
+
+  it('draws the numbers of a workout all the same size, with space between them', () => {
+    const { ctx, texts } = recorder();
+    drawPicture(ctx, workout('yellow'));
+    const [a, b, c] = ['1052 min', '116', '12'].map((v) => texts.find((t) => t.text === v)!);
+    expect(new Set([a.px, b.px, c.px]).size).toBe(1);
+    expect(b.left - a.right).toBeGreaterThanOrEqual(48);
+    expect(c.left - b.right).toBeGreaterThanOrEqual(48);
+  });
+
   it('uses the short text for sets that do not fit, and counts the moves left out', () => {
     const { ctx, texts } = recorder();
     drawPicture(ctx, workout('dark'));

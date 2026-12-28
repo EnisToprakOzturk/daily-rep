@@ -1,6 +1,9 @@
 /* Bundled, not from a font CDN, so it works offline at the gym. OFL-licensed. */
 @import '@fontsource/big-shoulders-display/latin-700';
 @import '@fontsource/big-shoulders-display/latin-800';
+/* ğ, ş, ı, İ: without these a Turkish name shows single letters in another font. */
+@import '@fontsource/big-shoulders-display/latin-ext-700';
+@import '@fontsource/big-shoulders-display/latin-ext-800';
 
 :root {
   color-scheme: dark;

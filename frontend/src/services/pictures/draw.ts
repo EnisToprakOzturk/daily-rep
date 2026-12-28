@@ -110,11 +110,20 @@ function drawBody(ctx: Ctx, levels: MuscleLevels, top: number, height: number) {
 }
 
 function drawStats(ctx: Ctx, stats: WorkoutPicture['stats'], y: number, px: number, color: string, soft: string) {
-  const column = INNER / stats.length;
+  const minGap = 48;
+  const value = measureIn(ctx, 'display');
+  const label = measureIn(ctx, 'plain');
+  const widths = (size: number) => stats.map((s) => Math.max(value(s.value, size), label(s.label, 32)));
+  const total = (ws: number[]) => ws.reduce((a, b) => a + b, 0);
+  let size = px; // one size for all of them
+  while (size > 40 && total(widths(size)) + minGap * (stats.length - 1) > INNER) size -= 2;
+  const used = widths(size);
+  const gap = (INNER - total(used)) / Math.max(1, stats.length - 1);
+  let x = EDGE;
   stats.forEach((s, i) => {
-    const x = EDGE + i * column;
-    write(ctx, s.value, x, y, { face: 'display', px, minPx: 40, width: column - 24, color });
-    write(ctx, s.label, x, y + 42, { face: 'plain', px: 32, minPx: 24, width: column - 24, color: soft });
+    write(ctx, s.value, x, y, { face: 'display', px: size, color });
+    write(ctx, s.label, x, y + 42, { face: 'plain', px: 32, color: soft });
+    x += used[i] + gap;
   });
 }
 
@@ -143,6 +152,27 @@ function drawMoves(ctx: Ctx, moves: MoveLine[], top: number, bottom: number, roo
   }
 }
 
+/** The two lines whose longer one is shortest, or null for a single word. */
+function inTwo(measure: Measure, text: string): [string, string] | null {
+  const words = text.split(/\s+/);
+  const splits = words.slice(1).map((_, i): [string, string] => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]);
+  const longer = (s: [string, string]) => Math.max(measure(s[0], 100), measure(s[1], 100));
+  return splits.reduce<[string, string] | null>((best, s) => (best === null || longer(s) < longer(best) ? s : best), null);
+}
+
+function drawBigTitle(ctx: Ctx, title: string) {
+  const measure = measureIn(ctx, 'display');
+  const style = { face: 'display' as const, color: BG };
+  const two = fitText(measure, title, 270, 1, INNER).px < 150 ? inTwo(measure, title) : null;
+  if (!two) {
+    write(ctx, title, EDGE, 412, { ...style, px: 270, minPx: 110 });
+    return;
+  }
+  const px = Math.max(90, Math.min(...two.map((t) => fitText(measure, t, 150, 1, INNER).px)));
+  write(ctx, two[0], EDGE, 412 - Math.round(px * 0.98), { ...style, px });
+  write(ctx, two[1], EDGE, 412, { ...style, px });
+}
+
 function drawWorkout(ctx: Ctx, p: WorkoutPicture) {
   if (p.look === 'dark') {
     const date = write(ctx, p.date, RIGHT, 188, { face: 'plain', px: 32, color: SOFT, right: true });
@@ -154,7 +184,7 @@ function drawWorkout(ctx: Ctx, p: WorkoutPicture) {
     return;
   }
   write(ctx, `Workout done · ${p.date}`, EDGE, 108, { face: 'bold', px: 36, color: BG });
-  write(ctx, p.title, EDGE, 412, { face: 'display', px: 270, minPx: 110, color: BG });
+  drawBigTitle(ctx, p.title);
   drawStats(ctx, p.stats, 608, 130, BG, BG);
   drawMoves(ctx, p.moves, 740, 1196, 7, { text: BG, soft: BG, line: BG, cup: BG });
   footer(ctx, BG, BG);
@@ -229,7 +259,8 @@ export function drawPicture(ctx: Ctx, p: Picture): void {
 export async function pictureFile(p: Picture, name: string): Promise<File> {
   try {
     // A canvas doesn't wait for fonts: without this the first picture could come out in another one.
-    await document.fonts.load(fontOf('display', 100));
+    // The title decides which letters are needed: the Turkish ones are in a file of their own.
+    await document.fonts.load(fontOf('display', 100), `0Aa${p.title}`);
   } catch (err) {
     logger.error('pictureFile.font', err);
   }
