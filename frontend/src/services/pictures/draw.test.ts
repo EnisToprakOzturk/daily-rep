@@ -33,6 +33,15 @@ describe('fitText', () => {
     expect(cut.text.endsWith('…')).toBe(true);
     expect(measure(cut.text, 50)).toBeLessThanOrEqual(400);
   });
+  it('does not cut a name that fits, in a font that shrinks unevenly', () => {
+    // Small sizes of the iPhone's own font are spaced a little wider.
+    const uneven = (text: string, px: number) => text.length * (px * 0.5 + 6);
+    for (let n = 5; n < 60; n++) {
+      const fit = fitText(uneven, 'a'.repeat(n), 36, 30, 500);
+      if (uneven('a'.repeat(n), 30) <= 500) expect(fit.text).toBe('a'.repeat(n));
+      expect(uneven(fit.text, fit.px)).toBeLessThanOrEqual(500);
+    }
+  });
   it('never cuts an emoji in half', () => {
     expect(fitText(measure, '💪💪💪💪💪💪', 100, 100, 260).text).not.toMatch(/\p{Surrogate}/u);
   });
@@ -84,6 +93,12 @@ describe('drawPicture', () => {
     expect(draw('Push Day').map((t) => t.text)).toContain('Push Day');
     // One word can't be split, so it is cut.
     expect(draw('A'.repeat(60)).some((t) => /^A+…$/.test(t.text))).toBe(true);
+  });
+
+  it('gives a long name two lines on dark too', () => {
+    const { ctx, texts } = recorder();
+    drawPicture(ctx, workout('dark', { title: 'Upper body strength and core' }));
+    expect(texts.map((t) => t.text)).toEqual(expect.arrayContaining(['Upper body', 'strength and core']));
   });
 
   it('draws the numbers of a workout all the same size, with space between them', () => {

@@ -10,9 +10,11 @@ const at = (day: number) => new Date(START + day * 86_400_000);
 // One set per entry: [day, value, kg]
 function history(kind: Exercise['kind'], plan: [number, number, number | null][]): ExerciseHistory {
   const e = newRow<Exercise>({ name: 'Bench press', kind, notes: 'my private note', has_photo: true, weight_kg: null, per_side: false, main_muscles: '', helper_muscles: '' });
-  const sessions = plan.map(([d]) => newRow<WorkoutSession>({ routine_id: null, started_at: at(d).toISOString(), ended_at: at(d).toISOString(), paused_seconds: 0 }));
+  // Entries of the same day belong to one workout.
+  const byDay = new Map(plan.map(([d]) => [d, newRow<WorkoutSession>({ routine_id: null, started_at: at(d).toISOString(), ended_at: at(d).toISOString(), paused_seconds: 0 })]));
+  const sessions = [...byDay.values()];
   const sets = plan.map(([, v, kg], i) => newRow<SetLog>({
-    session_id: sessions[i].id, exercise_id: e.id, routine_exercise_id: null, set_number: 1, target_reps: null, target_seconds: null,
+    session_id: byDay.get(plan[i][0])!.id, exercise_id: e.id, routine_exercise_id: null, set_number: 1, target_reps: null, target_seconds: null,
     reps: kind === 'reps' ? v : null, duration_seconds: kind === 'time' ? v : null, rest_taken_seconds: null,
     completed_at: at(plan[i][0]).toISOString(), weight_kg: kg, right_duration_seconds: null,
   }));
@@ -88,6 +90,39 @@ describe('progressPictures', () => {
     ]);
     const flat = progressPictures(history('reps', [[0, 12, null], [2, 12, null]]), at(2));
     expect(flat).toMatchObject([{ kind: 'best', heading: 'Personal best', note: 'Set on 3 Oct' }]);
+  });
+
+  describe('a weight that was tried but not lifted', () => {
+    const failed: [number, number, number][] = [[0, 5, 80], [7, 5, 80], [7, 0, 100]];
+
+    it('is never shown as reached', () => {
+      const pictures = progressPictures(history('reps', failed), at(7));
+      expect(pictures).toMatchObject([{ kind: 'best', big: '80', unit: 'kg · 5 reps', heading: 'Personal best' }]);
+      expect(JSON.stringify(pictures)).not.toContain('100');
+    });
+    it('opened from its own record, shows the real best', () => {
+      expect(bestOf(history('reps', failed), 7, (e) => e.type === 'heaviest')).toMatchObject({ big: '80', unit: 'kg · 5 reps' });
+    });
+    it('in the first workout still leaves something to share', () => {
+      expect(progressPictures(history('reps', [[0, 5, 80], [0, 0, 100]]), at(0))).toMatchObject([{ heading: 'First time', big: '80' }]);
+    });
+    it('does not hide more reps at the real weight', () => {
+      expect(lineOf(history('reps', [[0, 5, 80], [7, 8, 80], [7, 0, 100]]), 7)).toMatchObject({ from: '5', to: '8 reps', caption: '3 more reps at 80 kg in 7 days' });
+    });
+    it('is not what a later record beat', () => {
+      const h = history('reps', [...failed, [14, 3, 110]]);
+      expect(bestOf(h, 14)).toMatchObject({ heading: 'New personal best', big: '110', note: 'Before: 80 kg' });
+      expect(bestOf(h, 14, (e) => e.type === 'heaviest' && e.value === 110)).toMatchObject({ note: 'Before: 80 kg' });
+      // Heavier than ever lifted, although a failed try was heavier still.
+      expect(bestOf(history('reps', [...failed, [14, 5, 90]]), 14)).toMatchObject({ heading: 'New personal best', big: '90', note: 'Before: 80 kg' });
+    });
+  });
+
+  it('a first success after 0 reps is new, without a "Before: 0"', () => {
+    const h = history('reps', [[0, 0, null], [7, 3, null]]);
+    for (const pick of [undefined, (e: { type: string }) => e.type === 'bucket']) {
+      expect(bestOf(h, 7, pick)).toMatchObject({ heading: 'New personal best', big: '3', note: 'Set on 10 Oct' });
+    }
   });
 
   it('has nothing to show for a move nobody managed yet', () => {

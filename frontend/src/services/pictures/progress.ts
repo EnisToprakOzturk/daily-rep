@@ -16,8 +16,11 @@ const amount = (v: number, kind: Exercise['kind']) => (kind === 'reps' ? plural(
 /** The values of one thing over time: the weight, or the reps or seconds at one weight. */
 interface Track { type: 'heaviest' | 'bucket'; bucket: number; points: { at: ISO; value: number }[] }
 
+/** The heaviest weight really lifted: one tried for 0 reps is nothing to show a friend. */
+const heaviestDone = (w: WorkoutEntry) => Math.max(BODYWEIGHT, ...[...w.best].filter(([, done]) => done > 0).map(([bucket]) => bucket));
+
 function trackOf(h: ExerciseHistory, type: Track['type'], bucket: number): Track {
-  const valueIn = (w: WorkoutEntry) => (type === 'heaviest' ? w.heaviest : w.best.get(bucket)) ?? 0;
+  const valueIn = (w: WorkoutEntry) => (type === 'heaviest' ? heaviestDone(w) : w.best.get(bucket) ?? 0);
   // An attempt with 0 reps is no starting point to measure from.
   return { type, bucket, points: h.workouts.map((w) => ({ at: w.startedAt, value: valueIn(w) })).filter((p) => p.value > 0) };
 }
@@ -26,7 +29,12 @@ const maxOf = (t: Track) => Math.max(0, ...t.points.map((p) => p.value));
 
 function linePicture(h: ExerciseHistory): LinePicture | null {
   const weight = trackOf(h, 'heaviest', BODYWEIGHT);
-  const track = weight.points.length > 0 && maxOf(weight) > weight.points[0].value ? weight : trackOf(h, 'bucket', currentBucket(h));
+  let track = weight;
+  if (maxOf(weight) <= (weight.points[0]?.value ?? 0)) {
+    track = trackOf(h, 'bucket', currentBucket(h));
+    // The current weight was only tried so far.
+    if (track.points.length === 0) track = trackOf(h, 'bucket', maxOf(weight));
+  }
   const best = maxOf(track);
   if (track.points.length === 0 || best <= track.points[0].value) return null;
 
@@ -47,26 +55,39 @@ function linePicture(h: ExerciseHistory): LinePicture | null {
   return { ...base, from: best < 60 ? `${start.value}` : hold(start.value), to: hold(best), caption: `${hold(more)} longer${where} in ${time}` };
 }
 
-interface Best { type: Track['type']; bucket: number; value: number; workout: WorkoutEntry; previous: string | null }
+/** `isRecord`: it beat something, `previous`, or null when that was 0 reps. */
+interface Best { type: Track['type']; bucket: number; value: number; workout: WorkoutEntry; isRecord: boolean; previous: string | null }
+
+const heaviestBefore = (h: ExerciseHistory, workout: WorkoutEntry) =>
+  Math.max(BODYWEIGHT, ...h.workouts.slice(0, h.workouts.indexOf(workout)).map(heaviestDone));
 
 function fromRecord(h: ExerciseHistory, e: RecordEvent): Best | null {
   const workout = h.workouts.find((w) => w.sessionId === e.sessionId);
   if (!workout || e.type === 'workout') return null;
-  const previous = e.previous === 0 ? null : e.type === 'heaviest' ? formatKg(e.previous) : h.exercise.kind === 'reps' ? `${e.previous}` : hold(e.previous);
-  return { type: e.type, bucket: e.bucket ?? BODYWEIGHT, value: e.value, workout, previous };
+  const base = { type: e.type, bucket: e.bucket ?? BODYWEIGHT, value: e.value, workout, isRecord: true };
+  if (e.type === 'heaviest') {
+    if (!workout.best.get(e.value)) return null; // only tried: the real best is shown instead
+    const before = heaviestBefore(h, workout);
+    return { ...base, previous: before > BODYWEIGHT ? formatKg(before) : null };
+  }
+  return { ...base, previous: e.previous === 0 ? null : h.exercise.kind === 'reps' ? `${e.previous}` : hold(e.previous) };
 }
 
 /** The heaviest weight with the most done at it; without any weight, the most done. */
 function overallBest(h: ExerciseHistory): Best {
-  const bucket = Math.max(BODYWEIGHT, ...h.workouts.map((w) => w.heaviest ?? BODYWEIGHT));
+  const { kind } = h.exercise;
+  const bucket = Math.max(...h.workouts.map(heaviestDone));
   const most = Math.max(...h.workouts.map((w) => w.best.get(bucket) ?? 0));
-  const workout = h.workouts.find((w) => w.best.get(bucket) === most)!;
-  const event = (type: Track['type']) => h.events.find((e) => e.sessionId === workout.sessionId && e.type === type && (type === 'heaviest' || e.bucket === bucket));
-  const heavier = event('heaviest');
-  const more = event('bucket');
-  const previous = heavier ? formatKg(heavier.previous) : more && more.previous > 0
-    ? (bucket === BODYWEIGHT && h.exercise.kind === 'reps' ? `${more.previous}` : amount(more.previous, h.exercise.kind)) : null;
-  return bucket === BODYWEIGHT ? { type: 'bucket', bucket, value: most, workout, previous } : { type: 'heaviest', bucket, value: bucket, workout, previous };
+  const workout = h.workouts.find((w) => w.best.get(bucket) === most) ?? h.workouts[0];
+  const best = bucket === BODYWEIGHT ? { type: 'bucket' as const, bucket, value: most, workout } : { type: 'heaviest' as const, bucket, value: bucket, workout };
+
+  // Worked out here, not taken from the records: those also count weights that were only tried.
+  const lighter = heaviestBefore(h, workout);
+  if (lighter > BODYWEIGHT && lighter < bucket) return { ...best, isRecord: true, previous: formatKg(lighter) };
+  const before = h.workouts.slice(0, h.workouts.indexOf(workout)).map((w) => w.best.get(bucket)).filter((v) => v !== undefined);
+  const fewer = Math.max(0, ...before);
+  const previous = fewer === 0 ? null : bucket === BODYWEIGHT && kind === 'reps' ? `${fewer}` : amount(fewer, kind);
+  return { ...best, isRecord: before.length > 0, previous };
 }
 
 function bestPicture(h: ExerciseHistory, now: Date, record?: RecordEvent): BestPicture | null {
@@ -85,8 +106,8 @@ function bestPicture(h: ExerciseHistory, now: Date, record?: RecordEvent): BestP
 
   const start = trackOf(h, best.type, best.bucket).points[0];
   const from = best.type === 'heaviest' ? formatKg(start.value) : kind === 'reps' ? `${start.value}` : hold(start.value);
-  const isNew = best.previous !== null && isRecent(best.workout.startedAt, now);
-  const first = isNew ? `Before: ${best.previous}` : `Set on ${day(best.workout.startedAt)}`;
+  const isNew = best.isRecord && isRecent(best.workout.startedAt, now);
+  const first = isNew && best.previous !== null ? `Before: ${best.previous}` : `Set on ${day(best.workout.startedAt)}`;
   // Not when the start says nothing new: it was the one beaten, or nothing changed since.
   const showStart = start.value < best.value && !(isNew && best.previous === from);
   return { ...base, ...said, heading: isNew ? 'New personal best' : 'Personal best', note: showStart ? `${first} · started at ${from} on ${day(start.at)}` : first };

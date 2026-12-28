@@ -39,6 +39,24 @@ describe('SharePreview', () => {
     expect((share.mock.calls[0][0] as { files: File[] }).files[0].name).toBe('daily-rep-bench-press-2026-12-27.png');
   });
 
+  it('a tap on a dot counts at once, whatever the strip reports on the way', async () => {
+    const { container } = show([best, line]);
+    await screen.findByRole('img', { name: /Personal best/ });
+    const strip = container.querySelector<HTMLElement>('.share-strip')!;
+    Object.defineProperties(strip, { scrollWidth: { value: 720 }, clientWidth: { value: 390 } });
+    // A browser: a smooth scroll starts by reporting where it was, any other is there at once.
+    strip.scrollTo = ((o: ScrollToOptions) => {
+      strip.scrollLeft = o.behavior === 'smooth' ? 10 : o.left!;
+      fireEvent.scroll(strip);
+    }) as typeof strip.scrollTo;
+    fireEvent.click(screen.getByRole('button', { name: 'Look 2' }));
+    expect(screen.getByRole('button', { name: 'Look 2' })).toHaveAttribute('aria-pressed', 'true');
+    // And a swipe back is noticed.
+    strip.scrollLeft = 0;
+    fireEvent.scroll(strip);
+    expect(screen.getByRole('button', { name: 'Look 1' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('has nothing to swipe with one picture', async () => {
     show([best]);
     await screen.findByRole('img');

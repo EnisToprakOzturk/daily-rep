@@ -74,7 +74,8 @@ export default function SharePreview({ pictures, date, onClose, make = pictureFi
   function go(i: number) {
     setShown(i);
     const el = strip.current;
-    el?.scrollTo?.({ left: ((el.scrollWidth - el.clientWidth) * i) / (looks.length - 1), behavior: 'smooth' });
+    // Not smooth: on the way it would report the old picture, and a quick Share would send that one.
+    el?.scrollTo?.({ left: ((el.scrollWidth - el.clientWidth) * i) / (looks.length - 1), behavior: 'instant' });
   }
 
   return (

@@ -30,8 +30,10 @@ type Measure = (text: string, px: number) => number;
 export function fitText(measure: Measure, text: string, px: number, minPx: number, width: number): { text: string; px: number } {
   const full = measure(text, px);
   if (full <= width) return { text, px };
-  const smaller = Math.floor((px * width) / full);
-  if (smaller >= minPx && measure(text, smaller) <= width) return { text, px: smaller };
+  // Step by step from there: not every font shrinks evenly.
+  for (let size = Math.max(minPx, Math.floor((px * width) / full)); size >= minPx; size--) {
+    if (measure(text, size) <= width) return { text, px: size };
+  }
   const letters = [...text]; // by character, so an emoji is never cut in half
   while (letters.length > 1 && measure(`${letters.join('').trimEnd()}…`, minPx) > width) letters.pop();
   return { text: `${letters.join('').trimEnd()}…`, px: minPx };
@@ -160,23 +162,26 @@ function inTwo(measure: Measure, text: string): [string, string] | null {
   return splits.reduce<[string, string] | null>((best, s) => (best === null || longer(s) < longer(best) ? s : best), null);
 }
 
-function drawBigTitle(ctx: Ctx, title: string) {
+interface TitleSizes { y: number; width: number; color: string; px: number; minPx: number; two: { px: number; minPx: number; from: number } }
+
+/** One line, or two when it would become smaller than `two.from`. `y` is the last line's. */
+function drawTitle(ctx: Ctx, title: string, { y, width, color, px, minPx, two }: TitleSizes) {
   const measure = measureIn(ctx, 'display');
-  const style = { face: 'display' as const, color: BG };
-  const two = fitText(measure, title, 270, 1, INNER).px < 150 ? inTwo(measure, title) : null;
-  if (!two) {
-    write(ctx, title, EDGE, 412, { ...style, px: 270, minPx: 110 });
+  const style = { face: 'display' as const, color, width };
+  const lines = fitText(measure, title, px, 1, width).px < two.from ? inTwo(measure, title) : null;
+  if (!lines) {
+    write(ctx, title, EDGE, y, { ...style, px, minPx });
     return;
   }
-  const px = Math.max(90, Math.min(...two.map((t) => fitText(measure, t, 150, 1, INNER).px)));
-  write(ctx, two[0], EDGE, 412 - Math.round(px * 0.98), { ...style, px });
-  write(ctx, two[1], EDGE, 412, { ...style, px });
+  const size = Math.max(two.minPx, Math.min(...lines.map((t) => fitText(measure, t, two.px, 1, width).px)));
+  write(ctx, lines[0], EDGE, y - Math.round(size * 0.98), { ...style, px: size });
+  write(ctx, lines[1], EDGE, y, { ...style, px: size });
 }
 
 function drawWorkout(ctx: Ctx, p: WorkoutPicture) {
   if (p.look === 'dark') {
     const date = write(ctx, p.date, RIGHT, 188, { face: 'plain', px: 32, color: SOFT, right: true });
-    write(ctx, p.title, EDGE, 188, { face: 'display', px: 136, minPx: 72, width: INNER - date - 32, color: TEXT });
+    drawTitle(ctx, p.title, { y: 188, width: INNER - date - 32, color: TEXT, px: 136, minPx: 72, two: { px: 84, minPx: 60, from: 72 } });
     drawBody(ctx, p.levels, 226, 440);
     drawStats(ctx, p.stats, 756, 88, TEXT, SOFT);
     drawMoves(ctx, p.moves, 826, 1200, 6, { text: TEXT, soft: SOFT, line: LINE, cup: YELLOW });
@@ -184,7 +189,7 @@ function drawWorkout(ctx: Ctx, p: WorkoutPicture) {
     return;
   }
   write(ctx, `Workout done · ${p.date}`, EDGE, 108, { face: 'bold', px: 36, color: BG });
-  drawBigTitle(ctx, p.title);
+  drawTitle(ctx, p.title, { y: 412, width: INNER, color: BG, px: 270, minPx: 110, two: { px: 150, minPx: 90, from: 150 } });
   drawStats(ctx, p.stats, 608, 130, BG, BG);
   drawMoves(ctx, p.moves, 740, 1196, 7, { text: BG, soft: BG, line: BG, cup: BG });
   footer(ctx, BG, BG);

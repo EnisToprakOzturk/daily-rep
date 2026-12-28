@@ -1,6 +1,6 @@
 # Share a workout or progress as a picture
 
-**Status:** approved 2026-12-28, not built yet.
+**Status:** approved 2026-12-28, built 2026-12-28 on feat/share-pictures.
 **Mockups:** https://claude.ai/artifact/C7HQGR5bdjsist7QPAe5v2 (private to the owner; looks chosen 2026-12-28)
 
 ## Why
