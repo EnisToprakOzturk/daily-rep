@@ -16,6 +16,7 @@ const TEXT = '#ECE8DF';
 const SOFT = '#A3A8AE'; // lighter than the app's grey: a picture in a chat is seen small
 const LINE = '#2E3338';
 const YELLOW = '#E8C547';
+const FAINT = 'rgba(23, 25, 28, 0.35)'; // lines on yellow
 const BODY = { main: YELLOW, helper: '#86742F', rest: '#4B525A', body: '#2C3137' };
 
 const DISPLAY = "'Big Shoulders Display', -apple-system, system-ui, sans-serif";
@@ -91,11 +92,11 @@ function rule(ctx: Ctx, y: number, color: string) {
   ctx.fillRect(EDGE, y, INNER, 2);
 }
 
-function drawBody(ctx: Ctx, levels: MuscleLevels, top: number, height: number) {
+function drawBody(ctx: Ctx, levels: MuscleLevels, top: number, height: number, middle = WIDTH / 2) {
   const [x, y, w, h] = VIEW_BOX.split(' ').map(Number);
   const scale = height / h;
   ctx.save();
-  ctx.translate((WIDTH - w * scale) / 2 - x * scale, top - y * scale);
+  ctx.translate(middle - (w * scale) / 2 - x * scale, top - y * scale);
   ctx.scale(scale, scale);
   for (const { centre, body, areas } of VIEWS) {
     ctx.fillStyle = BODY.body;
@@ -111,16 +112,16 @@ function drawBody(ctx: Ctx, levels: MuscleLevels, top: number, height: number) {
   ctx.restore();
 }
 
-function drawStats(ctx: Ctx, stats: WorkoutPicture['stats'], y: number, px: number, color: string, soft: string) {
+function drawStats(ctx: Ctx, stats: WorkoutPicture['stats'], y: number, px: number, color: string, soft: string, width = INNER) {
   const minGap = 48;
   const value = measureIn(ctx, 'display');
   const label = measureIn(ctx, 'plain');
   const widths = (size: number) => stats.map((s) => Math.max(value(s.value, size), label(s.label, 32)));
   const total = (ws: number[]) => ws.reduce((a, b) => a + b, 0);
   let size = px; // one size for all of them
-  while (size > 40 && total(widths(size)) + minGap * (stats.length - 1) > INNER) size -= 2;
+  while (size > 40 && total(widths(size)) + minGap * (stats.length - 1) > width) size -= 2;
   const used = widths(size);
-  const gap = (INNER - total(used)) / Math.max(1, stats.length - 1);
+  const gap = (width - total(used)) / Math.max(1, stats.length - 1);
   let x = EDGE;
   stats.forEach((s, i) => {
     write(ctx, s.value, x, y, { face: 'display', px: size, color });
@@ -129,24 +130,29 @@ function drawStats(ctx: Ctx, stats: WorkoutPicture['stats'], y: number, px: numb
   });
 }
 
-function drawMoves(ctx: Ctx, moves: MoveLine[], top: number, bottom: number, room: number, c: { text: string; soft: string; line: string; cup: string }) {
-  const { shown, more } = fitMoves(moves, room);
-  const row = Math.min(72, (bottom - top) / (shown.length + (more ? 1 : 0)));
-  const baseline = (i: number) => Math.round(top + i * row + row / 2 + 13);
-  const px = 36;
+const ROW = 62; // the lowest row, for text of 36
+const MOVE_PX = 36; // smaller is hard to read in a chat
+
+function drawMoves(ctx: Ctx, moves: MoveLine[], top: number, bottom: number, maxPx: number, c: { text: string; soft: string; line: string; cup: string }) {
+  const { shown, more } = fitMoves(moves, Math.floor((bottom - top) / ROW));
+  const space = (bottom - top) / (shown.length + (more ? 1 : 0));
   const gap = 24;
-  const cup = 54;
   const plain = measureIn(ctx, 'plain');
   const bold = measureIn(ctx, 'bold');
+  const cup = (m: MoveLine, px: number) => (m.record ? px * 1.5 : 0);
+  // Few moves are written bigger, but only while every name and its sets still fit: numbers matter more than size.
+  let px = Math.max(MOVE_PX, Math.min(maxPx, Math.floor(space / 2)));
+  while (px > MOVE_PX && shown.some((m) => bold(m.name, px) + cup(m, px) + gap + plain(m.text, px) > INNER)) px--;
+  const row = Math.min(space, px * 2.6);
+  const baseline = (i: number) => Math.round(top + i * row + row / 2 + px * 0.36);
   shown.forEach((m, i) => {
     rule(ctx, top + i * row, c.line);
-    const nameWidth = bold(m.name, px) + (m.record ? cup : 0);
     // A long name gives way first, down to half the line. Sets that still don't fit are only counted.
-    const fits = plain(m.text, px) + gap + Math.min(nameWidth, INNER / 2) <= INNER;
+    const fits = plain(m.text, px) + gap + Math.min(bold(m.name, px) + cup(m, px), INNER / 2) <= INNER;
     const used = write(ctx, fits ? m.text : m.short, RIGHT, baseline(i), { face: 'plain', px, color: c.soft, right: true });
-    const room = INNER - used - gap - (m.record ? cup : 0);
-    const end = write(ctx, m.name, EDGE, baseline(i), { face: 'bold', px, minPx: 30, width: room, color: c.text });
-    if (m.record) trophy(ctx, EDGE + end + 14, baseline(i) - 32, 40, c.cup);
+    const width = INNER - used - gap - cup(m, px);
+    const end = write(ctx, m.name, EDGE, baseline(i), { face: 'bold', px, minPx: 30, width, color: c.text });
+    if (m.record) trophy(ctx, EDGE + end + px * 0.39, baseline(i) - px * 0.89, px * 1.11, c.cup);
   });
   if (more) {
     rule(ctx, top + shown.length * row, c.line);
@@ -178,20 +184,42 @@ function drawTitle(ctx: Ctx, title: string, { y, width, color, px, minPx, two }:
   write(ctx, lines[1], EDGE, y, { ...style, px: size });
 }
 
+const SHORT = 5; // up to this many moves there is room for a large title or body
+
 function drawWorkout(ctx: Ctx, p: WorkoutPicture) {
+  const short = p.moves.length <= SHORT;
   if (p.look === 'dark') {
-    const date = write(ctx, p.date, RIGHT, 188, { face: 'plain', px: 32, color: SOFT, right: true });
-    drawTitle(ctx, p.title, { y: 188, width: INNER - date - 32, color: TEXT, px: 136, minPx: 72, two: { px: 84, minPx: 60, from: 72 } });
-    drawBody(ctx, p.levels, 226, 440);
-    drawStats(ctx, p.stats, 756, 88, TEXT, SOFT);
-    drawMoves(ctx, p.moves, 826, 1200, 6, { text: TEXT, soft: SOFT, line: LINE, cup: YELLOW });
+    const colors = { text: TEXT, soft: SOFT, line: LINE, cup: YELLOW };
+    if (short) {
+      const date = write(ctx, p.date, RIGHT, 156, { face: 'plain', px: 32, color: SOFT, right: true });
+      drawTitle(ctx, p.title, { y: 160, width: INNER - date - 32, color: TEXT, px: 110, minPx: 64, two: { px: 68, minPx: 52, from: 68 } });
+      drawBody(ctx, p.levels, 200, 450);
+      drawStats(ctx, p.stats, 748, 88, TEXT, SOFT);
+      drawMoves(ctx, p.moves, 830, 1200, 48, colors);
+    } else {
+      // The body stands beside the title and the numbers, so the moves get the rest.
+      const left = 540;
+      write(ctx, p.date, EDGE, 84, { face: 'plain', px: 32, color: SOFT });
+      drawTitle(ctx, p.title, { y: 212, width: left, color: TEXT, px: 110, minPx: 60, two: { px: 64, minPx: 48, from: 68 } });
+      drawStats(ctx, p.stats, 336, 76, TEXT, SOFT, left);
+      drawBody(ctx, p.levels, 62, 340, 830);
+      drawMoves(ctx, p.moves, 436, 1200, 48, colors);
+    }
     footer(ctx, TEXT, YELLOW);
     return;
   }
-  write(ctx, `Workout done · ${p.date}`, EDGE, 108, { face: 'bold', px: 36, color: BG });
-  drawTitle(ctx, p.title, { y: 412, width: INNER, color: BG, px: 270, minPx: 110, two: { px: 150, minPx: 90, from: 150 } });
-  drawStats(ctx, p.stats, 608, 130, BG, BG);
-  drawMoves(ctx, p.moves, 740, 1196, 7, { text: BG, soft: BG, line: BG, cup: BG });
+  const colors = { text: BG, soft: BG, line: FAINT, cup: BG };
+  if (short) {
+    write(ctx, `Workout done · ${p.date}`, EDGE, 108, { face: 'bold', px: 36, color: BG });
+    drawTitle(ctx, p.title, { y: 306, width: INNER, color: BG, px: 180, minPx: 90, two: { px: 100, minPx: 72, from: 110 } });
+    drawStats(ctx, p.stats, 500, 130, BG, BG);
+    drawMoves(ctx, p.moves, 640, 1196, 54, colors);
+  } else {
+    const date = write(ctx, p.date, RIGHT, 156, { face: 'bold', px: 36, color: BG, right: true });
+    drawTitle(ctx, p.title, { y: 160, width: INNER - date - 32, color: BG, px: 110, minPx: 64, two: { px: 68, minPx: 52, from: 68 } });
+    drawStats(ctx, p.stats, 272, 84, BG, BG);
+    drawMoves(ctx, p.moves, 350, 1200, 54, colors);
+  }
   footer(ctx, BG, BG);
 }
 

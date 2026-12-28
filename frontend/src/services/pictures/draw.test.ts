@@ -24,6 +24,24 @@ function recorder() {
   return { ctx: ctx as unknown as CanvasRenderingContext2D, texts };
 }
 
+type Texts = ReturnType<typeof recorder>['texts'];
+function expectTidy(texts: Texts) {
+  for (const t of texts) {
+    expect(t.left, t.text).toBeGreaterThanOrEqual(72);
+    expect(t.right, t.text).toBeLessThanOrEqual(WIDTH - 72);
+    expect(t.y, t.text).toBeLessThanOrEqual(HEIGHT - 72);
+    expect(t.y - t.px * 0.75, t.text).toBeGreaterThanOrEqual(36);
+  }
+  // A letter reaches about 3/4 of its size up; only some reach down, about 1/5.
+  const bottom = (t: Texts[number]) => t.y + (/[gjpqy,]/.test(t.text) ? t.px * 0.2 : 0);
+  for (const [i, a] of texts.entries()) {
+    for (const b of texts.slice(i + 1)) {
+      const apart = a.right <= b.left || b.right <= a.left || bottom(a) <= b.y - b.px * 0.75 || bottom(b) <= a.y - a.px * 0.75;
+      expect(apart, `${a.text} | ${b.text}`).toBe(true);
+    }
+  }
+}
+
 describe('fitText', () => {
   it('keeps, shrinks, then cuts', () => {
     expect(fitText(measure, 'Push Day', 100, 50, 400)).toEqual({ text: 'Push Day', px: 100 });
@@ -71,16 +89,44 @@ describe('drawPicture', () => {
     const { ctx, texts } = recorder();
     drawPicture(ctx, p);
     expect(texts.length).toBeGreaterThan(3);
-    for (const t of texts) {
-      expect(t.left, t.text).toBeGreaterThanOrEqual(72);
-      expect(t.right, t.text).toBeLessThanOrEqual(WIDTH - 72);
-      expect(t.y, t.text).toBeLessThanOrEqual(HEIGHT - 72);
-    }
-    for (const [i, a] of texts.entries()) {
-      for (const b of texts.slice(i + 1).filter((x) => x.y === a.y)) expect(a.right <= b.left || b.right <= a.left, `${a.text} | ${b.text}`).toBe(true);
-    }
-    const lines = [...new Set(texts.map((t) => t.y))].sort((a, b) => a - b);
-    for (const [i, y] of lines.entries()) if (i > 0) expect(y - lines[i - 1], `line at ${y}`).toBeGreaterThanOrEqual(30);
+    expectTidy(texts);
+  });
+
+  describe('a workout of any length', () => {
+    const moves = (n: number, extra: Partial<MoveLine> = {}) => Array.from({ length: n }, (_, i) => move(`Move ${i + 1}`, extra));
+    const draw = (look: 'dark' | 'yellow', extra: Partial<WorkoutPicture>) => {
+      const { ctx, texts } = recorder();
+      drawPicture(ctx, workout(look, extra));
+      return texts;
+    };
+    const looks = ['dark', 'yellow'] as const;
+
+    it.each(looks)('%s: stays tidy with short and long names', (look) => {
+      for (const n of [1, 3, 5, 6, 12, 15]) {
+        for (const title of ['Push Day', 'Upper body strength and core', LONG]) {
+          expectTidy(draw(look, { title, moves: moves(n, { record: true }) }));
+          expectTidy(draw(look, { title, moves: moves(n).map((m) => ({ ...m, name: LONG })) }));
+        }
+      }
+    });
+    it.each(looks)('%s: shows 12 moves, and counts what is left of 20', (look) => {
+      const names = draw(look, { title: 'Push Day', moves: moves(12) }).map((t) => t.text);
+      expect(names).toEqual(expect.arrayContaining(['Move 1', 'Move 12']));
+      expect(names.some((t) => t.endsWith('more'))).toBe(false);
+      const many = draw(look, { title: 'Push Day', moves: moves(20) }).map((t) => t.text);
+      const shown = many.filter((t) => t.startsWith('Move ')).length;
+      expect(many).toContain(`+${20 - shown} more`);
+    });
+    it.each(looks)('%s: a short workout gets bigger rows, but not when the sets would no longer fit', (look) => {
+      const px = (extra: Partial<MoveLine>) => draw(look, { title: 'Push Day', moves: moves(3, extra) }).find((t) => t.text === 'Move 1')!.px;
+      expect(px({})).toBeGreaterThanOrEqual(48);
+      expect(px({ text: '8 @ 60 kg, 8 @ 62.5 kg, 8 @ 65 kg, 6 @ 70 kg, 5 @ 72.5 kg' })).toBe(36);
+    });
+    it.each(looks)('%s: the title gives room to a long workout', (look) => {
+      const px = (n: number) => draw(look, { title: 'Push Day', moves: moves(n) }).find((t) => t.text === 'Push Day')!.px;
+      expect(px(12)).toBeLessThanOrEqual(110);
+      expect(px(3)).toBeLessThanOrEqual(180);
+    });
   });
 
   it('gives a long name two lines on yellow before cutting it', () => {
@@ -113,8 +159,8 @@ describe('drawPicture', () => {
   it('uses the short text for sets that do not fit, and counts the moves left out', () => {
     const { ctx, texts } = recorder();
     drawPicture(ctx, workout('dark'));
-    expect(texts.filter((t) => t.text === '4 sets')).toHaveLength(5);
-    expect(texts.some((t) => t.text === '+10 more')).toBe(true);
+    expect(texts.filter((t) => t.text === '4 sets')).toHaveLength(11);
+    expect(texts.some((t) => t.text === '+4 more')).toBe(true);
   });
 
   it('writes the full text where there is room', () => {
