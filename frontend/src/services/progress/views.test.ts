@@ -271,6 +271,19 @@ describe('a weight that was tried but not lifted', () => {
     expect(recentRecords(hs)).toEqual([]);
   });
 
+  it('has no card to pick, as there is nothing to see on its chart', () => {
+    const cardsOf = (...plan: Partial<SetLog>[][]) => {
+      const bench = ex('Bench press');
+      const { hs } = histories(plan.map((sets, i) => [bench, i, sets]));
+      return exerciseDetail(hs.get(bench.id)!, new Date(day(9))).cards.map((c) => c.label);
+    };
+    const [at60, at80, tried] = [{ reps: 5, weight_kg: 60 }, { reps: 5, weight_kg: 80 }, { reps: 0, weight_kg: 100 }];
+    expect(cardsOf([at60], [at80], [tried])).toEqual(['60 kg', '80 kg']);
+    // One weight left needs no picker, and neither does a move where nothing was managed yet.
+    expect(cardsOf([at80], [tried])).toEqual([]);
+    expect(cardsOf([{ reps: 0, weight_kg: 90 }], [tried])).toEqual([]);
+  });
+
   const headline = (...plan: Partial<SetLog>[][]) => {
     const bench = ex('Bench press');
     const { hs } = histories(plan.map((sets, i) => [bench, i, sets]));

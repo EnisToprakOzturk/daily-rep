@@ -79,11 +79,12 @@ export function exerciseDetail(h: ExerciseHistory, now: Date): ExerciseDetail {
     const last = h.events.filter((e) => e.type === type && e.bucket === bucket).pop();
     return last !== undefined && within(last.startedAt, now, RECENT_DAYS);
   };
-  const buckets = [...new Set(h.workouts.flatMap((w) => [...w.best.keys()]))].sort((a, b) => a - b);
   const bestAt = (bucket: number) => Math.max(...atBucket(h, bucket).map((w) => w.best.get(bucket)!));
+  // A weight tried for 0 reps is no record, and has nothing to show on a chart.
+  const buckets = [...new Set(h.workouts.flatMap((w) => [...w.best.keys()]))].filter((b) => bestAt(b) > 0).sort((a, b) => a - b);
   const current = currentBucket(h);
 
-  const records: RecordRow[] = buckets.filter((b) => bestAt(b) > 0).map((b) => ({
+  const records: RecordRow[] = buckets.map((b) => ({
     label: `${kind === 'reps' ? 'Most reps' : 'Longest hold'} · ${bucketName(b)}`,
     value: bare(bestAt(b), kind),
     recent: recent('bucket', b),
