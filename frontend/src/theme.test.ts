@@ -10,4 +10,10 @@ describe('the tab bar', () => {
     const app = /^\.app \{([^}]*)\}/m.exec(theme)![1];
     expect(app).toMatch(/min-height: calc\(100% \+ var\(--viewport-gap\)\);/);
   });
+
+  it('keeps its buttons a little above the screen edge, whatever height iOS reports', () => {
+    // 34 (the iPhone's safe area) - 14 = 20 px. The gap must not take that away: the bar already stands on the real edge.
+    const pad = /--tab-pad-bottom: (.*);/.exec(theme)![1];
+    expect(pad).toBe('max(calc(env(safe-area-inset-bottom) - 14px), 6px)');
+  });
 });
