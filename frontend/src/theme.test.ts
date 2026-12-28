@@ -11,9 +11,9 @@ describe('the tab bar', () => {
     expect(app).toMatch(/min-height: calc\(100% \+ var\(--viewport-gap\)\);/);
   });
 
-  it('keeps its buttons a little above the screen edge, whatever height iOS reports', () => {
-    // 34 (the iPhone's safe area) - 14 = 20 px. The gap must not take that away: the bar already stands on the real edge.
-    const pad = /--tab-pad-bottom: (.*);/.exec(theme)![1];
-    expect(pad).toBe('max(calc(env(safe-area-inset-bottom) - 14px), 6px)');
+  it('has the size of a standard iPhone tab bar: 49 for the buttons, and the whole safe area below', () => {
+    // Measured against YouTube Music on the owner's iPhone. The viewport gap must not take the space away.
+    expect(theme).toContain('--tab-height: 49px;');
+    expect(theme).toContain('--tab-pad-bottom: max(env(safe-area-inset-bottom), 6px);');
   });
 });

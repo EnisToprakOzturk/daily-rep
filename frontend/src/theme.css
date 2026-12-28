@@ -27,11 +27,12 @@
   --muscle-body: #2C3137;
   --rest-blue: #14294F;
   --font-display: 'Big Shoulders Display', -apple-system, system-ui, sans-serif;
-  --tab-height: 56px;
+  --tab-height: 49px;
   --viewport-gap: 0px;
-  /* WHY: room under the buttons for the home indicator, as other iPhone apps have. Not the full 34px: that left a dead band.
-     Any viewport gap is not subtracted: .app is as tall as the real screen, so the bar stands on the real edge. */
-  --tab-pad-bottom: max(calc(env(safe-area-inset-bottom) - 14px), 6px);
+  /* WHY: 49px plus the whole safe area is the standard iPhone tab bar, as in YouTube Music (measured 2026-12-28).
+     Any viewport gap is not subtracted: .app is as tall as the real screen, so the bar stands on the real edge.
+     6px is for phones without a home indicator. */
+  --tab-pad-bottom: max(env(safe-area-inset-bottom), 6px);
 }
 
 * { box-sizing: border-box; }
@@ -80,7 +81,6 @@ body {
   height: var(--tab-height);
   display: flex;
   flex-direction: column;
-  gap: 3px;
   align-items: center;
   justify-content: center;
   color: var(--muted);
