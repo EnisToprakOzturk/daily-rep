@@ -64,7 +64,7 @@
 .year-key .strip-cell { flex: 0 0 10px; height: 10px; }
 
 /* One workout */
-.detail-head { margin: 4px 0 14px; }
+.detail-head { margin: 0 0 14px; }
 .detail-head h2 { font-family: var(--font-display); font-weight: 800; font-size: 2.4rem; line-height: 0.95; margin: 0; }
 .detail-head p { margin: 4px 0 0; }
 /* The superset edge and the muscle rows are styled in SessionScreen.css, shared with the end of a workout. */

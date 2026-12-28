@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import BackButton from '../../components/BackButton';
 import MatchMoves from '../../components/MatchMoves';
 import type { Exercise, Local } from '../../db/types';
 import { ValidationError } from '../../lib/errors';
@@ -65,7 +66,7 @@ export default function ReviewRoutine({ doc, onClose, onAdded }: Props) {
 
   return (
     <section className="routines example-detail">
-      <button type="button" className="back-btn" onClick={onClose}><span className="chev" aria-hidden="true">‹</span>Routines</button>
+      <BackButton onClick={onClose}>Routines</BackButton>
       <h1>{routine.name}</h1>
       {plan && <SharedMoves routine={routine} weights={plan.weights[0]} />}
       {canMatch && (

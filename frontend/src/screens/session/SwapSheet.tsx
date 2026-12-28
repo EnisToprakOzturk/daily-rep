@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useStore } from 'zustand';
+import BackButton from '../../components/BackButton';
 import { useServices } from '../../services/container';
 import type { SessionStep } from '../../services/sequencer';
 import type { SwapScope, SwapTarget } from '../../services/sessionStore';
@@ -47,9 +48,7 @@ export default function SwapSheet({ step, onClose }: Props) {
     <div className="sheet-backdrop">
       <div className="sheet" role="dialog" aria-modal="true" aria-label="Swap exercise">
         <div className="sheet-head">
-          <button type="button" className="sheet-back" onClick={onClose}>
-            <span aria-hidden="true">‹ </span>Back
-          </button>
+          <BackButton onClick={onClose}>Back</BackButton>
           <h2 className="sheet-title">Swap exercise</h2>
         </div>
         <ExerciseSearchList

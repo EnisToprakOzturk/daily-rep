@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import BackButton from '../../components/BackButton';
 import MuscleButtons from '../../components/MuscleButtons';
 import MuscleMap from '../../components/MuscleMap';
 import type { Exercise, Local } from '../../db/types';
@@ -38,7 +39,7 @@ export default function MovePicker({ library, onPick, onClose }: Props) {
 
   return (
     <section className="routine-editor move-picker" ref={top}>
-      <button type="button" className="back-btn" onClick={onClose}><span className="chev" aria-hidden="true">‹</span>Edit routine</button>
+      <BackButton onClick={onClose}>Edit routine</BackButton>
       <h1 ref={title} tabIndex={-1}>Add a move</h1>
       <MuscleMap levels={levels} onTap={tap} label={muscle ? `Showing moves for ${name}` : 'Body, front and back'} />
       <p className="muscle-hint" role="status">{muscle || query ? found : 'Tap a muscle to see the moves that train it.'}</p>

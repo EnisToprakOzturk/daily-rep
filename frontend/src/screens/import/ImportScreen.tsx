@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import BackButton from '../../components/BackButton';
 import { useServices } from '../../services/container';
 import { parseImport, type ImportDoc } from '../../services/import/parse';
 import type { ExerciseChoice, ImportPlan } from '../../services/import/plan';
@@ -81,7 +82,7 @@ export default function ImportScreen() {
   if (review && plan) {
     return (
       <main className="import">
-        <button type="button" className="back-btn" onClick={() => { setReview(null); setPlan(null); }}><span className="chev" aria-hidden="true">‹</span>Edit text</button>
+        <BackButton onClick={() => { setReview(null); setPlan(null); }}>Edit text</BackButton>
         <h1>Import {plural(plan.routines.length, 'routine')}?</h1>
         <ul className="import-group import-routines">
           {plan.routines.map((r, i) => <li key={i}>"{r.sourceName}" → saved as "{r.savedName}"</li>)}
@@ -134,7 +135,7 @@ export default function ImportScreen() {
 
   return (
     <main className="import">
-      <Link to="/settings" className="back-btn"><span className="chev" aria-hidden="true">‹</span>Back</Link>
+      <BackButton to="/settings">Back</BackButton>
       <h1>Import routines</h1>
       <p className="muted">Paste the AI's whole reply. Each routine is added as a new one; nothing you have is changed, except muscles where none are set. You see those before importing.</p>
       <textarea aria-label="The AI's reply" rows={12} value={text} onChange={(e) => setText(e.target.value)} />

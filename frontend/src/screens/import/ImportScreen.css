@@ -10,7 +10,6 @@
 .import button { background: var(--surface); color: var(--text); border: 0; border-radius: 14px; padding: 10px 16px; font: inherit; font-weight: 600; min-height: 52px; }
 .import button:disabled { opacity: 0.5; }
 .import .primary { background: var(--done); color: var(--on-done); }
-.import .back-btn { min-height: 44px; padding: 0; background: transparent; align-self: flex-start; font-weight: 400; }
 
 .import-warnings { margin: 0; padding-left: 18px; }
 .import-actions { display: flex; gap: 10px; margin-top: 8px; }

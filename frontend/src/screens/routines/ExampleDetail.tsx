@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import BackButton from '../../components/BackButton';
 import MuscleMap from '../../components/MuscleMap';
 import { logger } from '../../lib/logger';
 import { combineLevels, describeLevels } from '../../lib/muscles';
@@ -76,7 +77,7 @@ export default function ExampleDetail({ exampleKey, onClose }: { exampleKey: str
   const levels = combineLevels(data?.moves.map((m) => m.levels) ?? []);
   return (
     <section className="routines example-detail">
-      <button type="button" className="back-btn" onClick={onClose}><span className="chev" aria-hidden="true">‹</span>Routines</button>
+      <BackButton onClick={onClose}>Routines</BackButton>
       <h1>{example.name}</h1>
       <p className="example-info">{example.info} · {example.rest} s rest between sets</p>
       {data && (
