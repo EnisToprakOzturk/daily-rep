@@ -114,3 +114,8 @@ body {
 
 .trophy-icon { vertical-align: -0.12em; }
 .record-banner { display: flex; align-items: center; gap: 8px; }
+
+/* A switch between a few views: History's and Progress's periods. */
+.seg { display: flex; gap: 4px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
+.seg button { flex: 1; min-height: 40px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); }
+.seg button.on { background: var(--done); color: var(--on-done); font-weight: 600; }

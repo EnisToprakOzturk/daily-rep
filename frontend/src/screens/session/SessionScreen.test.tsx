@@ -960,8 +960,8 @@ describe('SessionScreen — SummaryView', () => {
     await earlierDips(s, dips.id, [11]);
     await finish();
     renderSession(s);
-    expect(await screen.findByText('2 new records')).toBeInTheDocument();
-    expect(screen.getByTestId('summary-records')).toHaveTextContent('Dips: 12 reps (was 11) · Dips: 12 reps in one workout (was 11)');
+    expect(await screen.findByText('1 new record')).toBeInTheDocument();
+    expect(screen.getByTestId('summary-records')).toHaveTextContent('Dips: 12 reps (was 11)');
     expect(within(screen.getByTestId('summary-list')).getByRole('img', { name: 'new record' })).toBeInTheDocument();
   });
 
@@ -1298,7 +1298,7 @@ describe('SessionScreen — sharing the finished workout', () => {
     await user.click(screen.getByRole('button', { name: 'Share' }));
     const pictures = await screen.findAllByRole('img');
     // A new record: the workout on screen counts although it isn't saved yet.
-    expect(pictures[0]).toHaveAccessibleName('Push day, 11 Nov. 12 min time, 1 set, 2 new records. Dips 1 × 9');
+    expect(pictures[0]).toHaveAccessibleName('Push day, 11 Nov. 12 min time, 1 set, 1 new record. Dips 1 × 9');
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByRole('heading', { name: 'Workout complete' })).toBeInTheDocument();
     expect(screen.getByTestId('summary-sets')).toHaveTextContent('1');

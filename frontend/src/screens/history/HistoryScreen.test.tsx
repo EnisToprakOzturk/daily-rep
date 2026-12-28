@@ -445,7 +445,7 @@ describe('sharing a past workout', () => {
 
   it('shows the records of that day, also when a later workout came after', async () => {
     const { user, names } = await open(10);
-    expect(names[0]).toBe('Day 10, 10 Nov. 42 min time, 1 set, 2 new records. Dips 1 × 12');
+    expect(names[0]).toBe('Day 10, 10 Nov. 42 min time, 1 set, 1 new record. Dips 1 × 12');
     expect(names.join()).not.toContain('private');
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByRole('heading', { name: 'Day 10' })).toBeInTheDocument();

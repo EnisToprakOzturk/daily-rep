@@ -20,7 +20,7 @@ describe('progressService', () => {
     await db.set_logs.bulkAdd([set(s, 10), set(open, 12)]);
     const svc = createProgressService(db);
     expect((await svc.load()).get(e.id)!.workouts).toHaveLength(1);
-    expect((await svc.load({ includeSessionId: open.id })).get(e.id)!.events).toMatchObject([{ type: 'bucket', value: 12, previous: 10 }, { type: 'workout', value: 12, previous: 10 }]);
+    expect((await svc.load({ includeSessionId: open.id })).get(e.id)!.events).toMatchObject([{ way: 'bodyweight', value: 12, previous: 10 }]);
   });
 
   it('load wraps a database failure in a readable error', async () => {

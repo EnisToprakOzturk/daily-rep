@@ -68,7 +68,7 @@ describe('ProgressScreen', () => {
     expect(recent).toEqual(expect.arrayContaining(['Dips8 Dec10 → 12', 'Pike stretch8 Dec20s → 1:00']));
   });
 
-  it('says "1 move" for one, and names a heavier weight', async () => {
+  it('says "1 move" for one, and shows a heavier weight in kg', async () => {
     const s = newServices();
     const dips = await s.exercises.create({ name: 'Dips', kind: 'reps', notes: '', has_photo: false });
     await seedWorkout(s, '2026-12-01T08:00:00.000Z', [{ exerciseId: dips.id, reps: 5, kg: 10 }]);
@@ -76,8 +76,7 @@ describe('ProgressScreen', () => {
     renderScreen(s);
     expect(await screen.findByText('1 move improved this week')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Recent records' }).textContent).toBe('DipsHeaviest weight · 8 Dec10 kg → 12.5 kg');
-    // Nothing got better at the same weight, so there is no gain to show.
-    expect(screen.queryByText("How far you've come")).toBeNull();
+    expect(screen.getByRole('list', { name: "How far you've come" }).textContent).toBe('Dips+2.5 kg10 → 12.5 kg since 1 Dec');
   });
 
   it('tapping an exercise opens its detail', async () => {

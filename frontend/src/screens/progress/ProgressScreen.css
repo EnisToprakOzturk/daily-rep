@@ -33,33 +33,35 @@
 .beaten .was { color: var(--muted); }
 
 /* One exercise */
-.progress > h1 + .weight-cards { margin-top: 12px; }
+.progress > h1 + .seg { margin-top: 12px; }
+.progress .seg button { font: inherit; }
+.progress .seg button.on { font-weight: 600; }
 .best { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
 .best-value { font-family: var(--font-display); font-weight: 800; font-size: 6.4rem; line-height: 0.95; color: var(--accent); font-variant-numeric: tabular-nums; }
 .best-value small { font-size: 1.6rem; }
 .best-new { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px; background: var(--accent-dim); color: var(--accent); font-weight: 600; }
-.best-story { margin: 4px 0 0; color: var(--muted); }
-.record-list { list-style: none; margin: 0; padding: 0 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; }
-.record-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; }
-.record-list li + li { border-top: 1px solid var(--line); }
-.record-value { font-family: var(--font-display); font-weight: 800; font-size: 1.6rem; display: inline-flex; align-items: center; gap: 6px; }
-.weight-cards { flex: none; display: flex; gap: 8px; overflow-x: auto; }
-.weight-card { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; min-width: 76px; display: flex; flex-direction: column; align-items: center; font: inherit; }
-.weight-card span { font-size: 0.75rem; color: var(--muted); }
-.weight-card[aria-pressed='true'] { background: var(--done); border-color: var(--done); color: var(--on-done); }
-.weight-card[aria-pressed='true'] span { color: var(--on-done); }
-
+.best-story { margin: 4px 0 14px; color: var(--muted); }
 /* The line, its tappable points, and a dashed step to the next target. */
-.line-chart { position: relative; display: flex; height: 180px; margin-top: 12px; border-bottom: 1px solid var(--line); }
+.line-chart { position: relative; display: flex; margin-top: 4px; border-bottom: 1px solid var(--line); }
 .line-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .line-chart polygon { fill: var(--accent); opacity: 0.12; }
 .line-chart polyline, .line-chart line { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .line-chart line { stroke-width: 2; stroke-dasharray: 4 4; }
-.point { position: relative; flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; touch-action: manipulation; }
+.point { position: relative; flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; touch-action: manipulation; }
 .point i { position: absolute; left: 50%; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); transform: translate(-50%, 50%); }
 .point.record i { width: 9px; height: 9px; }
 .point[aria-pressed='true'] i { width: 14px; height: 14px; background: var(--done); }
 .point.next i { width: 12px; height: 12px; background: var(--bg); border: 2px dashed var(--accent); }
 /* Anchored to the chart's right edge: in a narrow column a centred label would run off the screen. */
-.next-label { position: absolute; right: 0; margin-bottom: 10px; color: var(--accent); font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.next-label { position: absolute; right: 0; margin-bottom: 27px; color: var(--accent); font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+/* Grey for a normal workout, white for a record. */
+.point-number { position: absolute; left: 50%; transform: translateX(-50%); font-size: 13px; line-height: 16px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.point.record .point-number { color: var(--text); font-weight: 600; }
+.point[aria-pressed='true'] .point-number { color: var(--text); font-weight: 700; }
+.chart-caption { margin: 12px 0 0; color: var(--muted); font-size: 0.85rem; }
+.chart-axis { display: flex; margin-top: 5px; color: var(--muted); font-size: 12px; }
+.chart-axis span { flex: 1; min-width: 0; text-align: center; white-space: nowrap; }
+.chart-axis.ends { justify-content: space-between; }
+.chart-axis.ends span { flex: none; }
+.chart-empty { display: grid; place-items: center; height: 210px; margin: 12px 0 0; color: var(--muted); }
 .chart-readout { color: var(--muted); font-size: 0.9rem; min-height: 1.2em; margin: 10px 0 0; }

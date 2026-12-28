@@ -56,7 +56,7 @@ function GainCard({ gain, lead }: { gain: Gain; lead: boolean }) {
     <li className={lead ? 'gain lead' : 'gain'}>
       <Link to={`/progress/${gain.exerciseId}`}>
         <span className="gain-name">{gain.name}</span>
-        <span className="gain-value">{gain.gain}{gain.kind === 'reps' && <small> reps</small>}</span>
+        <span className="gain-value">{gain.gain}{gain.unit && <small> {gain.unit}</small>}</span>
         {lead && <span className="gain-since">{`${gain.from} → ${gain.best} since ${dayMonth(gain.since)}`}</span>}
       </Link>
     </li>
