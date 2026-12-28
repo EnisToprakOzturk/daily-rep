@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { drawPicture, fitMoves, fitText, HEIGHT, WIDTH } from './draw';
+import { fitText, HEIGHT, WIDTH } from './canvas';
+import { drawPicture, fitMoves } from './draw';
 import type { MoveLine, Picture, WorkoutPicture } from './picture';
 
 // Every letter half as wide as it is tall: enough to see whether things fit.
@@ -73,6 +74,52 @@ describe('fitMoves', () => {
   });
 });
 
+const line = (values: number[], title = 'Bench press'): Picture => {
+  let top = 0;
+  const points = values.map((v) => { top = Math.max(top, v); return { date: '27 Dec 2026', value: top, text: `${top}` }; });
+  return { kind: 'line', look: 'dark', title, from: `${values[0]}`, to: `${top} kg`, points, caption: 'heavier' };
+};
+const bars = (values: number[], title = 'Bench press'): Picture => ({
+  kind: 'bars', look: 'dark', title, from: `${values[0]}`, to: `${Math.max(...values)} kg`, start: '3 Oct 2026', end: '27 Dec 2027', caption: '10 kg heavier in 12 weeks', note: '12 workouts · 6 new bests',
+  bars: values.map((v, i) => ({ value: v, text: `${v}`, best: values.slice(0, i).every((x) => x < v) })),
+});
+
+describe('the numbers on a graph', () => {
+  const twelve = [60, 62.5, 65, 60, 65, 70, 70, 65, 72.5, 75, 72.5, 80];
+  const many = (n: number) => Array.from({ length: n }, (_, i) => 50 + Math.floor(i / 3) * 2.5 - (i % 3 === 1 ? 5 : 0)).concat(500);
+  const numbers = (p: Picture) => {
+    const { ctx, texts } = recorder();
+    drawPicture(ctx, p);
+    expectTidy(texts);
+    return texts.filter((t) => /^[\d.]+$/.test(t.text) && t.y > 500).map((t) => t.text);
+  };
+
+  it('stand at every new best on the line', () => {
+    expect(numbers(line(twelve)).sort()).toEqual(['60', '62.5', '65', '70', '72.5', '75', '80']);
+  });
+  it('stand on every bar when they all fit', () => {
+    expect(numbers(bars(twelve))).toHaveLength(12);
+  });
+  it.each([['line', line], ['bars', bars]] as const)('%s: thin out in a long history, but keep the first and the best', (_, picture) => {
+    for (const n of [2, 20, 40, 300]) {
+      const shown = numbers(picture(many(n)));
+      expect(shown).toEqual(expect.arrayContaining(['50', '500']));
+      expect(shown.length).toBeLessThan(20);
+    }
+  });
+  it('are not crossed by a line that jumps up', () => {
+    const { ctx, texts } = recorder();
+    drawPicture(ctx, line([60, 60, 60, 60, 60, 61, 100, 100, 100, 100, 100, 101]));
+    // The sixth of twelve points: from there the line goes almost straight up.
+    expect(texts.find((t) => t.text === '61')!.right).toBeLessThanOrEqual(100 + (5 * 880) / 11);
+    const start = recorder();
+    drawPicture(start.ctx, line([60, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 101]));
+    const first = start.texts.find((t) => t.text === '60' && t.y > 900)!;
+    expect(first.left).toBeGreaterThan(114);
+    expect(first.y).toBeGreaterThan(952);
+  });
+});
+
 describe('drawPicture', () => {
   const workout = (look: 'dark' | 'yellow', extra: Partial<WorkoutPicture> = {}): Picture => ({
     kind: 'workout', look, title: LONG, date: '27 Dec', levels: { chest: 'main' },
@@ -81,8 +128,9 @@ describe('drawPicture', () => {
   });
   const all: [string, Picture][] = [
     ['dark workout', workout('dark')], ['yellow workout', workout('yellow')],
-    ['line', { kind: 'line', look: 'dark', title: LONG, from: '102.5', to: '112.5 kg', points: [{ date: '3 Oct', value: 102.5 }, { date: '27 Dec', value: 112.5 }], caption: '10 kg heavier in 12 weeks' }],
-    ['best', { kind: 'best', look: 'yellow', heading: 'New personal best', big: '112.5', unit: 'kg · 12 reps', title: LONG, note: 'Before: 110 kg · started at 102.5 kg on 3 Oct' }],
+    ['line', { kind: 'line', look: 'dark', title: LONG, from: '102.5', to: '112.5 kg', points: [{ date: '3 Oct', value: 102.5, text: '102.5' }, { date: '27 Dec', value: 112.5, text: '112.5' }], caption: '10 kg heavier in 12 weeks' }],
+    ['bars', bars([102.5, 105, 100, 112.5], LONG)],
+    ['best', { kind: 'best', look: 'yellow', heading: 'New personal best', big: '112.5', unit: 'kg · 12 reps', title: LONG, date: '27 December 2026', note: 'Before: 110 kg · started at 102.5 kg on 3 Oct' }],
   ];
 
   it.each(all)('%s: nothing leaves the picture or runs into its neighbour', (_, p) => {

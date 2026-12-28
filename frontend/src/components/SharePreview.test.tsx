@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Picture } from '../services/pictures/picture';
 import SharePreview from './SharePreview';
 
-const best: Picture = { kind: 'best', look: 'yellow', heading: 'Personal best', big: '80', unit: 'kg', title: 'Bench press', note: 'Set on 3 Oct' };
+const best: Picture = { kind: 'best', look: 'yellow', heading: 'Personal best', big: '80', unit: 'kg', title: 'Bench press', date: '3 October 2026', note: '' };
 const line: Picture = { kind: 'line', look: 'dark', title: 'Bench press', from: '60', to: '80 kg', points: [], caption: '20 kg heavier' };
 const make = vi.fn(async (p: Picture, name: string) => new File([p.kind], name, { type: 'image/png' }));
 

@@ -1,95 +1,19 @@
 import { HEAD, VIEW_BOX, VIEWS } from '../../components/muscleShapes';
 import { logger } from '../../lib/logger';
 import type { MuscleLevels } from '../../lib/muscles';
-import type { BestPicture, LinePicture, MoveLine, Picture, WorkoutPicture } from './picture';
+import {
+  BG, EDGE, fitText, footer, fontOf, HEIGHT, INNER, LINE, measureIn, REST, RIGHT, rule, SOFT, TEXT, trophy, WIDTH, write, YELLOW, type Ctx, type Measure,
+} from './canvas';
+import { drawBars, drawLine } from './drawProgress';
+import type { BestPicture, MoveLine, Picture, WorkoutPicture } from './picture';
 
-// 4:5, the tallest picture Instagram shows whole; WhatsApp shows it whole too.
-export const WIDTH = 1080;
-export const HEIGHT = 1350;
-const EDGE = 72;
-const INNER = WIDTH - 2 * EDGE;
-const RIGHT = WIDTH - EDGE;
-
-// The app's colours (theme.css). Written out: a canvas can't use CSS variables, and a sent picture never changes theme.
-const BG = '#17191C';
-const TEXT = '#ECE8DF';
-const SOFT = '#A3A8AE'; // lighter than the app's grey: a picture in a chat is seen small
-const LINE = '#2E3338';
-const YELLOW = '#E8C547';
 const FAINT = 'rgba(23, 25, 28, 0.35)'; // lines on yellow
-const BODY = { main: YELLOW, helper: '#86742F', rest: '#4B525A', body: '#2C3137' };
-
-const DISPLAY = "'Big Shoulders Display', -apple-system, system-ui, sans-serif";
-const PLAIN = "-apple-system, system-ui, 'Segoe UI', sans-serif";
-type Face = 'display' | 'bold' | 'plain';
-const fontOf = (face: Face, px: number) =>
-  (face === 'display' ? `800 ${px}px ${DISPLAY}` : `${face === 'bold' ? 600 : 400} ${px}px ${PLAIN}`);
-
-type Measure = (text: string, px: number) => number;
-
-/** Smaller until it fits; at the smallest size, cut with "…". */
-export function fitText(measure: Measure, text: string, px: number, minPx: number, width: number): { text: string; px: number } {
-  const full = measure(text, px);
-  if (full <= width) return { text, px };
-  // Step by step from there: not every font shrinks evenly.
-  for (let size = Math.max(minPx, Math.floor((px * width) / full)); size >= minPx; size--) {
-    if (measure(text, size) <= width) return { text, px: size };
-  }
-  const letters = [...text]; // by character, so an emoji is never cut in half
-  while (letters.length > 1 && measure(`${letters.join('').trimEnd()}…`, minPx) > width) letters.pop();
-  return { text: `${letters.join('').trimEnd()}…`, px: minPx };
-}
+const BODY = { main: YELLOW, helper: '#86742F', rest: REST, body: '#2C3137' };
 
 /** `room` counts rows; "+3 more" takes one itself. */
 export function fitMoves(moves: MoveLine[], room: number): { shown: MoveLine[]; more: number } {
   if (moves.length <= room) return { shown: moves, more: 0 };
   return { shown: moves.slice(0, room - 1), more: moves.length - room + 1 };
-}
-
-type Ctx = CanvasRenderingContext2D;
-interface TextStyle { face: Face; px: number; color: string; minPx?: number; width?: number; right?: boolean }
-
-const measureIn = (ctx: Ctx, face: Face): Measure => (text, px) => {
-  ctx.font = fontOf(face, px);
-  return ctx.measureText(text).width;
-};
-
-/** Returns the width used. */
-function write(ctx: Ctx, text: string, x: number, y: number, s: TextStyle): number {
-  const measure = measureIn(ctx, s.face);
-  const fit = fitText(measure, text, s.px, s.minPx ?? s.px, s.width ?? INNER);
-  const width = measure(fit.text, fit.px);
-  ctx.font = fontOf(s.face, fit.px);
-  ctx.fillStyle = s.color;
-  ctx.textAlign = s.right ? 'right' : 'left';
-  ctx.fillText(fit.text, x, y);
-  return width;
-}
-
-/** Strokes drawn in a 24 × 24 box, like the app's icons. */
-function icon(ctx: Ctx, d: string, x: number, y: number, size: number, color: string, strokeWidth: number) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(size / 24, size / 24);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = strokeWidth;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.stroke(new Path2D(d));
-  ctx.restore();
-}
-const TROPHY = 'M8 4h8v5a4 4 0 0 1-8 0z M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M10 17h4';
-const trophy = (ctx: Ctx, x: number, y: number, size: number, color: string) => icon(ctx, TROPHY, x, y, size, color, 2);
-
-function footer(ctx: Ctx, color: string, slash: string) {
-  icon(ctx, 'M6 5v14M10 5v14M14 5v14M18 5v14', EDGE, 1220, 58, color, 2.2);
-  icon(ctx, 'M3 16L21 8', EDGE, 1220, 58, slash, 2.2);
-  write(ctx, 'Daily Rep', EDGE + 74, 1260, { face: 'bold', px: 32, color });
-}
-
-function rule(ctx: Ctx, y: number, color: string) {
-  ctx.fillStyle = color;
-  ctx.fillRect(EDGE, y, INNER, 2);
 }
 
 function drawBody(ctx: Ctx, levels: MuscleLevels, top: number, height: number, middle = WIDTH / 2) {
@@ -223,60 +147,14 @@ function drawWorkout(ctx: Ctx, p: WorkoutPicture) {
   footer(ctx, BG, BG);
 }
 
-function drawLine(ctx: Ctx, p: LinePicture) {
-  write(ctx, p.title, EDGE, 172, { face: 'display', px: 120, minPx: 64, color: TEXT });
-
-  // "60 → 80 kg", shrunk together so the two numbers keep their proportion.
-  const measure = measureIn(ctx, 'display');
-  const arrow = 84;
-  const gap = 36;
-  const wide = measure(p.from, 150) + measure(p.to, 300);
-  const scale = Math.min(1, (INNER - arrow - 2 * gap - 4) / wide);
-  const after = EDGE + write(ctx, p.from, EDGE, 490, { face: 'display', px: Math.floor(150 * scale), color: SOFT }) + gap;
-  ctx.strokeStyle = SOFT;
-  ctx.lineWidth = 7;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(after, 458);
-  ctx.lineTo(after + arrow, 458);
-  ctx.moveTo(after + arrow - 22, 436);
-  ctx.lineTo(after + arrow, 458);
-  ctx.lineTo(after + arrow - 22, 480);
-  ctx.stroke();
-  write(ctx, p.to, after + arrow + gap, 490, { face: 'display', px: Math.floor(300 * scale), color: YELLOW });
-
-  const values = p.points.map((x) => x.value);
-  const low = Math.min(...values);
-  const span = Math.max(...values) - low || 1;
-  const at = p.points.map((x, i): [number, number] => [100 + (i * 880) / Math.max(1, p.points.length - 1), 952 - ((x.value - low) / span) * 290]);
-  rule(ctx, 996, LINE);
-  ctx.strokeStyle = TEXT;
-  ctx.lineWidth = 10;
-  ctx.beginPath();
-  at.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-  ctx.stroke();
-  const dot = ([x, y]: [number, number], r: number, color: string) => {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, 2 * Math.PI);
-    ctx.fill();
-  };
-  dot(at[0], 14, TEXT);
-  dot(at[at.length - 1], 24, YELLOW);
-  write(ctx, p.points[0].date, EDGE, 1040, { face: 'plain', px: 32, color: SOFT });
-  write(ctx, p.points[p.points.length - 1].date, RIGHT, 1040, { face: 'plain', px: 32, color: SOFT, right: true });
-  write(ctx, p.caption, EDGE, 1148, { face: 'bold', px: 44, minPx: 30, color: TEXT });
-  footer(ctx, TEXT, YELLOW);
-}
-
 function drawBest(ctx: Ctx, p: BestPicture) {
   trophy(ctx, EDGE, 74, 64, BG);
   write(ctx, p.heading, EDGE + 84, 124, { face: 'bold', px: 48, width: INNER - 84, color: BG });
-  write(ctx, p.big, EDGE, 680, { face: 'display', px: 560, minPx: 200, color: BG });
-  write(ctx, p.unit, EDGE, 816, { face: 'display', px: 150, minPx: 70, color: BG });
+  write(ctx, p.date, EDGE + 84, 178, { face: 'plain', px: 40, color: BG });
+  write(ctx, p.big, EDGE, 690, { face: 'display', px: 560, minPx: 200, color: BG });
+  write(ctx, p.unit, EDGE, 826, { face: 'display', px: 150, minPx: 70, color: BG });
   write(ctx, p.title, EDGE, 1048, { face: 'display', px: 130, minPx: 72, color: BG });
-  write(ctx, p.note, EDGE, 1112, { face: 'plain', px: 44, minPx: 28, color: BG });
+  if (p.note) write(ctx, p.note, EDGE, 1112, { face: 'plain', px: 44, minPx: 28, color: BG });
   footer(ctx, BG, BG);
 }
 
@@ -286,6 +164,7 @@ export function drawPicture(ctx: Ctx, p: Picture): void {
   ctx.textBaseline = 'alphabetic';
   if (p.kind === 'workout') drawWorkout(ctx, p);
   else if (p.kind === 'line') drawLine(ctx, p);
+  else if (p.kind === 'bars') drawBars(ctx, p);
   else drawBest(ctx, p);
 }
 

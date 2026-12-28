@@ -24,11 +24,11 @@
 
 ### Task 1: Workout layouts
 **Files:** modify `draw.ts`, `draw.test.ts` in `frontend/src/services/pictures/`.
-- [ ] Tests: 12 moves all shown in both looks; 3 moves larger than 36 px; 15 moves end in "+N more"; no two texts overlap, for 1, 3, 5, 6, 12 and 15 moves with short and long titles.
-- [ ] Two layouts per look, split at 5 moves; `drawMoves` picks the largest text at which everything fits.
+- [x] Tests: 12 moves all shown in both looks; 3 moves larger than 36 px; 15 moves end in "+N more"; no two texts overlap, for 1, 3, 5, 6, 12 and 15 moves with short and long titles.
+- [x] Two layouts per look, split at 5 moves; `drawMoves` picks the largest text at which everything fits.
 
 ### Task 2: Record date, numbers and bars
 **Files:** create `drawProgress.ts`; modify `picture.ts`, `progress.ts`, `draw.ts` and tests.
-- [ ] `BestPicture.date: string`; `LinePicture.points[].text: string`; `BarsPicture { kind: 'bars'; look: 'dark'; title; from; to; bars: { value: number; text: string; best: boolean }[]; start: string; end: string; caption; note }`.
-- [ ] `progressPictures` returns line, bars, best, or best, line, bars with a record.
-- [ ] Draw both graphs, check them rendered, run all tests, lint and build check.
+- [x] `BestPicture.date: string`; `LinePicture.points[].text: string`; `BarsPicture { kind: 'bars'; look: 'dark'; title; from; to; bars: { value: number; text: string; best: boolean }[]; start: string; end: string; caption; note }`.
+- [x] `progressPictures` returns line, bars, best, or best, line, bars with a record.
+- [x] Draw both graphs, check them rendered, run all tests, lint and build check.

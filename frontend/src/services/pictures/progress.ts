@@ -1,14 +1,20 @@
 import type { Exercise, ISO } from '../../db/types';
-import { toLocalDate } from '../../lib/dates';
+import { parseLocalDate, toLocalDate } from '../../lib/dates';
 import { formatKg } from '../../lib/weight';
 import { dayMonth } from '../../screens/history/format';
 import { formatClock } from '../../screens/session/format';
 import { BODYWEIGHT, type ExerciseHistory, type RecordEvent, type WorkoutEntry } from '../progress/records';
 import { currentBucket, isRecent } from '../progress/views';
-import type { BestPicture, LinePicture, Picture } from './picture';
+import type { BarsPicture, BestPicture, LinePicture, Picture } from './picture';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const day = (at: ISO) => dayMonth(toLocalDate(at));
+const dateOf = (at: ISO) => parseLocalDate(toLocalDate(at));
+/** With the year when `other`, the date it is read next to, is in another one. */
+const day = (at: ISO, other: ISO) => {
+  const year = dateOf(at).getFullYear();
+  return `${dayMonth(toLocalDate(at))}${year === dateOf(other).getFullYear() ? '' : ` ${year}`}`;
+};
+const fullDate = (at: ISO) => dateOf(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
 const hold = (s: number) => (s >= 60 ? formatClock(s) : `${s} s`);
 const amount = (v: number, kind: Exercise['kind']) => (kind === 'reps' ? plural(v, 'rep') : hold(v));
@@ -27,7 +33,8 @@ function trackOf(h: ExerciseHistory, type: Track['type'], bucket: number): Track
 
 const maxOf = (t: Track) => Math.max(0, ...t.points.map((p) => p.value));
 
-function linePicture(h: ExerciseHistory): LinePicture | null {
+/** The way up in two looks: the best so far as a line, and every workout as a bar. */
+function wayUp(h: ExerciseHistory): [LinePicture, BarsPicture] | null {
   const weight = trackOf(h, 'heaviest', BODYWEIGHT);
   let track = weight;
   if (maxOf(weight) <= (weight.points[0]?.value ?? 0)) {
@@ -41,18 +48,35 @@ function linePicture(h: ExerciseHistory): LinePicture | null {
   const { kind, name } = h.exercise;
   const start = track.points[0];
   const until = track.points.slice(0, track.points.findIndex((p) => p.value === best) + 1);
-  let top = 0;
-  // The best so far, so a light day doesn't read as getting worse.
-  const points = until.map((p) => { top = Math.max(top, p.value); return { date: day(p.at), value: top }; });
+  const end = until[until.length - 1];
+  // Under a minute the headline says "s" once, for both numbers.
+  const text = (v: number) => (track.type === 'heaviest' || kind === 'reps' || best < 60 ? `${v}` : hold(v));
 
-  const days = Math.max(1, Math.round((Date.parse(until[until.length - 1].at) - Date.parse(start.at)) / DAY_MS));
+  let top = 0;
+  const bars = until.map((p) => {
+    const isBest = p.value > top;
+    top = Math.max(top, p.value);
+    return { value: p.value, text: text(p.value), best: isBest, top };
+  });
+  // The best so far, so a light day doesn't read as getting worse.
+  const points = bars.map((b, i) => ({ date: day(until[i].at, i === 0 ? end.at : start.at), value: b.top, text: text(b.top) }));
+
+  const days = Math.max(1, Math.round((Date.parse(end.at) - Date.parse(start.at)) / DAY_MS));
   const time = days < 14 ? plural(days, 'day') : plural(Math.round(days / 7), 'week');
   const more = Math.round((best - start.value) * 100) / 100;
   const where = track.type === 'bucket' && track.bucket !== BODYWEIGHT ? ` at ${formatKg(track.bucket)}` : '';
-  const base = { kind: 'line' as const, look: 'dark' as const, title: name, points };
-  if (track.type === 'heaviest') return { ...base, from: `${start.value}`, to: formatKg(best), caption: `${formatKg(more)} heavier in ${time}` };
-  if (kind === 'reps') return { ...base, from: `${start.value}`, to: plural(best, 'rep'), caption: `${more} more ${more === 1 ? 'rep' : 'reps'}${where} in ${time}` };
-  return { ...base, from: best < 60 ? `${start.value}` : hold(start.value), to: hold(best), caption: `${hold(more)} longer${where} in ${time}` };
+  const [to, gain] = track.type === 'heaviest' ? [formatKg(best), `${formatKg(more)} heavier`]
+    : kind === 'reps' ? [plural(best, 'rep'), `${more} more ${more === 1 ? 'rep' : 'reps'}${where}`]
+      : [hold(best), `${hold(more)} longer${where}`];
+  const said = { look: 'dark' as const, title: name, from: text(start.value), to, caption: `${gain} in ${time}` };
+  const newBests = bars.filter((b) => b.best).length - 1; // the first workout is the start, it beat nothing
+  return [
+    { kind: 'line', ...said, points },
+    {
+      kind: 'bars', ...said, bars: bars.map(({ value, text: t, best: isBest }) => ({ value, text: t, best: isBest })),
+      start: points[0].date, end: points[points.length - 1].date, note: `${plural(bars.length, 'workout')} · ${plural(newBests, 'new best')}`,
+    },
+  ];
 }
 
 /** `isRecord`: it beat something, `previous`, or null when that was 0 reps. */
@@ -96,26 +120,28 @@ function bestPicture(h: ExerciseHistory, now: Date, record?: RecordEvent): BestP
   const done = best.type === 'heaviest' ? best.workout.best.get(best.value) ?? 0 : best.value;
   if (done === 0) return null;
 
-  const base = { kind: 'best' as const, look: 'yellow' as const, title: name };
+  const base = { kind: 'best' as const, look: 'yellow' as const, title: name, date: fullDate(best.workout.startedAt) };
   const at = best.bucket !== BODYWEIGHT ? ` · ${formatKg(best.bucket)}` : '';
   const said = best.type === 'heaviest'
     ? { big: `${best.value}`, unit: `kg · ${amount(done, kind)}` }
     : kind === 'reps' ? { big: `${done}`, unit: `${done === 1 ? 'rep' : 'reps'}${at}` }
       : { big: done >= 60 ? formatClock(done) : `${done}`, unit: `${done >= 60 ? 'minutes' : 'seconds'}${at}` };
-  if (h.workouts.length === 1) return { ...base, ...said, heading: 'First time', note: day(best.workout.startedAt) };
+  if (h.workouts.length === 1) return { ...base, ...said, heading: 'First time', note: '' };
 
   const start = trackOf(h, best.type, best.bucket).points[0];
   const from = best.type === 'heaviest' ? formatKg(start.value) : kind === 'reps' ? `${start.value}` : hold(start.value);
   const isNew = best.isRecord && isRecent(best.workout.startedAt, now);
-  const first = isNew && best.previous !== null ? `Before: ${best.previous}` : `Set on ${day(best.workout.startedAt)}`;
+  const before = isNew && best.previous !== null ? `Before: ${best.previous}` : '';
   // Not when the start says nothing new: it was the one beaten, or nothing changed since.
   const showStart = start.value < best.value && !(isNew && best.previous === from);
-  return { ...base, ...said, heading: isNew ? 'New personal best' : 'Personal best', note: showStart ? `${first} · started at ${from} on ${day(start.at)}` : first };
+  const started = showStart ? `started at ${from} on ${day(start.at, best.workout.startedAt)}` : '';
+  const note = before && started ? `${before} · ${started}` : before || started.replace(/^s/, 'S');
+  return { ...base, ...said, heading: isNew ? 'New personal best' : 'Personal best', note };
 }
 
 /** The one to show first in front. `record`: the row in Recent records the move was opened from. */
 export function progressPictures(h: ExerciseHistory, now: Date, record?: RecordEvent): Picture[] {
-  const line = linePicture(h);
+  const way = wayUp(h) ?? [];
   const best = bestPicture(h, now, record);
-  return (record ? [best, line] : [line, best]).filter((p) => p !== null);
+  return (record ? [best, ...way] : [...way, best]).filter((p) => p !== null);
 }

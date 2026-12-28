@@ -143,8 +143,9 @@ describe('sharing progress on a move', () => {
   it('from Recent records: that record first', async () => {
     const { names } = await share('Recent records');
     expect(names).toEqual([
-      'New personal best: Weighted pull-up, 3 reps · 10 kg. Before: 2',
+      'New personal best: Weighted pull-up, 3 reps · 10 kg, 8 December 2026. Before: 2',
       'Weighted pull-up: 5 to 10 kg. 5 kg heavier in 11 days',
+      'Weighted pull-up, every workout: 5 to 10 kg. 5 kg heavier in 11 days. 4 workouts · 1 new best',
     ]);
   });
 

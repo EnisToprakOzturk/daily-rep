@@ -91,7 +91,7 @@ One branch, `feat/share-pictures`, started after the back buttons are merged. iP
 - sharing from Workout complete loses or saves the workout
 - a note or a photo is in the picture
 
-## Improvements after the first look (approved 2026-12-28)
+## Improvements after the first look (approved and built 2026-12-28)
 Where this differs from the text above, this counts. Mockups: https://claude.ai/artifact/9QLfjcPD9dCFpkSGUTn2Y3 (private to the owner).
 
 **Why:** the title took the room the exercises needed, a new record had no date, and the graph had no numbers.
