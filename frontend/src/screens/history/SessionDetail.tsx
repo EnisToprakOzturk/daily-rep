@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 import BackButton from '../../components/BackButton';
+import ShareButton from '../../components/ShareButton';
+import SharePreview from '../../components/SharePreview';
+import { loadWorkoutPictures } from '../../services/pictures/loadWorkout';
+import type { Picture } from '../../services/pictures/picture';
 import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
 import { toLocalDate } from '../../lib/dates';
@@ -88,6 +92,8 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
   const services = useServices();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
+  const [pictures, setPictures] = useState<Picture[] | null>(null);
+  const [shareError, setShareError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,9 +114,26 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
   }, [services, session]);
 
   const mins = durationMinutes(session.started_at, session.ended_at, session.paused_seconds ?? 0);
+  const sets = loaded?.sets ?? [];
+
+  async function share() {
+    setShareError(false);
+    try {
+      setPictures(await loadWorkoutPictures(services, session, sets, mins));
+    } catch (err) {
+      logger.error('SessionDetail.share', err, { sessionId: session.id });
+      setShareError(true);
+    }
+  }
+
+  if (pictures) return <SharePreview pictures={pictures} date={toLocalDate(session.started_at)} onClose={() => setPictures(null)} />;
   return (
     <div className="session-detail">
-      <BackButton onClick={onBack}>Back</BackButton>
+      <div className="screen-top">
+        <BackButton onClick={onBack}>Back</BackButton>
+        {sets.length > 0 && <ShareButton onClick={() => void share()} />}
+      </div>
+      {shareError && <p role="alert" className="history-error">Couldn&apos;t make the picture. Try again.</p>}
       <header className="detail-head">
         <h2>{routineName}</h2>
         <p className="muted">

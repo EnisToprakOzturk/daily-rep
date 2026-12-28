@@ -65,6 +65,8 @@ export interface Bar { sessionId: string; date: LocalDate; value: number; record
 export interface ExerciseDetail { name: string; kind: Exercise['kind']; records: RecordRow[]; cards: WeightCard[]; current: number }
 
 const within = (startedAt: ISO, now: Date, days: number) => Date.parse(startedAt) >= now.getTime() - days * DAY_MS;
+/** What the app calls "New". */
+export const isRecent = (startedAt: ISO, now: Date) => within(startedAt, now, RECENT_DAYS);
 
 export function exerciseDetail(h: ExerciseHistory, now: Date): ExerciseDetail {
   const { kind } = h.exercise;
@@ -153,7 +155,10 @@ export function biggestGains(hs: Map<string, ExerciseHistory>, limit = GAINS_LIM
     });
 }
 
-export interface RecentRecord { exerciseId: string; name: string; heaviest: boolean; from: string; to: string; date: LocalDate }
+/** Finds one record again: small enough to travel with a link. */
+export type RecordRef = Pick<RecordEvent, 'sessionId' | 'type' | 'bucket'>;
+
+export interface RecentRecord { exerciseId: string; name: string; heaviest: boolean; from: string; to: string; date: LocalDate; record: RecordRef }
 
 // Newest first. Workout totals stay on the move's own page: they nearly always come with a better set, so
 // listing both showed the same move twice.
@@ -177,9 +182,13 @@ export function recentRecords(hs: Map<string, ExerciseHistory>, limit = RECENT_L
     return {
       exerciseId: h.exercise.id, name: atWeight(h.exercise.name, e.bucket ?? BODYWEIGHT), heaviest,
       from: text(e.previous), to: text(e.value), date: toLocalDate(e.startedAt),
+      record: { sessionId: e.sessionId, type: e.type, bucket: e.bucket },
     };
   });
 }
+
+export const findRecord = (h: ExerciseHistory, ref: RecordRef | undefined): RecordEvent | undefined =>
+  ref && h.events.find((e) => e.sessionId === ref.sessionId && e.type === ref.type && e.bucket === ref.bucket);
 
 export function movesImproved(hs: Map<string, ExerciseHistory>, now: Date): number {
   return new Set(setRecords(hs).filter(({ e }) => within(e.startedAt, now, RECENT_DAYS)).map(({ e }) => e.exerciseId)).size;

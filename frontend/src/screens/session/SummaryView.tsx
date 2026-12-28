@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
+import ShareButton from '../../components/ShareButton';
+import SharePreview from '../../components/SharePreview';
 import TrophyIcon from '../../components/TrophyIcon';
 import { useStore } from 'zustand';
 import { useNavigate } from 'react-router-dom';
 import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
-import type { Local, SetLog } from '../../db/types';
+import type { Local, SetLog, WorkoutSession } from '../../db/types';
+import { toLocalDate } from '../../lib/dates';
+import { loadWorkoutPictures } from '../../services/pictures/loadWorkout';
+import type { Picture } from '../../services/pictures/picture';
 import ErrorLine from './ErrorLine';
 import MuscleSummary from './MuscleSummary';
 import { formatClock, groupBlocks, groupMoves, setsText, type MoveGroup } from './format';
@@ -18,6 +23,7 @@ interface MoveRow extends MoveGroup<Local<SetLog>> {
 }
 
 interface Summary {
+  session: Local<WorkoutSession> | null;
   durationS: number | null;
   sets: Local<SetLog>[];
   moves: MoveRow[];
@@ -48,6 +54,8 @@ export default function SummaryView() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [records, setRecords] = useState<BeatenRecord[]>([]);
+  const [pictures, setPictures] = useState<Picture[] | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
 
   // Separate from the summary load: records are a bonus, and failing to derive them must never
   // hide the workout itself or block Save.
@@ -108,7 +116,7 @@ export default function SummaryView() {
             supersetGroup: slot?.supersetGroup ?? null,
           };
         });
-        if (!cancelled) setSummary({ durationS, sets, moves });
+        if (!cancelled) setSummary({ session: row, durationS, sets, moves });
       } catch (err) {
         logger.error('SummaryView.load', err, { sessionId });
         if (!cancelled) setLoadError('Could not load the workout summary. Your sets are still saved.');
@@ -122,6 +130,27 @@ export default function SummaryView() {
   async function save() {
     const ok = await run('save', () => session.getState().save());
     if (ok) navigate('/', { replace: true });
+  }
+
+  async function share() {
+    if (!summary?.session) return;
+    setShareError(null);
+    try {
+      const minutes = summary.durationS === null ? null : Math.round(summary.durationS / 60);
+      setPictures(await loadWorkoutPictures(services, summary.session, summary.sets, minutes));
+    } catch (err) {
+      logger.error('SummaryView.share', err, { sessionId });
+      setShareError("Couldn't make the picture. Try again.");
+    }
+  }
+
+  // In place of the summary, not a page of its own: the finished workout stays as it is, saved or not.
+  if (pictures && summary?.session) {
+    return (
+      <div className="session">
+        <SharePreview pictures={pictures} date={toLocalDate(summary.session.started_at)} onClose={() => setPictures(null)} />
+      </div>
+    );
   }
 
   const sets = summary?.sets ?? [];
@@ -186,10 +215,13 @@ export default function SummaryView() {
           <MuscleSummary sets={summary.sets} />
         </>
       )}
-      <ErrorLine error={error} />
-      <button type="button" className="session-btn primary summary-save" disabled={pending} onClick={() => void save()}>
-        Save
-      </button>
+      <ErrorLine error={error ?? shareError} />
+      <div className="summary-actions">
+        {summary?.session && sets.length > 0 && <ShareButton disabled={pending} onClick={() => void share()} />}
+        <button type="button" className="session-btn primary" disabled={pending} onClick={() => void save()}>
+          Save
+        </button>
+      </div>
     </div>
   );
 }

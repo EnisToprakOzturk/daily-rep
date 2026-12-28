@@ -8,6 +8,9 @@ import { makeTestDb } from '../../../test/fixtures';
 import { logger } from '../../lib/logger';
 import HistoryScreen from './HistoryScreen';
 
+// jsdom can't draw; what a picture says is read from its alt text.
+vi.mock('../../services/pictures/draw', () => ({ pictureFile: vi.fn(async (_: unknown, name: string) => new File(['x'], name)) }));
+
 // Wednesday 11 Nov 2026, local noon: the current week is Mon 9 - Sun 15 Nov.
 const NOW = new Date(2026, 10, 11, 12, 0, 0).getTime();
 const clock = () => NOW;
@@ -414,5 +417,51 @@ describe('HistoryScreen — one workout', () => {
     expect(within(list).getByText('Plank')).toBeInTheDocument();
     await vi.waitFor(() => expect(vi.mocked(console.error).mock.calls.flat().join(' ')).toContain('MuscleSummary.load'));
     expect(screen.queryByText('Muscles you trained most')).toBeNull();
+  });
+});
+
+describe('sharing a past workout', () => {
+  // Three workouts on Mon, Tue and Wed; only Tuesday's beat the one before.
+  async function open(day: number) {
+    const s = createAppServices(makeTestDb(), clock);
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    const dips = await s.exercises.create({ name: 'Dips', kind: 'reps', notes: 'my private note', has_photo: false });
+    for (const [d, reps] of [[9, 8], [10, 12], [11, 5]]) {
+      const routine = await s.routines.create(`Day ${d}`);
+      const w = await s.sessions.create(routine.id, at(2026, 11, d));
+      await s.sessions.addSet({
+        session_id: w.id, exercise_id: dips.id, routine_exercise_id: null, set_number: 1, target_reps: null, target_seconds: null, reps,
+        duration_seconds: null, rest_taken_seconds: null, completed_at: at(2026, 11, d), weight_kg: null, right_duration_seconds: null,
+      });
+      await s.sessions.end(w.id, at(2026, 11, d, 10, 42));
+    }
+    renderScreen(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: new RegExp(`Day ${day}`) }));
+    await user.click(await screen.findByRole('button', { name: 'Share' }));
+    return { user, names: (await screen.findAllByRole('img')).map((i) => i.getAttribute('alt')!) };
+  }
+
+  it('shows the records of that day, also when a later workout came after', async () => {
+    const { user, names } = await open(10);
+    expect(names[0]).toBe('Day 10, 10 Nov. 42 min time, 1 set, 2 new records. Dips 1 × 12');
+    expect(names.join()).not.toContain('private');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('heading', { name: 'Day 10' })).toBeInTheDocument();
+  });
+
+  it('has no records on a day without', async () => {
+    expect((await open(11)).names[0]).toBe('Day 11, 11 Nov. 42 min time, 1 set. Dips 1 × 5');
+  });
+
+  it('a workout without sets has nothing to share', async () => {
+    const { s } = await seed();
+    renderScreen(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Previous period' }));
+    await user.click(await screen.findByRole('button', { name: /Quick workout/ }));
+    expect(await screen.findByText('No sets logged')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
   });
 });

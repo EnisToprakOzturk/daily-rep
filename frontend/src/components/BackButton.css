@@ -5,7 +5,7 @@
   background: var(--surface); color: var(--text); font: inherit; font-weight: 600; text-decoration: none;
 }
 /* Where the screen adds space of its own, so the title is 12px below the button everywhere. */
-.app .import > .back-btn, .app .editor-top > .back-btn { margin-bottom: 0; }
+.app .import > .back-btn, .app .screen-top > .back-btn { margin-bottom: 0; }
 .app .settings > .back-btn { margin-bottom: -12px; }
 .app .sheet-head > .back-btn { margin-bottom: 10px; }
 /* The panel is already a bit lighter than the page, so the usual grey would hardly show on it. */

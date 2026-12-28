@@ -1,0 +1,4 @@
+.screen-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+/* ".app" so a screen's own button styles don't win over it. */
+.app .share-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; }
+.app .share-btn:disabled { opacity: 0.4; }

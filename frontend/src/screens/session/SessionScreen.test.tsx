@@ -9,6 +9,8 @@ import { ValidationError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 
 vi.mock('../../hooks/useWakeLock', () => ({ useWakeLock: vi.fn(() => ({ supported: true })) }));
+// jsdom can't draw; what a picture says is read from its alt text.
+vi.mock('../../services/pictures/draw', () => ({ pictureFile: vi.fn(async (_: unknown, name: string) => new File(['x'], name)) }));
 import { useWakeLock } from '../../hooks/useWakeLock';
 import SessionScreen from './SessionScreen';
 
@@ -1267,5 +1269,58 @@ describe('SessionScreen — weight', () => {
     expect(await screen.findByRole('button', { name: /50 kg/ })).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Weight in kg' })).toBeNull();
     expect((await s.db.routine_exercises.get(light.id))!.weight_kg).toBe(50);
+  });
+});
+
+describe('SessionScreen — sharing the finished workout', () => {
+  async function finished(reps: number) {
+    const s = newServices();
+    const dips = await mkExercise(s, 'Dips', 'reps');
+    const routine = await s.routines.create('Push day');
+    await s.routines.addItem(routine.id, repsItem(dips.id, 1, 10, 0));
+    const old = await s.sessions.create(routine.id, new Date(T0 - 86_400_000).toISOString());
+    await s.sessions.addSet({
+      session_id: old.id, exercise_id: dips.id, routine_exercise_id: null, set_number: 1, target_reps: 10, target_seconds: null, reps: 8,
+      duration_seconds: null, rest_taken_seconds: null, completed_at: old.started_at, weight_kg: null, right_duration_seconds: null,
+    });
+    await s.sessions.end(old.id, old.started_at);
+    await s.session.getState().startRoutine(routine.id);
+    now = T0 + 12 * 60_000;
+    await state(s).completeReps(reps);
+    renderSession(s);
+    await screen.findByTestId('summary-list');
+    return { s, user: userEvent.setup() };
+  }
+
+  it('shows the pictures, and coming back leaves the workout as it was: unsaved, and Save works', async () => {
+    const { s, user } = await finished(9);
+    const { sessionId } = state(s);
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    const pictures = await screen.findAllByRole('img');
+    // A new record: the workout on screen counts although it isn't saved yet.
+    expect(pictures[0]).toHaveAccessibleName('Push day, 11 Nov. 12 min time, 1 set, 2 new records. Dips 1 × 9');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('heading', { name: 'Workout complete' })).toBeInTheDocument();
+    expect(screen.getByTestId('summary-sets')).toHaveTextContent('1');
+    expect(state(s)).toMatchObject({ mode: 'summary', sessionId });
+    expect((await s.sessions.list()).find((x) => x.id === sessionId)!.ended_at).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('home page')).toBeInTheDocument();
+    expect((await s.sessions.list()).find((x) => x.id === sessionId)!.ended_at).not.toBeNull();
+  });
+
+  it('still shares when the records cannot be loaded, without any', async () => {
+    const { s, user } = await finished(9);
+    vi.spyOn(s.progress, 'load').mockRejectedValue(new Error('boom'));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    expect((await screen.findAllByRole('img'))[0]).toHaveAccessibleName('Push day, 11 Nov. 12 min time, 1 set. Dips 1 × 9');
+  });
+
+  it('says so when the pictures cannot be prepared', async () => {
+    const { s, user } = await finished(9);
+    vi.spyOn(s.exercises, 'listEver').mockRejectedValue(new Error('boom'));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't make the picture. Try again.");
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 });

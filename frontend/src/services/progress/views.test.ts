@@ -157,10 +157,10 @@ describe('recent records', () => {
     const old = { ...ex('Old'), deleted_at: day(9) };
     const { hs } = histories([...weightedPlan, [old, 0, [{ reps: 1 }]], [old, 1, [{ reps: 2 }]]]);
     expect(recentRecords(hs)).toEqual([
-      { exerciseId: wp.id, name: 'Weighted pull-up @ 10 kg', heaviest: false, from: '2', to: '3', date: '2026-12-06' },
-      { exerciseId: wp.id, name: 'Weighted pull-up', heaviest: true, from: '5 kg', to: '10 kg', date: '2026-12-04' },
-      { exerciseId: wp.id, name: 'Weighted pull-up @ 5 kg', heaviest: false, from: '7', to: '8', date: '2026-12-03' },
-      { exerciseId: wp.id, name: 'Weighted pull-up @ 5 kg', heaviest: false, from: '6', to: '7', date: '2026-12-02' },
+      { exerciseId: wp.id, name: 'Weighted pull-up @ 10 kg', heaviest: false, from: '2', to: '3', date: '2026-12-06', record: expect.anything() },
+      { exerciseId: wp.id, name: 'Weighted pull-up', heaviest: true, from: '5 kg', to: '10 kg', date: '2026-12-04', record: expect.anything() },
+      { exerciseId: wp.id, name: 'Weighted pull-up @ 5 kg', heaviest: false, from: '7', to: '8', date: '2026-12-03', record: expect.anything() },
+      { exerciseId: wp.id, name: 'Weighted pull-up @ 5 kg', heaviest: false, from: '6', to: '7', date: '2026-12-02', record: expect.anything() },
     ]);
     expect(recentRecords(hs, 2)).toHaveLength(2);
   });
