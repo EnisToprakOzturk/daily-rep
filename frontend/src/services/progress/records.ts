@@ -22,32 +22,24 @@ export function setValue(set: SetLog, kind: Exercise['kind']): number | null {
   return right === null ? set.duration_seconds : Math.min(set.duration_seconds, right);
 }
 
-// A workout's total adds both sides of a per-side hold, matching the summary's "Hold seconds".
-function setTotal(set: SetLog, kind: Exercise['kind']): number {
-  if (kind === 'reps') return set.reps ?? 0;
-  return (set.duration_seconds ?? 0) + (set.right_duration_seconds ?? 0);
-}
-
 export interface ProgressInput { exercises: Exercise[]; sessions: WorkoutSession[]; sets: SetLog[] }
 
 export interface WorkoutEntry {
   sessionId: string;
-  routineId: string | null; // null = quick workout
   startedAt: ISO;
   best: Map<number, number>; // bucket -> best set value in this workout
   heaviest: number | null; // heaviest bucket > 0 that was lifted, or null without one
-  total: number;
 }
 
-export type RecordType = 'bucket' | 'heaviest' | 'workout';
+/** How a move was done. Each way has its own record: the most reps or seconds without weight, the heaviest weight with. */
+export type Way = 'bodyweight' | 'weight';
 
 export interface RecordEvent {
   exerciseId: string;
   sessionId: string;
   startedAt: ISO;
-  type: RecordType;
-  bucket: number | null; // only for 'bucket'
-  value: number;
+  way: Way;
+  value: number; // reps or seconds, or kg
   previous: number;
 }
 
@@ -76,13 +68,12 @@ export function buildHistories(input: ProgressInput, opts: { includeSessionId?: 
     entries.set(exercise.id, perSession);
     const session = counted[order.get(set.session_id)!];
     const entry = perSession.get(session.id)
-      ?? { sessionId: session.id, routineId: session.routine_id, startedAt: session.started_at, best: new Map(), heaviest: null, total: 0 };
+      ?? { sessionId: session.id, startedAt: session.started_at, best: new Map(), heaviest: null };
     perSession.set(session.id, entry);
     const bucket = bucketOf(set.weight_kg);
     entry.best.set(bucket, Math.max(entry.best.get(bucket) ?? 0, value));
     // A weight tried for 0 reps was not lifted.
     if (bucket > 0 && value > 0) entry.heaviest = Math.max(entry.heaviest ?? 0, bucket);
-    entry.total += setTotal(set, exercise.kind);
   }
 
   const histories = new Map<string, ExerciseHistory>();
@@ -93,31 +84,47 @@ export function buildHistories(input: ProgressInput, opts: { includeSessionId?: 
   return histories;
 }
 
+const WAYS: Way[] = ['bodyweight', 'weight'];
+
+/** What a workout reached in one way, or null when it wasn't done that way. */
+export const valueIn = (w: WorkoutEntry, way: Way): number | null => (way === 'weight' ? w.heaviest : w.best.get(BODYWEIGHT) ?? null);
+
 // A record is strictly better than every earlier workout; with no earlier value there is nothing
-// to beat, so first attempts (at the exercise, or at a weight) never earn a trophy.
+// to beat, so a first time never earns a trophy.
 function findRecords(exerciseId: string, workouts: WorkoutEntry[]): RecordEvent[] {
   const events: RecordEvent[] = [];
-  const bestSoFar = new Map<number, number>();
-  let heaviestSoFar: number | null = null;
-  let totalSoFar: number | null = null;
+  const bestSoFar = new Map<Way, number>();
   for (const w of workouts) {
-    const base = { exerciseId, sessionId: w.sessionId, startedAt: w.startedAt };
-    for (const bucket of [...w.best.keys()].sort((a, b) => a - b)) {
-      const value = w.best.get(bucket)!;
-      const previous = bestSoFar.get(bucket);
-      if (previous !== undefined && value > previous) events.push({ ...base, type: 'bucket', bucket, value, previous });
-      if (previous === undefined || value > previous) bestSoFar.set(bucket, value);
-    }
-    if (w.heaviest !== null) {
-      if (heaviestSoFar !== null && w.heaviest > heaviestSoFar) {
-        events.push({ ...base, type: 'heaviest', bucket: null, value: w.heaviest, previous: heaviestSoFar });
+    for (const way of WAYS) {
+      const value = valueIn(w, way);
+      if (value === null) continue;
+      const previous = bestSoFar.get(way);
+      if (previous !== undefined && value > previous) {
+        events.push({ exerciseId, sessionId: w.sessionId, startedAt: w.startedAt, way, value, previous });
       }
-      heaviestSoFar = Math.max(heaviestSoFar ?? 0, w.heaviest);
+      bestSoFar.set(way, Math.max(previous ?? 0, value));
     }
-    if (totalSoFar !== null && w.total > totalSoFar) {
-      events.push({ ...base, type: 'workout', bucket: null, value: w.total, previous: totalSoFar });
-    }
-    totalSoFar = Math.max(totalSoFar ?? 0, w.total);
   }
   return events;
+}
+
+export const waysDone = (h: ExerciseHistory): Way[] => WAYS.filter((way) => h.workouts.some((w) => (valueIn(w, way) ?? 0) > 0));
+
+/** The way done last; with weight when the last workout had both. */
+export function lastWay(h: ExerciseHistory): Way {
+  for (const w of [...h.workouts].reverse()) {
+    if (w.heaviest !== null) return 'weight';
+    if (valueIn(w, 'bodyweight')) return 'bodyweight';
+  }
+  // Nothing was managed yet: what was tried.
+  return Math.max(...h.workouts[h.workouts.length - 1].best.keys()) > BODYWEIGHT ? 'weight' : 'bodyweight';
+}
+
+export interface TrackPoint { workout: WorkoutEntry; value: number }
+
+/** One way over time. An attempt with 0 reps is no value to measure from, unless there is nothing else. */
+export function trackOf(h: ExerciseHistory, way: Way): TrackPoint[] {
+  const points = h.workouts.map((workout) => ({ workout, value: valueIn(workout, way) ?? 0 }));
+  const managed = points.filter((p) => p.value > 0);
+  return managed.length > 0 ? managed : points;
 }
