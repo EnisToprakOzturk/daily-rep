@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import BackButton from '../../components/BackButton';
+import ShareButton from '../../components/ShareButton';
+import SharePreview from '../../components/SharePreview';
+import { todayLocal } from '../../lib/dates';
+import { progressPictures } from '../../services/pictures/progress';
 import TrophyIcon from '../../components/TrophyIcon';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { useServices } from '../../services/container';
 import type { ExerciseHistory } from '../../services/progress/records';
-import { bare, bucketStory, chartBars, exerciseDetail } from '../../services/progress/views';
+import { bare, bucketStory, chartBars, exerciseDetail, findRecord, type RecordRef } from '../../services/progress/views';
 import { dayMonth } from '../history/format';
 import ProgressChart from './ProgressChart';
 import { useProgress } from './ProgressScreen';
@@ -21,18 +25,28 @@ export default function ExerciseProgress() {
     return <div className="progress">{back}<p className="progress-empty">This exercise no longer exists.</p></div>;
   }
   // Keyed by exercise so moving to another exercise starts from its own current weight.
-  return <div className="progress">{back}<Detail key={h.exercise.id} h={h} /></div>;
+  return <div className="progress"><Detail key={h.exercise.id} h={h} back={back} /></div>;
 }
 
-function Detail({ h }: { h: ExerciseHistory }) {
+function Detail({ h, back }: { h: ExerciseHistory; back: ReactNode }) {
   const { clock } = useServices();
   const now = new Date(clock());
   const detail = exerciseDetail(h, now);
   const [bucket, setBucket] = useState(detail.current);
   const story = bucketStory(h, bucket, now);
+  const [sharing, setSharing] = useState(false);
+  // Set by the row in Recent records: that record is then the one to show first.
+  const { state } = useLocation() as { state: { record?: RecordRef } | null };
+  const pictures = progressPictures(h, now, findRecord(h, state?.record));
+
+  if (sharing) return <SharePreview pictures={pictures} date={todayLocal(now)} onClose={() => setSharing(false)} />;
 
   return (
     <>
+      <div className="screen-top">
+        {back}
+        {pictures.length > 0 && <ShareButton onClick={() => setSharing(true)} />}
+      </div>
       <h1>{detail.name}</h1>
       {detail.cards.length > 0 && (
         <div className="weight-cards" role="group" aria-label="Weights you've used">

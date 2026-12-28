@@ -6,7 +6,11 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ServicesProvider, createAppServices, type AppServices } from '../../services/container';
 import { makeTestDb } from '../../../test/fixtures';
 import ExerciseProgress from './ExerciseProgress';
+import ProgressScreen from './ProgressScreen';
 import { seedWorkout } from './testData';
+
+// jsdom can't draw; what a picture says is read from its alt text.
+vi.mock('../../services/pictures/draw', () => ({ pictureFile: vi.fn(async (_: unknown, name: string) => new File(['x'], name)) }));
 
 const NOW = Date.parse('2026-12-10T12:00:00.000Z');
 beforeEach(() => vi.spyOn(console, 'log').mockImplementation(() => {}));
@@ -110,5 +114,50 @@ describe('ExerciseProgress', () => {
     renderDetail(s, wp.id);
     const back = await screen.findByRole('link', { name: /Progress/ });
     expect(back).toHaveClass('back-btn');
+  });
+});
+
+describe('sharing progress on a move', () => {
+  async function share(list: string) {
+    const { s, wp } = await seedWeighted();
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    render(
+      <ServicesProvider services={s}>
+        <MemoryRouter initialEntries={['/progress']}>
+          <Routes>
+            <Route path="/progress/:exerciseId" element={<ExerciseProgress />} />
+            <Route path="/progress" element={<ProgressScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </ServicesProvider>,
+    );
+    const user = userEvent.setup();
+    const links = within(await screen.findByRole('list', { name: list })).getAllByRole('link');
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+    await user.click(links[0]);
+    await user.click(await screen.findByRole('button', { name: 'Share' }));
+    return { user, wp, names: (await screen.findAllByRole('img')).map((i) => i.getAttribute('alt')) };
+  }
+
+  it('from Recent records: that record first', async () => {
+    const { names } = await share('Recent records');
+    expect(names).toEqual([
+      'New personal best: Weighted pull-up, 3 reps · 10 kg. Before: 2',
+      'Weighted pull-up: 5 to 10 kg. 5 kg heavier in 11 days',
+    ]);
+  });
+
+  it.each(['All moves', "How far you've come"])('from %s: the way up first, and Back returns to the move', async (list) => {
+    const { user, names } = await share(list);
+    expect(names[0]).toBe('Weighted pull-up: 5 to 10 kg. 5 kg heavier in 11 days');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('heading', { name: 'Weighted pull-up' })).toBeInTheDocument();
+  });
+
+  it('a move that is gone has no Share', async () => {
+    renderDetail(createAppServices(makeTestDb(), () => NOW), 'nope');
+    await screen.findByText('This exercise no longer exists.');
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
   });
 });

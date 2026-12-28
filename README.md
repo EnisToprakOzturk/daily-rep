@@ -11,6 +11,7 @@ A workout and habit tracker for your phone. No accounts, no cloud, no subscripti
 - **History and Progress:** week, month and year views, plus best sets and weight over time for each exercise.
 - **AI coach:** send your training to any AI chat, ask for a review or a new plan, and import the routines it writes in two taps. [How it works ↓](#plan-your-training-with-ai)
 - **Share a routine:** open one and tap **Share** to send it to a friend as a message with a link. They copy the message and tap **Paste a routine** on their Routines screen. Your weights and notes are never sent.
+- **Share a workout or your progress:** tap **Share** on a finished workout or on a move's progress page, swipe to the picture you like and send it.
 - **Settings:** habits, backup and restore, export (Excel or JSON), importing routines, and sync (PC setup only).
 
 ---

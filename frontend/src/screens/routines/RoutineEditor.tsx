@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BackButton from '../../components/BackButton';
+import ShareButton from '../../components/ShareButton';
 import { useServices } from '../../services/container';
 import { logger } from '../../lib/logger';
 import { ValidationError } from '../../lib/errors';
@@ -272,12 +273,9 @@ export default function RoutineEditor({ routineId, onClose }: Props) {
 
   return (
     <section className="routine-editor">
-      <div className="editor-top">
+      <div className="screen-top">
         <BackButton onClick={onClose}>Routines</BackButton>
-        <button type="button" className="share-btn" disabled={!loaded} onClick={() => void share()}>
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v8h14v-8" /></svg>
-          Share
-        </button>
+        <ShareButton disabled={!loaded} onClick={() => void share()} />
       </div>
       {shareStatus && <p className="flash" role="status">{shareStatus}</p>}
       <h1>Edit routine</h1>

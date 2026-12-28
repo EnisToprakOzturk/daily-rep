@@ -88,7 +88,7 @@ function ProgressBody({ histories, now }: { histories: Map<string, ExerciseHisto
           <ul className="progress-list" aria-labelledby="recent-records">
             {recent.map((r, i) => (
               <li key={`${r.exerciseId}-${i}`}>
-                <Link className="progress-row" to={`/progress/${r.exerciseId}`}>
+                <Link className="progress-row" to={`/progress/${r.exerciseId}`} state={{ record: r.record }}>
                   <span><b>{r.name}</b><span className="progress-sub">{r.heaviest && 'Heaviest weight · '}{dayMonth(r.date)}</span></span>
                   <span className="beaten"><span className="was">{r.from}</span>{' → '}{r.to}</span>
                 </Link>

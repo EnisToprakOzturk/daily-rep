@@ -191,7 +191,9 @@
 .summary-muscle-moves { flex: 1; color: var(--muted); font-size: 0.9rem; }
 .summary-muscle-sets { white-space: nowrap; }
 /* Always on screen: the workout only counts once saved, and the muscles push the end of the page down. */
-.summary-save { margin-top: auto; position: sticky; bottom: calc(env(safe-area-inset-bottom) + 8px); }
+.summary-actions { flex: none; margin-top: auto; position: sticky; bottom: calc(env(safe-area-inset-bottom) + 8px); display: flex; gap: 10px; }
+.summary-actions .session-btn { flex: 2; }
+.app .summary-actions .share-btn { flex: 1; border-radius: 16px; }
 .summary .superset-block .summary-row { padding-top: 6px; padding-bottom: 6px; }
 
 /* Smaller than the rep counter on purpose: weight changes now and then, reps change every set. */
