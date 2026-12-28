@@ -27,6 +27,6 @@ export function describePicture(p: Picture): string {
 // Plain letters only: some apps show the file name, and not all of them cope with others.
 export function fileName(p: Picture, date: LocalDate): string {
   const name = p.title.toLowerCase().replace(/ı/g, 'i').normalize('NFD').replace(/\p{M}/gu, '')
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-/, '').slice(0, 40).replace(/-$/, '');
   return ['daily-rep', ...(name ? [name] : []), `${date}.png`].join('-');
 }

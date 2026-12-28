@@ -96,6 +96,19 @@ describe('SharePreview', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('keeps its pictures when the day changes while it is open', async () => {
+    const maker = vi.fn((p: Picture, name: string) => make(p, name));
+    const { rerender } = show([best], maker);
+    await screen.findByRole('img');
+    // Midnight passes and the screen behind it renders again.
+    rerender(<SharePreview pictures={[best]} date="2026-12-28" onClose={() => {}} make={maker} />);
+    expect(maker).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect((share.mock.calls[0][0] as { files: File[] }).files[0].name).toBe('daily-rep-bench-press-2026-12-27.png');
+    await act(async () => {});
+  });
+
   it('frees the pictures when it closes', async () => {
     const { unmount } = show([best, line]);
     await screen.findByRole('img', { name: /Personal best/ });

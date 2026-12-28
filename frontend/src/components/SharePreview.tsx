@@ -18,6 +18,7 @@ interface Props {
 export default function SharePreview({ pictures, date, onClose, make = pictureFile }: Props) {
   // Kept from the moment it opened: a parent that renders again must not make them anew.
   const [looks] = useState(pictures);
+  const [day] = useState(date);
   const [made, setMade] = useState<{ file: File; url: string }[] | null>(null);
   const [shown, setShown] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +31,7 @@ export default function SharePreview({ pictures, date, onClose, make = pictureFi
   useEffect(() => {
     let closed = false;
     let urls: string[] = [];
-    Promise.all(looks.map((p) => make(p, fileName(p, date))))
+    Promise.all(looks.map((p) => make(p, fileName(p, day))))
       .then((files) => {
         if (closed) return;
         const ready = files.map((file) => ({ file, url: URL.createObjectURL(file) }));
@@ -45,7 +46,7 @@ export default function SharePreview({ pictures, date, onClose, make = pictureFi
       closed = true;
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [looks, date, make]);
+  }, [looks, day, make]);
 
   async function share() {
     if (busy.current || !made) return;
