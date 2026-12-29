@@ -1,0 +1,7 @@
+/* ".app" so a screen's own button and input styles don't win over it. */
+.stepper { display: flex; align-items: center; gap: 4px; }
+.app .stepper-btn { flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 1.3rem; font-weight: 700; touch-action: manipulation; }
+.app .stepper-btn:disabled { opacity: 0.4; }
+.app .stepper-value, .app .stepper-input { width: 86px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--text); font-family: var(--font-display); font-weight: 800; font-size: 1.6rem; text-align: center; white-space: nowrap; }
+.app .stepper-value small { margin-left: 4px; color: var(--muted); font-size: 0.9rem; }
+.app .stepper-input { border: 1px solid var(--accent); border-radius: 10px; background: var(--bg); }
