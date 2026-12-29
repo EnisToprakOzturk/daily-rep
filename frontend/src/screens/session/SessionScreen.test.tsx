@@ -1316,6 +1316,19 @@ describe('SessionScreen — sharing the finished workout', () => {
     expect((await screen.findAllByRole('img'))[0]).toHaveAccessibleName('Push day, 11 Nov. 12 min time, 1 set. Dips 1 × 9');
   });
 
+  it('a double tap on Share makes the pictures once', async () => {
+    const { s, user } = await finished(9);
+    const listEver = s.exercises.listEver.bind(s.exercises);
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    const spy = vi.spyOn(s.exercises, 'listEver').mockImplementation(async () => { await held; return listEver(); });
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    release();
+    await screen.findAllByRole('img');
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
   it('says so when the pictures cannot be prepared', async () => {
     const { s, user } = await finished(9);
     vi.spyOn(s.exercises, 'listEver').mockRejectedValue(new Error('boom'));

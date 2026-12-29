@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import ShareButton from '../../components/ShareButton';
 import SharePreview from '../../components/SharePreview';
 import TrophyIcon from '../../components/TrophyIcon';
@@ -56,6 +56,8 @@ export default function SummaryView() {
   const [records, setRecords] = useState<BeatenRecord[]>([]);
   const [pictures, setPictures] = useState<Picture[] | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
+  // A ref, not state: the second tap of a double tap arrives before React re-renders.
+  const sharing = useRef(false);
 
   // Separate from the summary load: records are a bonus, and failing to derive them must never
   // hide the workout itself or block Save.
@@ -133,7 +135,8 @@ export default function SummaryView() {
   }
 
   async function share() {
-    if (!summary?.session) return;
+    if (!summary?.session || sharing.current) return;
+    sharing.current = true;
     setShareError(null);
     try {
       const minutes = summary.durationS === null ? null : Math.round(summary.durationS / 60);
@@ -141,6 +144,8 @@ export default function SummaryView() {
     } catch (err) {
       logger.error('SummaryView.share', err, { sessionId });
       setShareError("Couldn't make the picture. Try again.");
+    } finally {
+      sharing.current = false;
     }
   }
 

@@ -1,5 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useStore } from 'zustand';
 import BackButton from '../../components/BackButton';
+import DeleteWorkout from './DeleteWorkout';
 import ShareButton from '../../components/ShareButton';
 import SharePreview from '../../components/SharePreview';
 import { loadWorkoutPictures } from '../../services/pictures/loadWorkout';
@@ -90,10 +93,13 @@ function MoveList({ loaded }: { loaded: Loaded }) {
 
 export default function SessionDetail({ session, routineName, onBack }: { session: WorkoutSession; routineName: string; onBack: () => void }) {
   const services = useServices();
+  const isOpen = useStore(services.session, (s) => s.sessionId === session.id);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
   const [pictures, setPictures] = useState<Picture[] | null>(null);
   const [shareError, setShareError] = useState(false);
+  // A ref, not state: the second tap of a double tap arrives before React re-renders.
+  const sharing = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -117,12 +123,16 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
   const sets = loaded?.sets ?? [];
 
   async function share() {
+    if (sharing.current) return;
+    sharing.current = true;
     setShareError(false);
     try {
       setPictures(await loadWorkoutPictures(services, session, sets, mins));
     } catch (err) {
       logger.error('SessionDetail.share', err, { sessionId: session.id });
       setShareError(true);
+    } finally {
+      sharing.current = false;
     }
   }
 
@@ -139,6 +149,7 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
         <p className="muted">
           <span>{dayMonth(toLocalDate(session.started_at))}</span>
           {mins !== null && <span>{` · ${mins} min`}</span>}
+          {session.ended_at === null && <span> · not saved</span>}
         </p>
       </header>
       {failed && <p role="alert" className="history-error">Could not load this workout. Try again.</p>}
@@ -149,6 +160,11 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
           <MoveList loaded={loaded} />
           <MuscleSummary sets={loaded.sets} />
         </>
+      )}
+      {/* The live workout screen still writes to an open workout, so it is finished there, not deleted here. */}
+      {isOpen && <Link to="/session" className="session-btn primary detail-resume">Resume workout</Link>}
+      {loaded !== null && !isOpen && (
+        <DeleteWorkout sessionId={session.id} setCount={loaded.sets.length} onDeleted={onBack} />
       )}
     </div>
   );

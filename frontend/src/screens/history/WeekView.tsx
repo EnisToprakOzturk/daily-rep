@@ -76,7 +76,7 @@ export default function WeekView({ weekStart, onOpenSession }: Props) {
                 return (
                   <button key={s.id} type="button" data-testid="session-row" className="history-row" onClick={() => onOpenSession(s, nameOf(s))}>
                     <b>{nameOf(s)}</b>
-                    <span className="muted">{weekdayShort(toLocalDate(s.started_at))}{mins === null ? '' : ` · ${mins} min`}</span>
+                    <span className="muted">{weekdayShort(toLocalDate(s.started_at))}{s.ended_at === null ? ' · not saved' : mins === null ? '' : ` · ${mins} min`}</span>
                     <svg className="row-chev" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg>
                   </button>
                 );

@@ -18,20 +18,20 @@ export interface ActivityService {
   update(date: LocalDate, patch: Partial<ActivityFields>, opts?: { onlyIfTicked?: boolean }): Promise<void>;
 }
 
+export async function finishedSessionOn(db: DailyRepDB, date: LocalDate): Promise<boolean> {
+  const { fromIso, toIso } = localDayRangeToIso(date, date);
+  const count = await db.workout_sessions
+    .where('started_at').between(fromIso, toIso, true, false)
+    .filter((s) => s.deleted_at === null && s.ended_at !== null)
+    .count();
+  return count > 0;
+}
+
 // Owns the rules that span tables: an activity is a workout day, but unticking it must never take back
 // a Workout tick that a finished session earned.
 export function createActivityService({ db, habits }: ActivityDeps): ActivityService {
   // One transaction per action so the activity log and the Workout log can never disagree.
   const rw = <T>(fn: () => Promise<T>) => db.transaction('rw', [db.habits, db.habit_logs, db.workout_sessions], fn);
-
-  async function finishedSessionOn(date: LocalDate): Promise<boolean> {
-    const { fromIso, toIso } = localDayRangeToIso(date, date);
-    const count = await db.workout_sessions
-      .where('started_at').between(fromIso, toIso, true, false)
-      .filter((s) => s.deleted_at === null && s.ended_at !== null)
-      .count();
-    return count > 0;
-  }
 
   async function tickBoth(date: LocalDate): Promise<void> {
     const [activity, workout] = [await habits.ensureActivityHabit(), await habits.ensureWorkoutHabit()];
@@ -50,7 +50,7 @@ export function createActivityService({ db, habits }: ActivityDeps): ActivitySer
     untick: (date) => rw(async () => {
       const activity = await habits.ensureActivityHabit();
       await habits.setDone(activity.id, date, false, EMPTY_ACTIVITY);
-      if (await finishedSessionOn(date)) return;
+      if (await finishedSessionOn(db, date)) return;
       const workout = await habits.ensureWorkoutHabit();
       const log = await habits.getLog(workout.id, date);
       if (log?.done) await habits.setDone(workout.id, date, false);

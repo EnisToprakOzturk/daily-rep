@@ -8,6 +8,7 @@ import { createSessionRepo } from '../db/repos/sessionRepo';
 import { createMetaRepo } from '../db/repos/metaRepo';
 import { createSessionStore } from './sessionStore';
 import { createActivityService, type ActivityService } from './activity';
+import { createWorkoutService, type WorkoutService } from './workouts';
 import { systemClock, type Clock } from './timer';
 import type { SyncService } from './sync/types';
 import { createApiClient, type FetchFn } from './sync/apiClient';
@@ -28,6 +29,7 @@ export interface AppServices {
   activity: ActivityService;
   dailyLogs: ReturnType<typeof createDailyLogRepo>;
   sessions: ReturnType<typeof createSessionRepo>;
+  workouts: WorkoutService;
   meta: ReturnType<typeof createMetaRepo>;
   session: ReturnType<typeof createSessionStore>;
   sync: SyncService | null;
@@ -77,6 +79,13 @@ export function createAppServices(
       sync?.syncNow().catch((err: unknown) => logger.error('session.onSaved.sync', err));
     },
   });
+  const workouts = createWorkoutService({
+    db, habits, sessions,
+    openSessionId: () => session.getState().sessionId,
+    onDeleted: () => {
+      sync?.syncNow().catch((err: unknown) => logger.error('workouts.onDeleted.sync', err));
+    },
+  });
   const phoneOnly = options.phoneOnly ?? PHONE_ONLY;
   if (!phoneOnly) {
     const api = createApiClient(options.apiBaseUrl, options.fetchFn, undefined, () => meta.get<string | null>('sync_token', null));
@@ -88,7 +97,7 @@ export function createAppServices(
   const starters = createStarterService({
     db, meta, clock, phoneOnly, syncFirst: sync ? createSyncFirst(sync.syncNow) : undefined,
   });
-  return { db, exercises, routines, habits, activity, dailyLogs, sessions, meta, session, sync, phoneOnly, clock, beeper, importer, progress, starters };
+  return { db, exercises, routines, habits, activity, dailyLogs, sessions, workouts, meta, session, sync, phoneOnly, clock, beeper, importer, progress, starters };
 }
 
 const ServicesContext = createContext<AppServices | null>(null);
