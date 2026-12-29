@@ -1321,12 +1321,14 @@ describe('SessionScreen — sharing the finished workout', () => {
     const listEver = s.exercises.listEver.bind(s.exercises);
     let release!: () => void;
     const held = new Promise<void>((r) => { release = r; });
-    const spy = vi.spyOn(s.exercises, 'listEver').mockImplementation(async () => { await held; return listEver(); });
+    vi.spyOn(s.exercises, 'listEver').mockImplementation(async () => { await held; return listEver(); });
+    // Not listEver: the muscle map on this screen calls that too, sometimes only after the spy is in place.
+    const made = vi.spyOn(s.routines, 'namesEver');
     await user.click(screen.getByRole('button', { name: 'Share' }));
     await user.click(screen.getByRole('button', { name: 'Share' }));
     release();
     await screen.findAllByRole('img');
-    expect(spy).toHaveBeenCalledTimes(1);
+    expect(made).toHaveBeenCalledTimes(1);
   });
 
   it('says so when the pictures cannot be prepared', async () => {
