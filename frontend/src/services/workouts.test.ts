@@ -4,7 +4,9 @@ import { createHabitRepo } from '../db/repos/habitRepo';
 import { createSessionRepo } from '../db/repos/sessionRepo';
 import { createActivityService } from './activity';
 import { createWorkoutService } from './workouts';
-import { draftOf, withAddedSet, withMove, withoutMove, withoutSet, withSet } from '../lib/workoutDraft';
+import { createExerciseRepo } from '../db/repos/exerciseRepo';
+import { createRoutineRepo } from '../db/repos/routineRepo';
+import { draftFromRoutine, draftOf, withAddedSet, withMove, withoutMove, withoutSet, withSet } from '../lib/workoutDraft';
 import type { LocalDate, SetLog, WorkoutSession } from '../db/types';
 
 const D: LocalDate = '2026-11-11';
@@ -15,6 +17,7 @@ let habits: ReturnType<typeof createHabitRepo>;
 let sessions: ReturnType<typeof createSessionRepo>;
 let onChanged: ReturnType<typeof vi.fn<() => void>>;
 let openId: string | null;
+let now: number;
 let workouts: ReturnType<typeof createWorkoutService>;
 
 beforeEach(() => {
@@ -24,7 +27,8 @@ beforeEach(() => {
   sessions = createSessionRepo(db);
   onChanged = vi.fn<() => void>();
   openId = null;
-  workouts = createWorkoutService({ db, habits, sessions, openSessionId: () => openId, onChanged });
+  now = new Date(2026, 10, 12, 18, 30).getTime();
+  workouts = createWorkoutService({ db, habits, sessions, openSessionId: () => openId, onChanged, clock: () => now });
 });
 
 const workoutDone = async () => (await habits.getLog((await habits.ensureWorkoutHabit()).id, D))?.done ?? false;
@@ -215,5 +219,78 @@ describe('workout service — saveEdit', () => {
     const both = withSet(withSet(draft, dips.key, dips.sets[0].key, { reps: 1 }), draft.moves[1].key, sets[3].id, { left: 5 });
     await expect(workouts.saveEdit(session.id, both)).rejects.toThrow('Set');
     expect(await shown(session.id)).toEqual(['dips 1: 8', 'dips 2: 8', 'dips 3: 8']);
+  });
+});
+
+describe('workout service — add', () => {
+  // Pull-up (weighted in this routine) and Row as a superset of 2 rounds, then a side plank for each side.
+  async function planned() {
+    const exercises = createExerciseRepo(db);
+    const routines = createRoutineRepo(db);
+    const pull = await exercises.create({ name: 'Pull-up', kind: 'reps', notes: '', has_photo: false, weight_kg: 5 });
+    const row = await exercises.create({ name: 'Row', kind: 'reps', notes: '', has_photo: false });
+    const plank = await exercises.create({ name: 'Side plank', kind: 'time', notes: '', has_photo: false, per_side: true });
+    const routine = await routines.create('Pull day');
+    const base = { target_sets: 2, target_reps: 6, target_seconds: null, rest_seconds: 60, superset_group: null };
+    const a = await routines.addItem(routine.id, { ...base, exercise_id: pull.id, weight_kg: 10 });
+    const b = await routines.addItem(routine.id, { ...base, exercise_id: row.id });
+    await routines.addItem(routine.id, { ...base, exercise_id: plank.id, target_sets: 1, target_reps: null, target_seconds: 30 });
+    await routines.groupSuperset([a.id, b.id], 2);
+    const { items } = await routines.get(routine.id);
+    const names = await exercises.namesEver();
+    const draft = draftFromRoutine(items, new Map((await exercises.listEver()).map((e) => [e.id, e])));
+    return { routineId: routine.id, items, names, draft };
+  }
+
+  it('saves what the routine planned, superset partners in turns', async () => {
+    const { routineId, items, names, draft } = await planned();
+    const s = await workouts.add({ date: D, routineId }, { ...draft, minutes: 45 });
+    const sets = await sessions.setsFor(s.id);
+    expect(sets.map((x) => `${names.get(x.exercise_id)} ${x.set_number}`)).toEqual(['Pull-up 1', 'Row 1', 'Pull-up 2', 'Row 2', 'Side plank 1']);
+    expect(sets[0]).toMatchObject({ reps: 6, target_reps: 6, weight_kg: 10, routine_exercise_id: items[0].id, duration_seconds: null, rest_taken_seconds: null });
+    expect(sets[1].weight_kg).toBeNull();
+    expect(sets[4]).toMatchObject({ reps: null, duration_seconds: 30, right_duration_seconds: 30, target_seconds: 30 });
+    expect(s).toMatchObject({ routine_id: routineId, started_at: at(12), ended_at: at(12, 45), paused_seconds: 0 });
+    expect(await workoutDone()).toBe(true);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('without minutes the length stays unknown', async () => {
+    const { routineId, draft } = await planned();
+    const s = await workouts.add({ date: D, routineId }, draft);
+    expect(draftOf(s, []).minutes).toBeNull();
+  });
+
+  it('today it ends now, but never starts the day before', async () => {
+    const { routineId, draft } = await planned();
+    const today = '2026-11-12';
+    const s = await workouts.add({ date: today, routineId }, { ...draft, minutes: 30 });
+    expect(s.started_at).toBe(new Date(2026, 10, 12, 18, 0).toISOString());
+    now = new Date(2026, 10, 12, 0, 10).getTime();
+    expect((await workouts.add({ date: today, routineId }, { ...draft, minutes: 30 })).started_at).toBe(new Date(2026, 10, 12).toISOString());
+  });
+
+  it('works without a routine', async () => {
+    const move = { id: 'dips', kind: 'reps', per_side: false, weight_kg: null } as Parameters<typeof withMove>[1];
+    const s = await workouts.add({ date: D, routineId: null }, withMove({ minutes: null, loadedIds: [], moves: [] }, move));
+    expect(s.routine_id).toBeNull();
+    expect(await sessions.setsFor(s.id)).toHaveLength(1);
+  });
+
+  it('refuses a day to come and a workout without sets', async () => {
+    const { routineId, draft } = await planned();
+    await expect(workouts.add({ date: '2026-11-13', routineId }, draft)).rejects.toThrow('future');
+    await expect(workouts.add({ date: D, routineId }, { ...draft, moves: [] })).rejects.toThrow('at least one set');
+    expect(await sessions.list()).toEqual([]);
+  });
+
+  it('saves nothing when a step fails, and never writes the routine', async () => {
+    const { routineId, items, draft } = await planned();
+    vi.spyOn(habits, 'setDone').mockRejectedValueOnce(new Error('boom'));
+    await expect(workouts.add({ date: D, routineId }, draft)).rejects.toThrow('boom');
+    expect(await db.workout_sessions.count()).toBe(0);
+    expect(await db.set_logs.count()).toBe(0);
+    await workouts.add({ date: D, routineId }, draft);
+    expect(await db.routine_exercises.bulkGet(items.map((i) => i.id))).toEqual(items);
   });
 });
