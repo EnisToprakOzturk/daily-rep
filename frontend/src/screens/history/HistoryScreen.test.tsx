@@ -465,3 +465,65 @@ describe('sharing a past workout', () => {
     expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
   });
 });
+
+describe('deleting a past workout', () => {
+  async function open(name: RegExp = /Push day/) {
+    const { s, dips } = await seed();
+    renderScreen(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name }));
+    await screen.findByTestId('move-list');
+    return { s, dips, user };
+  }
+
+  it('asks first, then deletes it and goes back to a week without it', async () => {
+    const { s, user } = await open();
+    await user.click(screen.getByRole('button', { name: 'Delete workout' }));
+    expect(screen.getByRole('dialog', { name: 'Delete this workout?' })).toHaveTextContent('2 sets');
+    expect(await s.sessions.list()).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', { name: 'Yes, delete' }));
+    expect(await screen.findByText('No workouts this week')).toBeInTheDocument();
+    expect(screen.getByLabelText('Workout 2026-11-09 not done')).toBeInTheDocument();
+    expect(await s.sessions.list()).toHaveLength(1);
+  });
+
+  it('its sets no longer count for progress', async () => {
+    const { s, dips, user } = await open();
+    const countsDips = async () => (await s.progress.load()).has(dips.id);
+    expect(await countsDips()).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Delete workout' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, delete' }));
+    await screen.findByText('No workouts this week');
+    expect(await countsDips()).toBe(false);
+  });
+
+  it('Keep workout closes the question and changes nothing', async () => {
+    const { s, user } = await open();
+    await user.click(screen.getByRole('button', { name: 'Delete workout' }));
+    await user.click(screen.getByRole('button', { name: 'Keep workout' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByTestId('move-list')).toBeInTheDocument();
+    expect(await s.sessions.list()).toHaveLength(2);
+  });
+
+  it('says so when it cannot be deleted, and stays on the workout', async () => {
+    const { s, user } = await open();
+    vi.spyOn(s.workouts, 'remove').mockRejectedValue(new Error('boom'));
+    await user.click(screen.getByRole('button', { name: 'Delete workout' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, delete' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't delete the workout. Try again.");
+    expect(screen.getByRole('button', { name: 'Yes, delete' })).toBeEnabled();
+    expect(vi.mocked(console.error).mock.calls.flat().join(' ')).toContain('DeleteWorkout.remove');
+  });
+
+  it('a workout that is still going cannot be deleted here', async () => {
+    const { s } = await seed();
+    await s.sessions.create(null, at(2026, 11, 11, 11));
+    renderScreen(s);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Quick workout/ }));
+    expect(await screen.findByText('No sets logged')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete workout' })).toBeNull();
+  });
+});

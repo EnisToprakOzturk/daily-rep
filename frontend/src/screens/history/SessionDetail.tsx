@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import BackButton from '../../components/BackButton';
+import DeleteWorkout from './DeleteWorkout';
 import ShareButton from '../../components/ShareButton';
 import SharePreview from '../../components/SharePreview';
 import { loadWorkoutPictures } from '../../services/pictures/loadWorkout';
@@ -155,6 +156,10 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
           <MoveList loaded={loaded} />
           <MuscleSummary sets={loaded.sets} />
         </>
+      )}
+      {/* A workout still going belongs to the workout screen, which has its own Discard. */}
+      {loaded !== null && session.ended_at !== null && (
+        <DeleteWorkout sessionId={session.id} setCount={loaded.sets.length} onDeleted={onBack} />
       )}
     </div>
   );

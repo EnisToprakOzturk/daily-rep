@@ -64,6 +64,8 @@
 .detail-head { margin: 0 0 14px; }
 .detail-head h2 { font-family: var(--font-display); font-weight: 800; font-size: 2.4rem; line-height: 0.95; margin: 0; }
 .detail-head p { margin: 4px 0 0; }
+/* Last on the page, away from Back and Share, so it isn't tapped by accident. */
+.detail-delete { margin-top: 24px; }
 /* The superset edge and the muscle rows are styled in SessionScreen.css, shared with the end of a workout. */
 .move-list { list-style: none; margin: 0; padding: 0; overflow: hidden; }
 .move-list > li + li { border-top: 1px solid var(--line); }
