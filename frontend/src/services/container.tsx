@@ -81,6 +81,7 @@ export function createAppServices(
   });
   const workouts = createWorkoutService({
     db, habits, sessions,
+    openSessionId: () => session.getState().sessionId,
     onDeleted: () => {
       sync?.syncNow().catch((err: unknown) => logger.error('workouts.onDeleted.sync', err));
     },

@@ -13,6 +13,7 @@ let db: ReturnType<typeof makeTestDb>;
 let habits: ReturnType<typeof createHabitRepo>;
 let sessions: ReturnType<typeof createSessionRepo>;
 let onDeleted: ReturnType<typeof vi.fn<() => void>>;
+let openId: string | null;
 let workouts: ReturnType<typeof createWorkoutService>;
 
 beforeEach(() => {
@@ -21,7 +22,8 @@ beforeEach(() => {
   habits = createHabitRepo(db);
   sessions = createSessionRepo(db);
   onDeleted = vi.fn<() => void>();
-  workouts = createWorkoutService({ db, habits, sessions, onDeleted });
+  openId = null;
+  workouts = createWorkoutService({ db, habits, sessions, openSessionId: () => openId, onDeleted });
 });
 
 const workoutDone = async () => (await habits.getLog((await habits.ensureWorkoutHabit()).id, D))?.done ?? false;
@@ -73,11 +75,20 @@ describe('workout service — remove', () => {
     expect(await workoutDone()).toBe(false);
   });
 
-  it('refuses a workout that is still going', async () => {
+  it('refuses the workout that is open on this phone', async () => {
     const s = await sessions.create(null, at(10));
-    await expect(workouts.remove(s.id)).rejects.toThrow('still going');
+    openId = s.id;
+    await expect(workouts.remove(s.id)).rejects.toThrow('still open');
     expect(await sessions.list()).toHaveLength(1);
     expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it('deletes an unsaved workout that is not open, and leaves a tick made by hand', async () => {
+    const s = await sessions.create(null, at(10));
+    await habits.setDone((await habits.ensureWorkoutHabit()).id, D, true);
+    await workouts.remove(s.id);
+    expect(await sessions.list()).toEqual([]);
+    expect(await workoutDone()).toBe(true);
   });
 
   it('changes nothing when a step fails', async () => {

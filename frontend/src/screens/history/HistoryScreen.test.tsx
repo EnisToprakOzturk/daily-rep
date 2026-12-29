@@ -467,17 +467,23 @@ describe('sharing a past workout', () => {
 });
 
 describe('deleting a past workout', () => {
+  // A delete starts a sync in the background; a real one would outlive the test and call the network.
+  async function seedNoSync() {
+    const seeded = await seed();
+    return { ...seeded, syncNow: vi.spyOn(seeded.s.sync!, 'syncNow').mockResolvedValue({ pushed: 0, pulled: 0, photosUploaded: 0, photosDownloaded: 0 }) };
+  }
+
   async function open(name: RegExp = /Push day/) {
-    const { s, dips } = await seed();
+    const { s, dips, syncNow } = await seedNoSync();
     renderScreen(s);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name }));
     await screen.findByTestId('move-list');
-    return { s, dips, user };
+    return { s, dips, syncNow, user };
   }
 
   it('asks first, then deletes it and goes back to a week without it', async () => {
-    const { s, user } = await open();
+    const { s, syncNow, user } = await open();
     await user.click(screen.getByRole('button', { name: 'Delete workout' }));
     expect(screen.getByRole('dialog', { name: 'Delete this workout?' })).toHaveTextContent('2 sets');
     expect(await s.sessions.list()).toHaveLength(2);
@@ -486,6 +492,7 @@ describe('deleting a past workout', () => {
     expect(await screen.findByText('No workouts this week')).toBeInTheDocument();
     expect(screen.getByLabelText('Workout 2026-11-09 not done')).toBeInTheDocument();
     expect(await s.sessions.list()).toHaveLength(1);
+    expect(syncNow).toHaveBeenCalledTimes(1);
   });
 
   it('its sets no longer count for progress', async () => {
@@ -517,13 +524,28 @@ describe('deleting a past workout', () => {
     expect(vi.mocked(console.error).mock.calls.flat().join(' ')).toContain('DeleteWorkout.remove');
   });
 
-  it('a workout that is still going cannot be deleted here', async () => {
-    const { s } = await seed();
+  it('the workout open on this phone says it is not saved, and offers Resume instead of Delete', async () => {
+    const { s } = await seedNoSync();
+    await s.session.getState().startQuick();
+    renderScreen(s);
+    const user = userEvent.setup();
+    const row = await screen.findByRole('button', { name: /Quick workout/ });
+    expect(row).toHaveTextContent('not saved');
+    await user.click(row);
+    expect(await screen.findByRole('link', { name: 'Resume workout' })).toHaveAttribute('href', '/session');
+    expect(screen.getByText(/not saved/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete workout' })).toBeNull();
+  });
+
+  it('an unsaved workout that is no longer open can be deleted', async () => {
+    const { s } = await seedNoSync();
     await s.sessions.create(null, at(2026, 11, 11, 11));
     renderScreen(s);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /Quick workout/ }));
-    expect(await screen.findByText('No sets logged')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Delete workout' })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Delete workout' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, delete' }));
+    expect(await screen.findByRole('button', { name: /Push day/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Quick workout/ })).toBeNull();
   });
 });

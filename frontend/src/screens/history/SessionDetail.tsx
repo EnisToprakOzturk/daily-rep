@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useStore } from 'zustand';
 import BackButton from '../../components/BackButton';
 import DeleteWorkout from './DeleteWorkout';
 import ShareButton from '../../components/ShareButton';
@@ -91,6 +93,7 @@ function MoveList({ loaded }: { loaded: Loaded }) {
 
 export default function SessionDetail({ session, routineName, onBack }: { session: WorkoutSession; routineName: string; onBack: () => void }) {
   const services = useServices();
+  const isOpen = useStore(services.session, (s) => s.sessionId === session.id);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
   const [pictures, setPictures] = useState<Picture[] | null>(null);
@@ -146,6 +149,7 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
         <p className="muted">
           <span>{dayMonth(toLocalDate(session.started_at))}</span>
           {mins !== null && <span>{` · ${mins} min`}</span>}
+          {session.ended_at === null && <span> · not saved</span>}
         </p>
       </header>
       {failed && <p role="alert" className="history-error">Could not load this workout. Try again.</p>}
@@ -157,8 +161,9 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
           <MuscleSummary sets={loaded.sets} />
         </>
       )}
-      {/* A workout still going belongs to the workout screen, which has its own Discard. */}
-      {loaded !== null && session.ended_at !== null && (
+      {/* The live workout screen still writes to an open workout, so it is finished there, not deleted here. */}
+      {isOpen && <Link to="/session" className="session-btn primary detail-resume">Resume workout</Link>}
+      {loaded !== null && !isOpen && (
         <DeleteWorkout sessionId={session.id} setCount={loaded.sets.length} onDeleted={onBack} />
       )}
     </div>
