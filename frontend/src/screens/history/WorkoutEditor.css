@@ -5,6 +5,10 @@
 .edit-minutes { display: flex; align-items: center; justify-content: space-between; padding: 6px 14px; }
 .edit-minutes input { width: 110px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; text-align: center; }
 .edit-move { margin-top: 12px; padding: 6px 4px 4px 14px; }
+/* The yellow edge comes from SessionScreen.css, like in History; the cards move in to make room for it. */
+.workout-editor .edit-superset { margin-top: 12px; padding: 4px 0 0 12px; }
+.workout-editor .edit-superset .superset-label { padding: 0; }
+.edit-superset .edit-move { margin-top: 8px; }
 .edit-move-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .edit-move-head h3 { margin: 0; min-width: 0; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
 .edit-move ul { list-style: none; margin: 0; padding: 0; }

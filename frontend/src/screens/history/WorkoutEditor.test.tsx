@@ -19,16 +19,27 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 // Dips 8 and 8, a weighted row, and a plank held on each side.
-async function open({ saved = true } = {}) {
+async function open({ saved = true, superset = false } = {}) {
   const s = createAppServices(makeTestDb(), () => NOW);
   const syncNow = vi.spyOn(s.sync!, 'syncNow').mockResolvedValue({ pushed: 0, pulled: 0, photosUploaded: 0, photosDownloaded: 0 });
   const make = (name: string, kind: 'reps' | 'time' = 'reps') => s.exercises.create({ name, kind, notes: '', has_photo: false });
   const [dips, row, plank] = [await make('Dips'), await make('Row'), await make('Side plank', 'time')];
   await make('Pull-up');
-  const session = await s.sessions.create(null, at(10));
+  const routine = superset ? await s.routines.create('Quick workout') : null;
+  const slots = new Map<string, string>();
+  if (routine) {
+    for (const e of [dips, row]) {
+      slots.set(e.id, (await s.routines.addItem(routine.id, {
+        exercise_id: e.id, target_sets: 2, target_reps: 8, target_seconds: null, rest_seconds: 60, superset_group: null,
+      })).id);
+    }
+    await s.routines.groupSuperset([...slots.values()], 2);
+  }
+  const session = await s.sessions.create(routine?.id ?? null, at(10));
   const log = (minute: number, over: Partial<SetLog>) => s.sessions.addSet({
     session_id: session.id, exercise_id: dips.id, routine_exercise_id: null, set_number: 1, target_reps: null, target_seconds: null, reps: 8,
     duration_seconds: null, rest_taken_seconds: null, completed_at: at(10, minute), weight_kg: null, right_duration_seconds: null, ...over,
+    ...(routine ? { routine_exercise_id: slots.get(over.exercise_id ?? dips.id) ?? null } : {}),
   });
   await log(1, {});
   await log(2, { set_number: 2 });
@@ -101,6 +112,25 @@ describe('editing a past workout', () => {
     expect(screen.queryByText(/ min/)).toBeNull();
     await user.click(button('Back'));
     expect(await screen.findByTestId('session-row')).not.toHaveTextContent('min');
+  });
+
+  it('keeps superset partners together, and their sets can be changed', async () => {
+    const { user } = await edit({ superset: true });
+    const box = screen.getByRole('group', { name: 'Superset' });
+    expect(within(box).getAllByRole('heading').map((h) => h.textContent)).toEqual(['Dips', 'Row']);
+    await user.click(within(box).getByRole('button', { name: 'More, Row set 1' }));
+    await user.click(within(box).getByRole('button', { name: 'Add a set of Dips' }));
+    await user.click(button('Save'));
+    await moves();
+    const saved = within(screen.getByTestId('superset-block')).getAllByRole('button').map((b) => b.textContent);
+    expect(saved).toEqual([expect.stringContaining('Dips3 × 8 reps'), expect.stringContaining('Row9 reps')]);
+  });
+
+  it('a superset left with one move is no longer shown as one', async () => {
+    const { user } = await edit({ superset: true });
+    await user.click(button('Remove Row'));
+    expect(screen.queryByRole('group', { name: 'Superset' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Dips' })).toBeInTheDocument();
   });
 
   it('Cancel closes at once when nothing changed', async () => {

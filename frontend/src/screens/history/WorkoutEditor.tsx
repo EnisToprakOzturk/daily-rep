@@ -6,9 +6,10 @@ import { useViewScroll } from '../../hooks/useViewScroll';
 import { logger } from '../../lib/logger';
 import { MAX_WEIGHT_KG, WEIGHT_STEP_KG } from '../../lib/weight';
 import {
-  sameDraft, withAddedSet, withMove, withoutMove, withoutSet, withSet, type DraftSet, type WorkoutDraft,
+  sameDraft, withAddedSet, withMove, withoutMove, withoutSet, withSet, type DraftMove, type DraftSet, type WorkoutDraft,
 } from '../../lib/workoutDraft';
 import { useServices } from '../../services/container';
+import { groupBlocks } from '../session/format';
 import MovePicker from '../routines/MovePicker';
 import './WorkoutEditor.css';
 
@@ -21,6 +22,8 @@ interface Props {
   subtitle: string;
   initial: WorkoutDraft;
   nameOf: (exerciseId: string) => string;
+  // The superset a move was done in, or null.
+  supersetOf: (move: DraftMove) => string | null;
   onSave: (draft: WorkoutDraft) => Promise<void>;
   onClose: () => void;
 }
@@ -55,7 +58,7 @@ function SetRow({ label, number, set, onChange, onRemove }: {
 }
 
 /** Changes a draft only. What saving means is up to the caller, so a new workout can use the same page. */
-export default function WorkoutEditor({ title, subtitle, initial, nameOf, onSave, onClose }: Props) {
+export default function WorkoutEditor({ title, subtitle, initial, nameOf, supersetOf, onSave, onClose }: Props) {
   const { exercises } = useServices();
   const [draft, setDraft] = useState(initial);
   const [minutesText, setMinutesText] = useState(initial.minutes === null ? '' : String(initial.minutes));
@@ -131,6 +134,26 @@ export default function WorkoutEditor({ title, subtitle, initial, nameOf, onSave
     );
   }
 
+  const moveCard = (m: DraftMove) => {
+    const name = nameOf(m.exerciseId);
+    return (
+      <section key={m.key} className="history-card edit-move" aria-label={name}>
+        <div className="edit-move-head">
+          <h3>{name}</h3>
+          <button type="button" className="edit-remove" aria-label={`Remove ${name}`} onClick={() => setDraft((d) => withoutMove(d, m.key))}><Cross /></button>
+        </div>
+        <ul>
+          {m.sets.map((s, i) => (
+            <SetRow key={s.key} label={`${name} set ${i + 1}`} number={i + 1} set={s}
+              onChange={(patch) => setDraft((d) => withSet(d, m.key, s.key, patch))}
+              onRemove={() => setDraft((d) => withoutSet(d, m.key, s.key))} />
+          ))}
+        </ul>
+        <button type="button" className="edit-add-set" aria-label={`Add a set of ${name}`} onClick={() => setDraft((d) => withAddedSet(d, m.key))}>+ Add set</button>
+      </section>
+    );
+  };
+
   return (
     <div className="workout-editor">
       <button type="button" className="edit-cancel" disabled={pending} onClick={() => (changed ? setAsking(true) : close())}>Cancel</button>
@@ -142,23 +165,14 @@ export default function WorkoutEditor({ title, subtitle, initial, nameOf, onSave
         Minutes
         <input type="text" inputMode="numeric" placeholder="optional" value={minutesText} onChange={(e) => changeMinutes(e.target.value)} />
       </label>
-      {draft.moves.map((m) => {
-        const name = nameOf(m.exerciseId);
+      {groupBlocks(draft.moves, supersetOf).map((block) => {
+        const cards = block.map(moveCard);
+        if (block.length === 1) return cards;
         return (
-          <section key={m.key} className="history-card edit-move" aria-label={name}>
-            <div className="edit-move-head">
-              <h3>{name}</h3>
-              <button type="button" className="edit-remove" aria-label={`Remove ${name}`} onClick={() => setDraft((d) => withoutMove(d, m.key))}><Cross /></button>
-            </div>
-            <ul>
-              {m.sets.map((s, i) => (
-                <SetRow key={s.key} label={`${name} set ${i + 1}`} number={i + 1} set={s}
-                  onChange={(patch) => setDraft((d) => withSet(d, m.key, s.key, patch))}
-                  onRemove={() => setDraft((d) => withoutSet(d, m.key, s.key))} />
-              ))}
-            </ul>
-            <button type="button" className="edit-add-set" aria-label={`Add a set of ${name}`} onClick={() => setDraft((d) => withAddedSet(d, m.key))}>+ Add set</button>
-          </section>
+          <div key={`ss|${block[0].key}`} role="group" aria-label="Superset" className="superset-block edit-superset">
+            <span className="superset-label">Superset</span>
+            {cards}
+          </div>
         );
       })}
       <button type="button" className="session-btn edit-add-move" onClick={() => void pickMove()}>Add move</button>

@@ -148,6 +148,7 @@ export default function SessionDetail({ session, routineName, onBack, onEdited }
     return (
       <WorkoutEditor title="Edit workout" subtitle={`${routineName} · ${dayMonth(toLocalDate(session.started_at))}`}
         initial={draftOf(session, loaded.sets)} nameOf={(id) => loaded.exerciseNames.get(id) ?? DELETED}
+        supersetOf={(m) => (m.routineExerciseId === null ? null : loaded.plannedBySlot.get(m.routineExerciseId)?.supersetGroup ?? null)}
         onSave={async (draft) => {
           const saved = await services.workouts.saveEdit(session.id, draft);
           setLoaded(null);
