@@ -10,11 +10,13 @@ interface Props {
   library: Local<Exercise>[];
   onPick: (ex: Local<Exercise>) => void;
   onClose: () => void;
+  // Where Back goes: the page this was opened from.
+  backLabel?: string;
 }
 
 const LEVEL_TEXT = { main: 'Main muscle', helper: 'Also helps' } as const;
 
-export default function MovePicker({ library, onPick, onClose }: Props) {
+export default function MovePicker({ library, onPick, onClose, backLabel = 'Edit routine' }: Props) {
   const [search, setSearch] = useState('');
   const [muscle, setMuscle] = useState<MuscleKey | null>(null);
   const top = useRef<HTMLElement>(null);
@@ -39,7 +41,7 @@ export default function MovePicker({ library, onPick, onClose }: Props) {
 
   return (
     <section className="routine-editor move-picker" ref={top}>
-      <BackButton onClick={onClose}>Edit routine</BackButton>
+      <BackButton onClick={onClose}>{backLabel}</BackButton>
       <h1 ref={title} tabIndex={-1}>Add a move</h1>
       <MuscleMap levels={levels} onTap={tap} label={muscle ? `Showing moves for ${name}` : 'Body, front and back'} />
       <p className="muscle-hint" role="status">{muscle || query ? found : 'Tap a muscle to see the moves that train it.'}</p>

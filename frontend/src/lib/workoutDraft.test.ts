@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sameDraft, withAddedSet, withMove, withoutMove, withoutSet, withSet, type WorkoutDraft } from './workoutDraft';
+import { sameDraft, withAddedSet, withMove, withoutMove, withoutSet, withSet, workoutMinutes, type WorkoutDraft } from './workoutDraft';
 import type { Exercise } from '../db/types';
 
 const ex = (over: Partial<Exercise>) => ({ id: 'x', kind: 'reps', per_side: false, weight_kg: null, ...over }) as Exercise;
@@ -8,6 +8,18 @@ const draft: WorkoutDraft = {
   minutes: 40, loadedIds: ['a', 'b'],
   moves: [{ key: 'm', exerciseId: 'dips', routineExerciseId: null, sets: [set('a', 8), set('b', 6)] }],
 };
+
+describe('workoutMinutes', () => {
+  const minutes = (ended_at: string | null, paused_seconds = 0) => workoutMinutes({ started_at: '2026-11-11T10:00:00.000Z', ended_at, paused_seconds });
+  it('is the length without pauses', () => {
+    expect(minutes('2026-11-11T11:00:00.000Z', 600)).toBe(50);
+    expect(minutes('2026-11-11T11:00:00.000Z')).toBe(60);
+  });
+  it('is not known for an unsaved workout, or one saved without a length', () => {
+    expect(minutes(null)).toBeNull();
+    expect(minutes('2026-11-11T10:00:00.000Z')).toBeNull();
+  });
+});
 
 describe('workout draft', () => {
   it('an added set copies the last one', () => {

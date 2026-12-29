@@ -82,6 +82,11 @@ describe('buildExportViews', () => {
     expect(v.sets.map((x) => [x.exercise, x.swapped])).toEqual([['Pull-up', false], ['Chin-up', true]]);
   });
 
+  it('leaves the length empty when a workout was saved without one', async () => {
+    await db.workout_sessions.add(session('2026-11-10T08:00:00.000Z', '2026-11-10T08:00:00.000Z'));
+    expect((await buildExportViews(db)).workouts[0].duration_minutes).toBeNull();
+  });
+
   it('subtracts paused time and gives local start time', async () => {
     await db.workout_sessions.add(session('2026-11-10T08:00:00.000Z', '2026-11-10T08:50:00.000Z', { paused_seconds: 600 }));
     const [w] = (await buildExportViews(db)).workouts;
