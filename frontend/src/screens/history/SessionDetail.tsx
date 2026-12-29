@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import BackButton from '../../components/BackButton';
 import ShareButton from '../../components/ShareButton';
 import SharePreview from '../../components/SharePreview';
@@ -94,6 +94,8 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
   const [failed, setFailed] = useState(false);
   const [pictures, setPictures] = useState<Picture[] | null>(null);
   const [shareError, setShareError] = useState(false);
+  // A ref, not state: the second tap of a double tap arrives before React re-renders.
+  const sharing = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -117,12 +119,16 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
   const sets = loaded?.sets ?? [];
 
   async function share() {
+    if (sharing.current) return;
+    sharing.current = true;
     setShareError(false);
     try {
       setPictures(await loadWorkoutPictures(services, session, sets, mins));
     } catch (err) {
       logger.error('SessionDetail.share', err, { sessionId: session.id });
       setShareError(true);
+    } finally {
+      sharing.current = false;
     }
   }
 
