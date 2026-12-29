@@ -1,4 +1,4 @@
-import type { ActivityFields, ISO, LocalDate } from '../../db/types';
+import type { ActivityFields, LocalDate } from '../../db/types';
 import { parseLocalDate } from '../../lib/dates';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -20,12 +20,6 @@ export function weekdayShort(date: LocalDate): string {
 
 export function dayMonth(date: LocalDate): string {
   return parseLocalDate(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-}
-
-// Unfinished sessions have no duration to show.
-export function durationMinutes(startedAt: ISO, endedAt: ISO | null, pausedSeconds = 0): number | null {
-  if (endedAt === null) return null;
-  return Math.max(0, Math.round((Date.parse(endedAt) - Date.parse(startedAt) - pausedSeconds * 1000) / 60_000));
 }
 
 export function formatDuration(minutes: number): string {

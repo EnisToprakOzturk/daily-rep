@@ -1,3 +1,4 @@
+import { workoutMinutes } from '../../lib/workoutDraft';
 import type { DailyRepDB } from '../../db/database';
 import type { Exercise, LocalDate } from '../../db/types';
 import { isLive } from '../../db/repos/live';
@@ -39,7 +40,7 @@ export interface AiExport {
     exercises: { exercise: string; sets: number; reps: number | null; seconds: number | null; rest_seconds: number; superset: string | null; weight_kg: number | null }[];
   }[];
   history: {
-    date: LocalDate; routine: string; duration_minutes: number;
+    date: LocalDate; routine: string; duration_minutes: number | null;
     sets: { exercise: string; set: number; reps: number | null; seconds: number | null; right_seconds: number | null; weight_kg: number | null }[];
   }[];
 }
@@ -86,7 +87,7 @@ export async function buildAiExport(db: DailyRepDB, now: Date, tz: string): Prom
     .map((s) => ({
       date: toLocalDate(s.started_at),
       routine: s.routine_id ? routineName.get(s.routine_id) ?? QUICK_WORKOUT : QUICK_WORKOUT,
-      duration_minutes: Math.round((Date.parse(s.ended_at as string) - Date.parse(s.started_at)) / 60_000 - s.paused_seconds / 60),
+      duration_minutes: workoutMinutes(s),
       sets: setLogs
         .filter((x) => isLive(x) && x.session_id === s.id)
         .sort((a, b) => a.completed_at.localeCompare(b.completed_at) || a.set_number - b.set_number)

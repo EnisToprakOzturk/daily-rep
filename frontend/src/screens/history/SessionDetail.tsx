@@ -12,7 +12,10 @@ import { logger } from '../../lib/logger';
 import { toLocalDate } from '../../lib/dates';
 import { withWeight } from '../../lib/weight';
 import type { SetLog, WorkoutSession } from '../../db/types';
-import { dayMonth, durationMinutes } from './format';
+import { draftOf, workoutMinutes } from '../../lib/workoutDraft';
+import { useViewScroll } from '../../hooks/useViewScroll';
+import { dayMonth } from './format';
+import WorkoutEditor from './WorkoutEditor';
 import type { PlannedSlot } from '../../db/repos/routineRepo';
 import { groupBlocks, groupMoves, holdValue, setsText, type MoveGroup } from '../session/format';
 import MuscleSummary from '../session/MuscleSummary';
@@ -91,7 +94,9 @@ function MoveList({ loaded }: { loaded: Loaded }) {
   );
 }
 
-export default function SessionDetail({ session, routineName, onBack }: { session: WorkoutSession; routineName: string; onBack: () => void }) {
+export default function SessionDetail({ session, routineName, onBack, onEdited }: {
+  session: WorkoutSession; routineName: string; onBack: () => void; onEdited: (session: WorkoutSession) => void;
+}) {
   const services = useServices();
   const isOpen = useStore(services.session, (s) => s.sessionId === session.id);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -119,7 +124,9 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
     return () => { cancelled = true; };
   }, [services, session]);
 
-  const mins = durationMinutes(session.started_at, session.ended_at, session.paused_seconds ?? 0);
+  const [editing, setEditing] = useState(false);
+  const rememberScroll = useViewScroll(editing);
+  const mins = workoutMinutes(session);
   const sets = loaded?.sets ?? [];
 
   async function share() {
@@ -137,11 +144,33 @@ export default function SessionDetail({ session, routineName, onBack }: { sessio
   }
 
   if (pictures) return <SharePreview pictures={pictures} date={toLocalDate(session.started_at)} onClose={() => setPictures(null)} />;
+  if (editing && loaded) {
+    return (
+      <WorkoutEditor title="Edit workout" subtitle={`${routineName} · ${dayMonth(toLocalDate(session.started_at))}`}
+        initial={draftOf(session, loaded.sets)} nameOf={(id) => loaded.exerciseNames.get(id) ?? DELETED}
+        supersetOf={(m) => (m.routineExerciseId === null ? null : loaded.plannedBySlot.get(m.routineExerciseId)?.supersetGroup ?? null)}
+        onSave={async (draft) => {
+          const saved = await services.workouts.saveEdit(session.id, draft);
+          setLoaded(null);
+          setEditing(false);
+          // A copy, so the page loads the sets again also when only they changed.
+          onEdited({ ...saved });
+        }}
+        onClose={() => setEditing(false)} />
+    );
+  }
   return (
     <div className="session-detail">
       <div className="screen-top">
         <BackButton onClick={onBack}>Back</BackButton>
-        {sets.length > 0 && <ShareButton onClick={() => void share()} />}
+        {sets.length > 0 && (
+          <div className="screen-actions">
+            {session.ended_at !== null && !isOpen && (
+              <button type="button" className="edit-btn" onClick={() => { rememberScroll(); setEditing(true); }}>Edit</button>
+            )}
+            <ShareButton onClick={() => void share()} />
+          </div>
+        )}
       </div>
       {shareError && <p role="alert" className="history-error">Couldn&apos;t make the picture. Try again.</p>}
       <header className="detail-head">

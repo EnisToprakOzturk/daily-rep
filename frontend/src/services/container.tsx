@@ -82,8 +82,8 @@ export function createAppServices(
   const workouts = createWorkoutService({
     db, habits, sessions,
     openSessionId: () => session.getState().sessionId,
-    onDeleted: () => {
-      sync?.syncNow().catch((err: unknown) => logger.error('workouts.onDeleted.sync', err));
+    onChanged: () => {
+      sync?.syncNow().catch((err: unknown) => logger.error('workouts.onChanged.sync', err));
     },
   });
   const phoneOnly = options.phoneOnly ?? PHONE_ONLY;

@@ -3,9 +3,10 @@ import { useServices } from '../../services/container';
 import { useToday } from '../../hooks/useToday';
 import { weekFeed, weekGrid } from '../../services/history';
 import type { LocalDate, WorkoutSession } from '../../db/types';
+import { workoutMinutes } from '../../lib/workoutDraft';
 import { useHistoryData } from './useHistoryData';
 import LoadState from './LoadState';
-import { activityDetail, durationMinutes, formatSleepShort, weekdayShort } from './format';
+import { activityDetail, formatSleepShort, weekdayShort } from './format';
 
 interface Props {
   weekStart: LocalDate;
@@ -72,7 +73,7 @@ export default function WeekView({ weekStart, onOpenSession }: Props) {
                   );
                 }
                 const s = item.session;
-                const mins = durationMinutes(s.started_at, s.ended_at, s.paused_seconds ?? 0);
+                const mins = workoutMinutes(s);
                 return (
                   <button key={s.id} type="button" data-testid="session-row" className="history-row" onClick={() => onOpenSession(s, nameOf(s))}>
                     <b>{nameOf(s)}</b>

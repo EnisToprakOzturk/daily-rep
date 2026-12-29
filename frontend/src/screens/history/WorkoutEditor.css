@@ -1,0 +1,23 @@
+/* Unsaved work: a stray tap on a tab would lose it, so the page has only Save and Cancel. */
+.app:has(.workout-editor) .tab-bar { display: none; }
+.workout-editor { display: flex; flex-direction: column; }
+.history .edit-cancel { align-self: flex-start; min-height: 44px; margin-bottom: 8px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--surface); font-weight: 600; }
+.edit-minutes { display: flex; align-items: center; justify-content: space-between; padding: 6px 14px; }
+.edit-minutes input { width: 110px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; text-align: center; }
+.edit-move { margin-top: 12px; padding: 6px 4px 4px 14px; }
+/* The yellow edge comes from SessionScreen.css, like in History; the cards move in to make room for it. */
+.workout-editor .edit-superset { margin-top: 12px; padding: 4px 0 0 12px; }
+.workout-editor .edit-superset .superset-label { padding: 0; }
+.edit-superset .edit-move { margin-top: 8px; }
+.edit-move-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.edit-move-head h3 { margin: 0; min-width: 0; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+.edit-move ul { list-style: none; margin: 0; padding: 0; }
+.edit-set { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid var(--line); }
+.edit-set-number { flex: none; width: 44px; color: var(--muted); font-size: 0.9rem; }
+.edit-set-values { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.history .edit-remove { flex: none; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--muted); }
+.history .edit-add-set { width: 100%; min-height: 48px; padding: 0; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--accent); font-weight: 600; text-align: left; }
+.history .edit-add-move { margin: 12px 0 20px; font-size: 1rem; }
+.workout-editor > .history-error { margin: 0 0 12px; }
+.screen-actions { display: flex; gap: 8px; }
+.history .edit-btn { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--surface); font-weight: 600; }

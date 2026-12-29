@@ -1,3 +1,4 @@
+import { workoutMinutes } from '../../lib/workoutDraft';
 import type { DailyRepDB } from '../../db/database';
 import type { Habit, LocalDate } from '../../db/types';
 import { isLive } from '../../db/repos/live';
@@ -9,7 +10,7 @@ export interface DailyRow {
   activity_minutes: number | null; activity_distance_m: number | null; activity_distance_unit: 'km' | 'm' | null;
 }
 export interface HabitDayRow { date: LocalDate; habit: string; kind: Habit['kind']; done: boolean }
-export interface WorkoutRow { date: LocalDate; start_time: string; routine: string; duration_minutes: number; sets: number }
+export interface WorkoutRow { date: LocalDate; start_time: string; routine: string; duration_minutes: number | null; sets: number }
 export interface SetRow {
   date: LocalDate; routine: string; exercise: string; set_number: number; target_reps: number | null; reps: number | null;
   target_seconds: number | null; duration_seconds: number | null; rest_taken_seconds: number | null; swapped: boolean;
@@ -57,7 +58,7 @@ export async function buildExportViews(db: DailyRepDB): Promise<ExportViews> {
     date: toLocalDate(s.started_at),
     start_time: localTime(s.started_at),
     routine: routineOf(s.routine_id),
-    duration_minutes: Math.round((Date.parse(s.ended_at as string) - Date.parse(s.started_at)) / 60_000 - s.paused_seconds / 60),
+    duration_minutes: workoutMinutes(s),
     sets: liveSets.filter((x) => x.session_id === s.id).length,
   }));
 

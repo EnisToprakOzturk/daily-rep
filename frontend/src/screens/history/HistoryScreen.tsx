@@ -45,7 +45,8 @@ export default function HistoryScreen() {
   if (open) {
     return (
       <div className="history">
-        <SessionDetail session={open.session} routineName={open.routineName} onBack={() => setOpen(null)} />
+        <SessionDetail session={open.session} routineName={open.routineName} onBack={() => setOpen(null)}
+          onEdited={(session) => setOpen({ ...open, session })} />
       </div>
     );
   }
