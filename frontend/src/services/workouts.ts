@@ -3,17 +3,20 @@ import type { createHabitRepo } from '../db/repos/habitRepo';
 import type { createSessionRepo } from '../db/repos/sessionRepo';
 import { requireLive } from '../db/repos/live';
 import { newRow, softDelete, touch } from '../db/rows';
-import type { Local, SetLog, WorkoutSession } from '../db/types';
-import { toLocalDate } from '../lib/dates';
+import type { Local, LocalDate, SetLog, WorkoutSession } from '../db/types';
+import { parseLocalDate, todayLocal, toLocalDate } from '../lib/dates';
 import { ValidationError } from '../lib/errors';
 import { logger } from '../lib/logger';
 import { valuesOf, workoutMinutes, type DraftSet, type WorkoutDraft } from '../lib/workoutDraft';
+import { groupBlocks } from '../screens/session/format';
 import { finishedSessionOn } from './activity';
+import type { Clock } from './timer';
 
 export interface WorkoutDeps {
   db: DailyRepDB;
   habits: ReturnType<typeof createHabitRepo>;
   sessions: ReturnType<typeof createSessionRepo>;
+  clock: Clock;
   // The workout the live screen is on, saved or not; null when there is none.
   openSessionId: () => string | null;
   // Lets the sync layer react without this service importing sync.
@@ -22,6 +25,8 @@ export interface WorkoutDeps {
 
 export interface WorkoutService {
   remove(sessionId: string): Promise<void>;
+  // Saves a workout that was never logged, and ticks Workout for its day.
+  add(input: { date: LocalDate; routineId: string | null }, draft: WorkoutDraft): Promise<WorkoutSession>;
   // All of the draft or none of it. Routines, exercises and the Workout tick stay as they are.
   saveEdit(sessionId: string, draft: WorkoutDraft): Promise<WorkoutSession>;
 }
@@ -35,9 +40,13 @@ function sameValues(row: SetLog, s: DraftSet): boolean {
   return old.reps === s.reps && old.left === s.left && old.right === s.right && old.kg === s.kg;
 }
 
+function requireSets(draft: WorkoutDraft): void {
+  if (draft.moves.every((m) => m.sets.length === 0)) throw new ValidationError('A workout needs at least one set');
+}
+
 const plusSeconds = (iso: string, seconds: number): string => new Date(Date.parse(iso) + seconds * 1000).toISOString();
 
-export function createWorkoutService({ db, habits, sessions, openSessionId, onChanged }: WorkoutDeps): WorkoutService {
+export function createWorkoutService({ db, habits, sessions, clock, openSessionId, onChanged }: WorkoutDeps): WorkoutService {
   // The rows to write so the sets match the draft. Only what changed: an untouched row must not win over another
   // phone's edit at the next sync.
   function changedSets(session: WorkoutSession, rows: Local<SetLog>[], draft: WorkoutDraft): Local<SetLog>[] {
@@ -72,9 +81,55 @@ export function createWorkoutService({ db, habits, sessions, openSessionId, onCh
     return out;
   }
 
+  // The real time isn't known: a past day gets noon, today ends now. It only decides the order within the day.
+  function startOf(date: LocalDate, minutes: number): string {
+    const day = parseLocalDate(date);
+    if (date !== todayLocal(new Date(clock()))) return new Date(day.getFullYear(), day.getMonth(), day.getDate(), 12).toISOString();
+    return new Date(Math.max(day.getTime(), clock() - minutes * 60_000)).toISOString();
+  }
+
   return {
+    async add({ date, routineId }, draft) {
+      requireSets(draft);
+      if (date > todayLocal(new Date(clock()))) throw new ValidationError(`A workout can't be in the future (${date})`);
+      const minutes = draft.minutes ?? 0;
+      const saved = await db.transaction('rw', [db.workout_sessions, db.set_logs, db.habits, db.habit_logs, db.routine_exercises], async () => {
+        const started_at = startOf(date, minutes);
+        const session = newRow<WorkoutSession>({
+          routine_id: routineId, started_at, ended_at: plusSeconds(started_at, minutes * 60), paused_seconds: 0,
+        });
+        const slots = new Map((await db.routine_exercises.where('routine_id').equals(routineId ?? '').toArray()).map((i) => [i.id, i]));
+        const slotOf = (id: string | null) => (id === null ? undefined : slots.get(id));
+
+        const rows: Local<SetLog>[] = [];
+        for (const block of groupBlocks(draft.moves, (m) => slotOf(m.routineExerciseId)?.superset_group ?? null)) {
+          // Superset partners take turns, like in a workout that was logged live.
+          for (let round = 0; round < Math.max(...block.map((m) => m.sets.length)); round++) {
+            for (const m of block) {
+              if (round >= m.sets.length) continue;
+              const slot = slotOf(m.routineExerciseId);
+              rows.push(newRow<SetLog>({
+                session_id: session.id, exercise_id: m.exerciseId, routine_exercise_id: m.routineExerciseId, set_number: round + 1,
+                target_reps: slot?.target_reps ?? null, target_seconds: slot?.target_seconds ?? null, rest_taken_seconds: null,
+                // Sets are shown in time order, so each needs a moment of its own.
+                completed_at: plusSeconds(started_at, rows.length), ...fieldsOf(m.sets[round]),
+              }));
+            }
+          }
+        }
+        await db.workout_sessions.add(session);
+        await db.set_logs.bulkAdd(rows);
+        const habit = await habits.ensureWorkoutHabit();
+        await habits.setDone(habit.id, date, true);
+        logger.debug('workouts.add', 'workout added', { sessionId: session.id, date, routineId, sets: rows.length });
+        return session;
+      });
+      onChanged?.();
+      return saved;
+    },
+
     async saveEdit(sessionId, draft) {
-      if (draft.moves.every((m) => m.sets.length === 0)) throw new ValidationError('A workout needs at least one set');
+      requireSets(draft);
       const saved = await db.transaction('rw', [db.workout_sessions, db.set_logs], async () => {
         const session = requireLive(await db.workout_sessions.get(sessionId), 'Session', sessionId);
         if (openSessionId() === sessionId) throw new ValidationError(`Workout ${sessionId} is still open; finish it on the workout screen`);

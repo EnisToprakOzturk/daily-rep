@@ -1,5 +1,6 @@
-import type { Exercise, SetLog, WorkoutSession } from '../db/types';
+import type { Exercise, RoutineExercise, SetLog, WorkoutSession } from '../db/types';
 import { groupMoves } from '../screens/session/format';
+import { effectiveWeight } from './weight';
 
 // What the edit page holds. Nothing here touches the database: only saving a draft does.
 export interface DraftSet {
@@ -46,6 +47,27 @@ export function draftOf(session: WorkoutSession, sets: SetLog[]): WorkoutDraft {
       key: m.key, exerciseId: m.exerciseId, routineExerciseId: m.routineExerciseId,
       sets: m.sets.map((s) => ({ key: s.id, id: s.id, ...valuesOf(s) })),
     })),
+  };
+}
+
+export const EMPTY_DRAFT: WorkoutDraft = { minutes: null, loadedIds: [], moves: [] };
+
+/** Every set as planned, so a workout that went to plan needs no changes. Items must be in routine order. */
+export function draftFromRoutine(items: RoutineExercise[], exercises: Map<string, Exercise>): WorkoutDraft {
+  return {
+    ...EMPTY_DRAFT,
+    moves: items.map((item) => {
+      const ex = exercises.get(item.exercise_id);
+      const timed = item.target_seconds !== null;
+      const values = {
+        reps: timed ? null : item.target_reps ?? NEW_MOVE_REPS, left: item.target_seconds,
+        right: timed && ex?.per_side ? item.target_seconds : null, kg: effectiveWeight(ex, item),
+      };
+      return {
+        key: item.id, exerciseId: item.exercise_id, routineExerciseId: item.id,
+        sets: Array.from({ length: item.target_sets }, () => ({ key: newKey(), id: null, ...values })),
+      };
+    }),
   };
 }
 

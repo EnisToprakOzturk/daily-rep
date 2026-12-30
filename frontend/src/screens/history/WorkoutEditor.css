@@ -2,8 +2,13 @@
 .app:has(.workout-editor) .tab-bar { display: none; }
 .workout-editor { display: flex; flex-direction: column; }
 .history .edit-cancel { align-self: flex-start; min-height: 44px; margin-bottom: 8px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--surface); font-weight: 600; }
-.edit-minutes { display: flex; align-items: center; justify-content: space-between; padding: 6px 14px; }
-.edit-minutes input { width: 110px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; text-align: center; }
+.workout-editor .edit-fields { padding: 0 14px; }
+.edit-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
+.edit-field + .edit-field { border-top: 1px solid var(--line); }
+/* 1rem or more: iOS zooms the page into a smaller field. */
+.workout-editor .edit-field input, .workout-editor .edit-field select { width: 190px; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; text-align: left; }
+/* iOS draws its own date box, which ignores the width. */
+.edit-field input[type='date'] { -webkit-appearance: none; appearance: none; }
 .edit-move { margin-top: 12px; padding: 6px 4px 4px 14px; }
 /* The yellow edge comes from SessionScreen.css, like in History; the cards move in to make room for it. */
 .workout-editor .edit-superset { margin-top: 12px; padding: 4px 0 0 12px; }
@@ -21,3 +26,4 @@
 .workout-editor > .history-error { margin: 0 0 12px; }
 .screen-actions { display: flex; gap: 8px; }
 .history .edit-btn { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--surface); font-weight: 600; }
+.history .add-workout { margin-top: 12px; font-size: 1rem; font-weight: 600; }

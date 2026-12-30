@@ -7,6 +7,8 @@ import WeekView from './WeekView';
 import MonthView from './MonthView';
 import YearView from './YearView';
 import SessionDetail from './SessionDetail';
+import AddWorkout from './AddWorkout';
+import { useViewScroll } from '../../hooks/useViewScroll';
 import { dayMonth } from './format';
 import './HistoryScreen.css';
 
@@ -42,6 +44,17 @@ export default function HistoryScreen() {
   const [anchor, setAnchor] = useState<LocalDate>(today);
   const [open, setOpen] = useState<{ session: WorkoutSession; routineName: string } | null>(null);
 
+  const [adding, setAdding] = useState(false);
+  const rememberScroll = useViewScroll(adding);
+
+  if (adding) {
+    return (
+      <div className="history">
+        <AddWorkout onClose={() => setAdding(false)} onAdded={(date) => { setAnchor(date); setAdding(false); }} />
+      </div>
+    );
+  }
+
   if (open) {
     return (
       <div className="history">
@@ -67,6 +80,7 @@ export default function HistoryScreen() {
         <button type="button" aria-label="Next period" onClick={() => setAnchor((a) => shift(a, view, 1))}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg></button>
       </div>
       {view === 'week' && <WeekView weekStart={mondayOf(anchor)} onOpenSession={(session, routineName) => setOpen({ session, routineName })} />}
+      {view === 'week' && <button type="button" className="session-btn add-workout" onClick={() => { rememberScroll(); setAdding(true); }}>Add workout</button>}
       {view === 'month' && <MonthView month={anchor.slice(0, 7)} />}
       {view === 'year' && <YearView year={Number(anchor.slice(0, 4))} />}
     </div>

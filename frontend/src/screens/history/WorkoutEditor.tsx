@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import NumberStepper from '../../components/NumberStepper';
 import type { Exercise, Local } from '../../db/types';
 import { useBackGuard } from '../../hooks/useBackGuard';
@@ -24,6 +24,8 @@ interface Props {
   nameOf: (exerciseId: string) => string;
   // The superset a move was done in, or null.
   supersetOf: (move: DraftMove) => string | null;
+  // Extra fields above Minutes.
+  header?: (state: { minutes: number | null; setsChanged: boolean }) => ReactNode;
   onSave: (draft: WorkoutDraft) => Promise<void>;
   onClose: () => void;
 }
@@ -58,7 +60,7 @@ function SetRow({ label, number, set, onChange, onRemove }: {
 }
 
 /** Changes a draft only. What saving means is up to the caller, so a new workout can use the same page. */
-export default function WorkoutEditor({ title, subtitle, initial, nameOf, supersetOf, onSave, onClose }: Props) {
+export default function WorkoutEditor({ title, subtitle, initial, nameOf, supersetOf, header, onSave, onClose }: Props) {
   const { exercises } = useServices();
   const [draft, setDraft] = useState(initial);
   const [minutesText, setMinutesText] = useState(initial.minutes === null ? '' : String(initial.minutes));
@@ -159,12 +161,15 @@ export default function WorkoutEditor({ title, subtitle, initial, nameOf, supers
       <button type="button" className="edit-cancel" disabled={pending} onClick={() => (changed ? setAsking(true) : close())}>Cancel</button>
       <header className="detail-head">
         <h2>{title}</h2>
-        <p className="muted">{subtitle}</p>
+        {subtitle && <p className="muted">{subtitle}</p>}
       </header>
-      <label className="history-card edit-minutes">
-        Minutes
-        <input type="text" inputMode="numeric" placeholder="optional" value={minutesText} onChange={(e) => changeMinutes(e.target.value)} />
-      </label>
+      <div className="history-card edit-fields">
+        {header?.({ minutes: draft.minutes, setsChanged: !sameDraft({ ...initial, minutes: draft.minutes }, draft) })}
+        <label className="edit-field">
+          Minutes
+          <input type="text" inputMode="numeric" placeholder="optional" value={minutesText} onChange={(e) => changeMinutes(e.target.value)} />
+        </label>
+      </div>
       {groupBlocks(draft.moves, supersetOf).map((block) => {
         const cards = block.map(moveCard);
         if (block.length === 1) return cards;
