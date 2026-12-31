@@ -38,6 +38,17 @@ describe('isInstalled', () => {
   });
 });
 
+describe('isInstalled in other display modes', () => {
+  // A phone that can't show standalone may open the installed app in one of these instead.
+  it.each([['minimal-ui', true], ['fullscreen', true], ['browser', false]])('%s: %s', (mode, installed) => {
+    const win: Win = {
+      matchMedia: ((q: string) => ({ matches: q.includes(`(display-mode: ${mode})`) })) as unknown as Window['matchMedia'],
+      navigator: {},
+    };
+    expect(isInstalled(win)).toBe(installed);
+  });
+});
+
 describe('InstallGate', () => {
   it('installed shows the app', () => {
     renderGate(true, fakeWin(true));
