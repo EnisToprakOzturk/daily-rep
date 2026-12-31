@@ -1,8 +1,9 @@
 import type { DailyRepDB } from '../../db/database';
 import type { createMetaRepo } from '../../db/repos/metaRepo';
+import { parseLocalDate, todayLocal } from '../../lib/dates';
 import { effectiveWeight } from '../../lib/weight';
 import { fillDefaults } from '../sync/syncService';
-import { base64ToBlob, buildBackup, BACKUP_FORMAT, DATA_TABLES, type BackupFile } from './backupFile';
+import { base64ToBlob, buildBackup, BACKUP_FORMAT, DATA_TABLES, type BackupFile, type DataTable } from './backupFile';
 
 type MetaRepo = ReturnType<typeof createMetaRepo>;
 
@@ -29,6 +30,26 @@ function decodes(data: unknown): boolean {
   }
 }
 
+const isText = (v: unknown): boolean => typeof v === 'string';
+// Written back and compared, because Date quietly turns 31 February into 3 March.
+const isDay = (v: unknown): boolean => typeof v === 'string' && todayLocal(parseLocalDate(v)) === v;
+// ISO only: started_at is searched and sorted as text, so another readable format would never be found.
+const isTimestamp = (v: unknown): boolean => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v) && !Number.isNaN(Date.parse(v));
+
+// The fields rows are looked up by. A bad one gives a row no screen finds, or a date that crashes the one that does.
+const LOOKUP_FIELDS: Partial<Record<DataTable, Record<string, (v: unknown) => boolean>>> = {
+  routine_exercises: { routine_id: isText },
+  workout_sessions: { started_at: isTimestamp },
+  set_logs: { session_id: isText },
+  habit_logs: { habit_id: isText, date: isDay },
+  daily_logs: { date: isDay },
+};
+
+function rowOk(name: DataTable, row: unknown): boolean {
+  if (!isObj(row) || !isText(row.id) || !isText(row.updated_at)) return false;
+  return Object.entries(LOOKUP_FIELDS[name] ?? {}).every(([field, ok]) => ok(row[field]));
+}
+
 // Checks the whole file before anything on the phone is touched: a half-good file must change nothing.
 export function parseBackup(text: string): ParsedBackup {
   let doc: unknown;
@@ -47,7 +68,7 @@ export function parseBackup(text: string): ParsedBackup {
   for (const name of DATA_TABLES) {
     const rows = tables[name];
     if (!Array.isArray(rows)) return fail(NOT_A_BACKUP);
-    if (!rows.every((r) => isObj(r) && typeof r.id === 'string' && typeof r.updated_at === 'string')) return fail(NOT_A_BACKUP);
+    if (!rows.every((r) => rowOk(name, r))) return fail(NOT_A_BACKUP);
   }
   const photosOk = doc.photos.every((p) => isObj(p) && typeof p.exercise_id === 'string' && typeof p.type === 'string' && decodes(p.data));
   if (!photosOk) return fail(NOT_A_BACKUP);
@@ -65,12 +86,17 @@ export function parseBackup(text: string): ParsedBackup {
 
 // One transaction: either the phone holds the whole backup afterwards, or it still holds what it had.
 // exactSettings (undo): put settings back exactly, removing them if the copy had none.
-async function replaceAll(db: DailyRepDB, meta: MetaRepo, backup: BackupFile, exactSettings = false): Promise<void> {
+// undoCopy is saved in the same transaction, so a failed restore never leaves one behind with nothing to undo.
+async function replaceAll(
+  db: DailyRepDB, meta: MetaRepo, backup: BackupFile,
+  { exactSettings = false, undoCopy }: { exactSettings?: boolean; undoCopy?: PreRestore } = {},
+): Promise<void> {
   // Decoded before the transaction: Dexie ends a transaction that awaits anything but its own tables.
   const photos = backup.photos.map((p) => ({ exercise_id: p.exercise_id, blob: base64ToBlob(p.data, p.type), uploaded: 0 as const }));
   const tables = [...DATA_TABLES.map((name) => db.table(name)), db.photos, db.meta];
   const exerciseById = new Map(backup.tables.exercises.map((e) => [e.id, e]));
   await db.transaction('rw', tables, async () => {
+    if (undoCopy) await meta.set('pre_restore_backup', undoCopy);
     for (const name of DATA_TABLES) await db.table(name).clear();
     await db.photos.clear();
     for (const name of DATA_TABLES) {
@@ -92,23 +118,26 @@ async function replaceAll(db: DailyRepDB, meta: MetaRepo, backup: BackupFile, ex
   });
 }
 
-const expired = (copy: PreRestore, now: Date) => now.getTime() - Date.parse(copy.saved_at) > KEEP_UNDO_DAYS * DAY_MS;
+// An unreadable saved_at counts as expired: compared as NaN it never would be, and the copy would stay forever.
+function expired(copy: PreRestore, now: Date): boolean {
+  const age = now.getTime() - Date.parse(copy.saved_at);
+  return Number.isNaN(age) || age > KEEP_UNDO_DAYS * DAY_MS;
+}
 
 export async function applyRestore(db: DailyRepDB, meta: MetaRepo, backup: BackupFile, now: Date): Promise<void> {
   // Owner decision 2026-12-22: a second restore keeps the first undo copy. The restored files are still in
   // iCloud/Drive and can be picked again; the data from before the first restore exists only in this copy.
   const existing = await meta.get<PreRestore | null>('pre_restore_backup', null);
-  if (!existing || expired(existing, now)) {
-    const previous: PreRestore = { saved_at: now.toISOString(), backup: await buildBackup(db, meta, now, 'phone') };
-    await meta.set('pre_restore_backup', previous);
-  }
-  await replaceAll(db, meta, backup);
+  const undoCopy: PreRestore | undefined = !existing || expired(existing, now)
+    ? { saved_at: now.toISOString(), backup: await buildBackup(db, meta, now, 'phone') }
+    : undefined;
+  await replaceAll(db, meta, backup, { undoCopy });
 }
 
 export async function undoRestore(db: DailyRepDB, meta: MetaRepo): Promise<boolean> {
   const previous = await meta.get<PreRestore | null>('pre_restore_backup', null);
   if (!previous) return false;
-  await replaceAll(db, meta, previous.backup, true);
+  await replaceAll(db, meta, previous.backup, { exactSettings: true });
   await meta.set('pre_restore_backup', null);
   return true;
 }

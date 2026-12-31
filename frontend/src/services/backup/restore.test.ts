@@ -42,6 +42,16 @@ async function backupOf(tag: string, build: 'phone' | 'pc' = 'phone'): Promise<B
   return buildBackup(db, meta, NOW, build);
 }
 
+// Dexie hands out a new Table object per call, so the shared prototype is where the failure is injected.
+function failOnSetLogs(db: DailyRepDB) {
+  const proto = Object.getPrototypeOf(db.set_logs) as { bulkPut: (...a: unknown[]) => Promise<unknown> };
+  const real = proto.bulkPut;
+  vi.spyOn(proto, 'bulkPut').mockImplementation(function (this: { name: string }, ...args: unknown[]) {
+    if (this.name === 'set_logs') return Promise.reject(new Error('disk full'));
+    return real.apply(this, args);
+  });
+}
+
 const parsedOk = (text: string) => {
   const r = parseBackup(text);
   if (!r.ok) throw new Error(r.error);
@@ -72,6 +82,25 @@ describe('parseBackup', () => {
     const b = await backupOf('a');
     b.tables.set_logs.push({ updated_at: T });
     expect(parseBackup(JSON.stringify(b)).ok).toBe(false);
+  });
+
+  // Hand-edited files: a row the screens can't find by its key, or a date that crashes the screen showing it.
+  it.each([
+    ['habit_logs', 'date', 'yesterday'],
+    ['habit_logs', 'date', '2026-02-31'],
+    ['habit_logs', 'habit_id', undefined],
+    ['daily_logs', 'date', 20261220],
+    ['workout_sessions', 'started_at', 'Dec 20 2026'],
+    ['workout_sessions', 'started_at', '2026-12-99T10:00:00.000Z'],
+    ['set_logs', 'session_id', null],
+    ['routine_exercises', 'routine_id', 7],
+  ] as const)('a %s row with %s = %s is refused', async (table, field, value) => {
+    const b = await backupOf('a');
+    b.tables.set_logs.push({ id: 's', session_id: 'w-a', updated_at: T });
+    b.tables.routine_exercises.push({ id: 're', routine_id: 'r', updated_at: T });
+    expect(parseBackup(JSON.stringify(b)).ok).toBe(true);
+    b.tables[table][0][field] = value;
+    expect(parseBackup(JSON.stringify(b))).toEqual({ ok: false, error: "That isn't a Daily Rep backup file." });
   });
 
   it('a photo that does not decode is refused', async () => {
@@ -121,16 +150,30 @@ describe('applyRestore', () => {
     const file = await backupOf('a');
     const { db, meta } = await setup();
     await seed(db, 'old');
-    // Dexie hands out a new Table object per call, so the shared prototype is where the failure is injected.
-    const proto = Object.getPrototypeOf(db.set_logs) as { bulkPut: (...a: unknown[]) => Promise<unknown> };
-    const real = proto.bulkPut;
-    vi.spyOn(proto, 'bulkPut').mockImplementation(function (this: { name: string }, ...args: unknown[]) {
-      if (this.name === 'set_logs') return Promise.reject(new Error('disk full'));
-      return real.apply(this, args);
-    });
+    failOnSetLogs(db);
     await expect(applyRestore(db, meta, file, NOW)).rejects.toThrow('disk full');
     expect((await db.exercises.toArray()).map((e) => e.id)).toEqual(['e-old']);
     expect(await db.photos.get('e-old')).toBeDefined();
+  });
+
+  it('a failed restore leaves nothing to undo', async () => {
+    const { db, meta } = await setup();
+    await seed(db, 'old');
+    failOnSetLogs(db);
+    await expect(applyRestore(db, meta, await backupOf('a'), NOW)).rejects.toThrow('disk full');
+    expect(await meta.get('pre_restore_backup', null)).toBeNull();
+  });
+
+  it('a failed second restore keeps the undo copy of the first', async () => {
+    const { db, meta } = await setup();
+    await seed(db, 'mine');
+    await applyRestore(db, meta, await backupOf('first'), NOW);
+    const second = await backupOf('second');
+    failOnSetLogs(db);
+    await expect(applyRestore(db, meta, second, NOW)).rejects.toThrow('disk full');
+    vi.restoreAllMocks();
+    await undoRestore(db, meta);
+    expect((await db.exercises.toArray()).map((e) => e.id)).toEqual(['e-mine']);
   });
 
   it('an old backup without per_side/weight_kg/paused_seconds gets defaults', async () => {
@@ -216,6 +259,13 @@ describe('undo and settings', () => {
 });
 
 describe('expirePreRestore', () => {
+  it('drops a copy whose date cannot be read, or it would stay forever', async () => {
+    const { meta } = await setup();
+    await meta.set('pre_restore_backup', { saved_at: 'garbage', backup: {} });
+    await expirePreRestore(meta, NOW);
+    expect(await meta.get('pre_restore_backup', 'missing')).toBeNull();
+  });
+
   it('expirePreRestore clears after 14 days, keeps before', async () => {
     const { meta } = await setup();
     await meta.set('pre_restore_backup', { saved_at: '2026-12-09T21:30:00.000Z', backup: {} });
