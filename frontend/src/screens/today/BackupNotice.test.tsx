@@ -97,6 +97,42 @@ describe('BackupNotice phone-only', () => {
     expect(screen.getByRole('link', { name: 'Back up' })).toHaveAttribute('href', '/settings');
   });
 
+  it('a fresh install, with only what the app adds itself, shows nothing', async () => {
+    const s = phone();
+    await s.habits.ensureWorkoutHabit();
+    await s.habits.ensureActivityHabit();
+    expect(await s.starters.seedIfNew()).toBeGreaterThan(0);
+    renderPhone(s);
+    await settle();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('only deleted data shows nothing', async () => {
+    const s = phone();
+    await addData(s);
+    await s.db.daily_logs.update('d1', { deleted_at: T });
+    renderPhone(s);
+    await settle();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  const row = { updated_at: T, deleted_at: null, _dirty: 0 };
+  it.each<[string, (s: AppServices) => Promise<unknown>]>([
+    ['a routine', (s) => s.db.routines.put({ id: 'r1', name: 'Push', position: 0, ...row } as never)],
+    ['an own exercise', (s) => s.db.exercises.put({ id: 'e1', name: 'Dips', kind: 'reps', ...row } as never)],
+    ['an own habit', (s) => s.habits.create('Read')],
+    ['an edited starter move', async (s) => {
+      await s.starters.seedIfNew();
+      const first = (await s.db.exercises.toArray())[0];
+      await s.db.exercises.update(first.id, { notes: 'mine', updated_at: T });
+    }],
+  ])('%s alone is worth a backup', async (_what, add) => {
+    const s = phone();
+    await add(s);
+    renderPhone(s);
+    expect(await screen.findByRole('status')).toHaveTextContent('No backup yet · Back up');
+  });
+
   it('no backup and no data shows nothing', async () => {
     renderPhone(phone());
     await settle();

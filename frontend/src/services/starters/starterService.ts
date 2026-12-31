@@ -16,6 +16,12 @@ import { hasMuscles, starterFor } from './starterMuscles';
 // can never overwrite it when the two sync.
 const STARTER_UPDATED_AT = new Date('2026-12-23T00:00:00.000Z');
 
+const STARTER_IDS = new Set(STARTER_MOVES.map((m) => starterMoveId(m.key)));
+
+/** A starter as the app added it. Every edit gives a row a new updated_at. */
+export const isUntouchedStarter = (row: Pick<Exercise, 'id' | 'updated_at'>): boolean =>
+  STARTER_IDS.has(row.id) && row.updated_at === STARTER_UPDATED_AT.toISOString();
+
 export interface StarterStatus {
   /** Starters that would be added. */
   missing: number;
