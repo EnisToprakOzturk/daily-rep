@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useServices } from '../../services/container';
+import { hasOwnData } from '../../services/backup/ownData';
 import { backupAgeDays } from '../../services/foregroundSync';
 import { logger } from '../../lib/logger';
 
@@ -14,7 +15,7 @@ export default function BackupNotice() {
 }
 
 // Phone-only: the backup file is the only copy off the phone, so a week without one gets a nudge.
-// A fresh install with nothing logged has nothing to lose, so it stays quiet.
+// A phone with nothing of the user's own on it has nothing to lose, so it stays quiet.
 function PhoneBackupNotice() {
   const { meta, db, clock } = useServices();
   const [text, setText] = useState<string | null>(null);
@@ -26,8 +27,7 @@ function PhoneBackupNotice() {
         const last = await meta.get<string | null>('last_backup_at', null);
         let next: string | null = null;
         if (last === null) {
-          const rows = (await db.workout_sessions.count()) + (await db.habit_logs.count()) + (await db.daily_logs.count());
-          if (rows > 0) next = 'No backup yet';
+          if (await hasOwnData(db)) next = 'No backup yet';
         } else {
           const days = Math.floor((clock() - Date.parse(last)) / DAY_MS);
           if (days >= REMIND_AFTER_DAYS) next = `Last backup ${days} days ago`;
