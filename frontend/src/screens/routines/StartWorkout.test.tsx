@@ -110,6 +110,6 @@ describe('Routines: starting a workout', () => {
     renderRoutines(services);
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Start: Push' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not start the workout. Try again.');
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('disk full'), expect.anything());
+    expect(console.error).toHaveBeenCalledWith('%s', expect.stringContaining('disk full'), expect.anything());
   });
 });
